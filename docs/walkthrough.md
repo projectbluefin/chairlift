@@ -90,17 +90,18 @@ now is the button above.
 queued for the next restart; the exact build identifiers sit behind
 **Details** for when you need to quote them in a bug report.
 
-On systems that update as a whole, **Operating System** holds
-**System Updates**, which downloads the next system version by itself, and
+On systems that update as a whole, **System Update Details** holds
+**Download System Update**, which downloads the next system version by itself, and
 **What's Changing**, which lists exactly what software a pending update will
 add, remove, or upgrade once you press **Compare**. **Roll Back** — returning to
 the previous version if an update went badly — lives under **Powerwash**, and
 only appears where a previous deployment actually exists.
 
-Each other source keeps its own group for when you want to update just one
-thing: **Apps** lists the Flatpak updates waiting, and **Developer Tools**
-lists the command-line tools you installed with Homebrew, with a button to
-check for new versions. If a Homebrew package came from an unofficial source,
+To update just one thing, use the **Update** button on its own row:
+**Applications** lists each Flatpak update that is waiting, and
+**Developer Tools** lists each Homebrew tool that has an update. The
+**Developer Tools** row also has **Check**, which looks for new tool
+versions. If a Homebrew package came from an unofficial source,
 **Manage Source Trust** asks you to trust that source before it will keep
 updating it, with one row per source that opens to show each program with
 its own Trust button, and a Trust Tap button that trusts every program you
