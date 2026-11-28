@@ -274,7 +274,13 @@ func TestSuppressInternalHotkeyLeavesMalformedConfigUntouched(t *testing.T) {
 }
 
 func TestSuppressInternalHotkeySkipsEmptyHome(t *testing.T) {
+	// Run in an empty directory: without the empty-home guard the
+	// function would create .var/ here and still return nil.
+	t.Chdir(t.TempDir())
 	if err := SuppressInternalHotkey(""); err != nil {
 		t.Fatalf("SuppressInternalHotkey(\"\") = %v, want nil", err)
+	}
+	if _, err := os.Stat(".var"); !os.IsNotExist(err) {
+		t.Fatalf("SuppressInternalHotkey(\"\") wrote under the working directory: stat .var = %v", err)
 	}
 }
