@@ -386,6 +386,30 @@ func TestBootcStageRefreshesChangelogAvailability(t *testing.T) {
 		}
 	}
 }
+
+// A dismissed password prompt for Download System Update ran nothing. By the
+// time the dismissal is handled, the Progress and Details rows the click
+// added show pkexec's own "Request dismissed" line, so that branch removes
+// them and collapses the row before it resets the subtitle.
+func TestDismissedDownloadPromptClearsItsProgressRows(t *testing.T) {
+	functionBody := readViewsFunctionBody(t)
+	body := functionBody("updates_page.go", "onBootcStageClicked")
+	_, branch, found := strings.Cut(body, "if !isError {")
+	if !found {
+		t.Fatal("onBootcStageClicked no longer has a dismissed-prompt branch")
+	}
+	branch, _, _ = strings.Cut(branch, "uh.toastAdder.ShowToast(toast)")
+	for _, required := range []string{
+		"expander.Remove(&activityRow.Widget)",
+		"expander.Remove(&logExpander.Widget)",
+		"uh.bootcActivityRow, uh.bootcLogExpander = nil, nil",
+		"expander.SetExpanded(false)",
+	} {
+		if !strings.Contains(branch, required) {
+			t.Errorf("the dismissed-prompt branch must clear what the click added: missing %q", required)
+		}
+	}
+}
 func TestGameModeSwitchFreezesUntilRebootOnConfirm(t *testing.T) {
 	functionBody := readViewsFunctionBody(t)
 	body := functionBody("features_page.go", "runGameModeSwitchConfirmed")

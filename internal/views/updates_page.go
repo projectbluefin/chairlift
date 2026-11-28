@@ -638,7 +638,13 @@ func (uh *UserHome) onBootcStageClicked() {
 				toast, isError := pageview.PrivilegedFailureToast(stageErr, "The system update couldn't be downloaded")
 				if !isError {
 					// Authentication was dismissed: nothing ran, so the row
-					// reads as it did before the click.
+					// reads as it did before the click. The Progress and Details
+					// rows the click added now show pkexec's own "Request
+					// dismissed" line, so they are removed and the row is closed.
+					expander.Remove(&activityRow.Widget)
+					expander.Remove(&logExpander.Widget)
+					uh.bootcActivityRow, uh.bootcLogExpander = nil, nil
+					expander.SetExpanded(false)
 					expander.SetSubtitle(pageview.BootcUpdateSubtitle(staged, version))
 					uh.toastAdder.ShowToast(toast)
 					return
