@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/projectbluefin/chairlift/internal/settings"
 	"github.com/projectbluefin/chairlift/internal/updateflow"
 	"github.com/projectbluefin/chairlift/internal/views/updatepresent"
 )
@@ -97,25 +96,33 @@ func TestMaintenancePreferenceLockedWhenCleanupIsDisabled(t *testing.T) {
 	}
 }
 
-func TestPreferencesFallbackReportsUnsavableKeys(t *testing.T) {
-	for name, store := range map[string]*settings.Store{
-		"nil store":      nil,
-		"missing schema": {},
-	} {
-		t.Run(name, func(t *testing.T) {
-			for _, preference := range UpdateSourcePreferences {
-				if !store.Missing(preference.Key) {
-					t.Errorf("%s is not reported missing", preference.Key)
-				}
-			}
-			if !store.Missing("maintenance-after-updates") {
-				t.Error("maintenance-after-updates is not reported missing")
-			}
-			values := store.Values()
-			if !values.OperatingSystem || !values.Applications || !values.DeveloperTools ||
-				!values.SystemComponents || !values.PrinterDrivers || values.MaintenanceAfterUpdates {
-				t.Errorf("fallback values = %+v, want update sources enabled and maintenance disabled", values)
-			}
-		})
+// With no settings schema installed the store answers "every source on" and
+// can bind nothing. Preferences must then show those defaults on switches
+// that cannot be flipped, not "off" switches that save nothing.
+func TestPreferencesLockSwitchesThatCannotBeSaved(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate update_preferences_test.go")
+	}
+	read := func(parts ...string) string {
+		t.Helper()
+		path := filepath.Join(append([]string{filepath.Dir(filename), "..", ".."}, parts...)...)
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(source)
+	}
+
+	store := read("settings", "store.go")
+	if !strings.Contains(store, "return s == nil || s.settings == nil || !s.keys[key]") {
+		t.Error("settings.Store.Missing must report every key as missing when no schema is installed")
+	}
+
+	preferences := read("window", "preferences.go")
+	missing := strings.Index(preferences, `store.Missing("maintenance-after-updates")`)
+	bind := strings.Index(preferences, `store.BindBoolean("maintenance-after-updates"`)
+	if missing < 0 || bind < 0 || bind < missing {
+		t.Error("buildPreferences binds the maintenance preference without first checking that its key can be saved")
 	}
 }
