@@ -268,7 +268,11 @@ func RenderUnit(app App) string {
 	// quadlet escapes a literal space in the host path itself.
 	fmt.Fprintf(&b, "Volume=%s\n\n", app.Volume())
 
-	b.WriteString("[Service]\nRestart=on-failure\nRestartSec=10\n\n")
+	// Quadlet pulls a missing image inside the unit's start job, and
+	// systemd's default start limit (90 seconds upstream, 45 on Fedora) is
+	// shorter than a first pull on an ordinary connection. Allow as long as
+	// ChairLift itself waits for `systemctl start` (commandTimeout).
+	fmt.Fprintf(&b, "[Service]\nRestart=on-failure\nRestartSec=10\nTimeoutStartSec=%d\n\n", int(commandTimeout/time.Second))
 	b.WriteString("[Install]\nWantedBy=default.target\n")
 
 	return b.String()
