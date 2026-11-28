@@ -148,9 +148,9 @@ func TestListOutdatedEndToEnd(t *testing.T) {
 		assertArgv(t, argvLog, []string{"outdated --json=v2"})
 
 		want := []Package{
-			{Name: "ripgrep", Version: "14.1.0, 13.0.0", Outdated: true, Pinned: true},
-			{Name: "jq", Version: "1.7.0", Outdated: true},
-			{Name: "firefox", Version: "130.0", Outdated: true},
+			{Name: "ripgrep", Version: "14.1.0, 13.0.0", AvailableVersion: "14.1.1", Outdated: true, Pinned: true},
+			{Name: "jq", Version: "1.7.0", AvailableVersion: "1.7.1", Outdated: true},
+			{Name: "firefox", Version: "130.0", AvailableVersion: "131.0", Outdated: true},
 		}
 		if !reflect.DeepEqual(packages, want) {
 			t.Fatalf("ListOutdated() = %#v, want %#v", packages, want)

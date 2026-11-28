@@ -97,6 +97,9 @@ type Package struct {
 	Pinned             bool     `json:"pinned"`
 	Outdated           bool     `json:"outdated"`
 	Dependencies       []string `json:"dependencies,omitempty"`
+	// AvailableVersion is the version `brew outdated` reports an outdated
+	// package would move to. Every other listing leaves it empty.
+	AvailableVersion string `json:"available_version,omitempty"`
 }
 
 // QualifiedName is the name a Brewfile would use for this package: the
@@ -558,17 +561,19 @@ func ListOutdated() ([]Package, error) {
 	var packages []Package
 	for _, f := range data.Formulae {
 		packages = append(packages, Package{
-			Name:     f.Name,
-			Version:  strings.Join(f.InstalledVersions, ", "),
-			Outdated: true,
-			Pinned:   f.Pinned,
+			Name:             f.Name,
+			Version:          strings.Join(f.InstalledVersions, ", "),
+			AvailableVersion: f.CurrentVersion,
+			Outdated:         true,
+			Pinned:           f.Pinned,
 		})
 	}
 	for _, c := range data.Casks {
 		packages = append(packages, Package{
-			Name:     c.Name,
-			Version:  strings.Join(c.InstalledVersions, ", "),
-			Outdated: true,
+			Name:             c.Name,
+			Version:          strings.Join(c.InstalledVersions, ", "),
+			AvailableVersion: c.CurrentVersion,
+			Outdated:         true,
 		})
 	}
 

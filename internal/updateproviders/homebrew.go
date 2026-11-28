@@ -99,8 +99,9 @@ func (p *homebrewProvider) Check(ctx context.Context) (updateflow.CheckResult, e
 			continue
 		}
 		items = append(items, updateflow.Item{
-			Name:           pkg.Name,
-			CurrentVersion: pkg.Version,
+			Name:             pkg.Name,
+			CurrentVersion:   pkg.Version,
+			AvailableVersion: pkg.AvailableVersion,
 		})
 	}
 	if item, ok, dockerErr := dockerRuntimeUpdate(ctx, p.deps); dockerErr != nil {

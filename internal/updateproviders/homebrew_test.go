@@ -28,8 +28,8 @@ func TestHomebrewCheckMapsOutdatedPackages(t *testing.T) {
 		Installed: func() bool { return true },
 		ListOutdated: func() ([]homebrew.Package, error) {
 			return []homebrew.Package{
-				{Name: "ripgrep", Version: "14.1.0"},
-				{Name: "jq", Version: "1.7.1"},
+				{Name: "ripgrep", Version: "14.1.0", AvailableVersion: "14.1.1"},
+				{Name: "jq", Version: "1.7.1", AvailableVersion: "1.8.0"},
 			}, nil
 		},
 	})
@@ -39,8 +39,8 @@ func TestHomebrewCheckMapsOutdatedPackages(t *testing.T) {
 		t.Fatalf("Check() error = %v", err)
 	}
 	want := updateflow.CheckResult{Items: []updateflow.Item{
-		{Name: "ripgrep", CurrentVersion: "14.1.0"},
-		{Name: "jq", CurrentVersion: "1.7.1"},
+		{Name: "ripgrep", CurrentVersion: "14.1.0", AvailableVersion: "14.1.1"},
+		{Name: "jq", CurrentVersion: "1.7.1", AvailableVersion: "1.8.0"},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Check() = %#v, want %#v", got, want)
