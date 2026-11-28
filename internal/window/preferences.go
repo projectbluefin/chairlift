@@ -47,8 +47,9 @@ func (w *Window) buildPreferences() *adw.PreferencesDialog {
 			sourcesGroup.Add(&row.Widget)
 			continue
 		}
-		// An installed schema older than this build lacks the key: show
-		// the default (every source on) without a switch that cannot save.
+		// No schema is installed, or the installed one is older than this
+		// build and lacks the key: show the default (every source on)
+		// without a switch that cannot save.
 		if store.Missing(preference.Key) {
 			row.SetActive(true)
 			row.SetSensitive(false)
@@ -74,6 +75,11 @@ func (w *Window) buildPreferences() *adw.PreferencesDialog {
 	// never runs.
 	if reason := pageview.MaintenancePreferenceLockReason(updateproviders.CleanupConfigured(w.config)); reason != "" {
 		maintenanceRow.SetSubtitle(reason)
+		maintenanceRow.SetActive(false)
+		maintenanceRow.SetSensitive(false)
+	} else if store.Missing("maintenance-after-updates") {
+		// No schema, or one older than this key: show the default (off)
+		// without a switch that cannot save.
 		maintenanceRow.SetActive(false)
 		maintenanceRow.SetSensitive(false)
 	} else {

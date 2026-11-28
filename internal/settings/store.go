@@ -81,10 +81,10 @@ func keyDefaults() map[string]bool {
 	}
 }
 
-// Missing reports whether the schema is installed but predates key, so the
-// key can be neither read nor bound.
+// Missing reports whether key can be neither read nor bound: the schema is
+// not installed, or it is installed but predates key.
 func (s *Store) Missing(key string) bool {
-	return s != nil && s.settings != nil && !s.keys[key]
+	return s == nil || s.settings == nil || !s.keys[key]
 }
 
 // Values returns the current user preference values, defaulting to enabled
