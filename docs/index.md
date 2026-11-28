@@ -25,7 +25,7 @@ guaranteed on every host.
 | Page | Description |
 |------|-------------|
 | **Updates** | Update everything in one action or per provider: stage bootc system updates, apply Flatpak updates, upgrade Homebrew packages, trust Homebrew taps, read the booted/staged system version, and switch release channel or graphics-driver variant. |
-| **Apps** | App Collections first (checkbox selection with a unified Install button), then Installed Apps (installed casks), Command-Line Tools (explicitly requested formulae), and Backup with the Export app list row (a Brewfile export). Installed packages offer uninstall and formula pin/unpin actions. No Flatpak inventory, external catalog launcher, or package search. |
+| **Apps** | App Collections first (checkbox selection with a unified Install button), then Installed Apps (installed casks), Command-Line Tools (explicitly requested formulae), and Backup with the Export Package List row (a Brewfile export). Installed packages offer uninstall and formula pin/unpin actions. No Flatpak inventory, external catalog launcher, or package search. |
 | **Agents** | Agent Mode: run a language model on this computer (llmman); Troubleshooting: set up Goose Desktop with read-only Linux tools and launch it on that model; and contribute to Bluefin. |
 | **Features** | Distribution features, a Developer Mode detail with WSL, Docker, and six native Development Apps install rows (ublue-os Homebrew Visual Studio Code, VSCodium, JetBrains Toolbox; system FlatPark Cursor and Antigravity; system Flathub Zed), the image-only Game Mode switch, OEM hardware support, and printer applications for this computer. Sublime Text is deliberately excluded for now by user approval. |
 | **Livery** | Choose your profile picture and the marks shown on the app launcher button, the top-bar menu, and Files. |
@@ -52,7 +52,7 @@ always retained so the window always has a valid destination.
 | Flag | Description |
 |------|-------------|
 | `--dry-run`, `-d` | Run without making any changes to the system. Propagated to all package manager wrappers. |
-| `--first-run`, `--setup`, `-s` | Start the same explicit Features → Apps → Agents → Livery tour on existing page controls. A running tour retains its current step. Ordinary activation never starts setup. |
+| `--first-run`, `--setup`, `-s` | Start the same explicit Livery → Features → Apps → Agents tour on existing page controls. A running tour retains its current step. Ordinary activation never starts setup. |
 | `--ask-bluefin` | Launch Goose Desktop with the active model when Agent Mode is ready, or open Control Center to the Agents page naming the missing requirement. |
 | `--prompt-file PATH` | With `--ask-bluefin`, open Goose with the text in `PATH` (a regular UTF-8 file of at most 4 KiB) prefilled as the first message. When Goose is not ready yet, the prompt is kept until Goose is opened from the Agents page. |
 | `--dx-mode` | Open Control Center directly to the Developer Mode detail under Features. |

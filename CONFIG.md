@@ -241,7 +241,7 @@ privileged. Icon settings and assets stay in `$XDG_DATA_HOME` and `$XDG_CONFIG_H
 Profile pictures are staged in `$XDG_CACHE_HOME`, with a face-file fallback
 in `$HOME`.
 
-- `account_group`: Profile Picture; the account's picture, chosen from Project Bluefin's dinosaur artwork. Nothing is downloaded until a picture is picked, and it is set only on Apply, through AccountsService (`busctl`, unprivileged) with a `~/.face.icon`/`~/.face` fallback that takes effect at the next sign-in
+- `account_group`: Profile Picture; the account's picture, chosen from Project Bluefin's dinosaur artwork. The pictures are bundled with ChairLift, so nothing is downloaded, and the picture is set only on Apply, through AccountsService (`busctl`, unprivileged) with a `~/.face.icon`/`~/.face` fallback that takes effect at the next sign-in
 - `wallpapers_group`: Wallpapers, directly below Profile Picture; default-checked More Dinosaurs setup installs Valhalla and extra Bluefin wallpapers, converts SVG/JXL/AVIF artwork to PNG, and configures its manual folders only on Install. A staged Setup activity checklist shows actual progress and outcomes. Requires Homebrew; no setup runs on page load
 - `livery_app_grid_group`: App Launcher Icon; the Show Applications mark on GNOME or the configured Kickoff applets on KDE Plasma, fetched from simpleicons.org by brand name. Set once — there is no rotation; unavailable on Plasma if no Kickoff applet is configured
 - `livery_foundation_group`: Top Bar Icon; the GNOME top-bar menu mark, optionally advancing at each login (requires the Custom Command Menu GNOME extension; omitted on Plasma)
