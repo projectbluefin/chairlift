@@ -563,3 +563,10 @@ func TestCompassSubtitleReflectsState(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentModeSelectFailedSubtitle(t *testing.T) {
+	const want = "Couldn't select the model. Use Manage Models to pick one."
+	if got := AgentModeSelectFailedSubtitle(); got != want {
+		t.Errorf("AgentModeSelectFailedSubtitle() = %q, want %q", got, want)
+	}
+}

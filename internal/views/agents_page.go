@@ -254,6 +254,9 @@ func (uh *UserHome) onAgentModelSelected() {
 				log.Printf("views: configure active model failed: %v", err)
 				uh.toastAdder.ShowErrorToast("Couldn't select the model.")
 			} else if dryrun.Enabled() {
+				uh.agentModelSuppress = true
+				uh.agentModelRow.SetSubtitle(pageview.AgentModeActiveModelSubtitle(""))
+				uh.agentModelSuppress = false
 				uh.toastAdder.ShowToast(fmt.Sprintf("[DRY-RUN] Would switch to %s", targetModel))
 			} else {
 				uh.agentModelActive = targetModel
@@ -297,6 +300,9 @@ func (uh *UserHome) activateSingleModel(target string) {
 			if err != nil {
 				log.Printf("views: auto-select active model failed: %v", err)
 				uh.toastAdder.ShowErrorToast("Couldn't select the model.")
+				uh.agentModelSuppress = true
+				uh.agentModelRow.SetSubtitle(pageview.AgentModeSelectFailedSubtitle())
+				uh.agentModelSuppress = false
 				return
 			}
 			if dryrun.Enabled() {

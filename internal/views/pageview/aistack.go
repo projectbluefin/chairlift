@@ -73,6 +73,12 @@ func AgentModeNoModelsStoredSubtitle() string {
 	return "No models downloaded — use Manage Models to pull models."
 }
 
+// AgentModeSelectFailedSubtitle is the model row's final text when
+// ChairLift could not make the only downloaded model active by itself.
+func AgentModeSelectFailedSubtitle() string {
+	return "Couldn't select the model. Use Manage Models to pick one."
+}
+
 func GooseRowTitle() string {
 	return "Goose"
 }
