@@ -309,6 +309,13 @@ func (s *UpdateShell) finishMutation() {
 	if s.closed.Load() {
 		return
 	}
+	// The last snapshot may have rendered while this operation was still
+	// admitted, or there may be no new snapshot. Clear the refused-close
+	// banner here once nothing is running.
+	if s.banner != nil && !s.Busy() {
+		s.closeBlocked = false
+		s.banner.SetRevealed(false)
+	}
 	s.renderPrimaryAction(updatepresent.Snapshot(s.snapshot))
 	s.refresh.SetSensitive(true)
 	s.renderProgress(s.snapshot)
