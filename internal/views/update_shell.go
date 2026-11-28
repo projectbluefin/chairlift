@@ -23,6 +23,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/userprefs"
 	"github.com/projectbluefin/chairlift/internal/views/actionmsg"
 	"github.com/projectbluefin/chairlift/internal/views/activity"
+	"github.com/projectbluefin/chairlift/internal/views/pageview"
 	"github.com/projectbluefin/chairlift/internal/views/trustmsg"
 	"github.com/projectbluefin/chairlift/internal/views/updatepresent"
 
@@ -465,7 +466,13 @@ func (s *UpdateShell) StartRestart() {
 			}
 			if err != nil {
 				log.Printf("updates: restart: %v", err)
-				s.toasts.ShowErrorToast(updatepresent.RestartFailedMessage())
+				// A dismissed password prompt is not a failure: nothing ran.
+				toast, isError := pageview.PrivilegedFailureToast(err, updatepresent.RestartFailedMessage())
+				if isError {
+					s.toasts.ShowErrorToast(toast)
+				} else {
+					s.toasts.ShowToast(toast)
+				}
 				return
 			}
 			if dryrun.Enabled() {
