@@ -174,6 +174,12 @@ func asNotFound(err error, target **NotFoundError) bool {
 }
 
 func TestSwitchChannelRejectsUnswitchableChannels(t *testing.T) {
+	// Dry-run keeps a missed refusal away from the real pkexec, and makes it
+	// visible: the helper call then returns nil instead of an error.
+	previous := dryrun.Enabled()
+	dryrun.Set(true)
+	t.Cleanup(func() { dryrun.Set(previous) })
+
 	for _, channel := range []imageinfo.Channel{imageinfo.ChannelUnknown, imageinfo.Channel(""), imageinfo.Channel("nightly")} {
 		if err := SwitchChannel(context.Background(), channel); err == nil {
 			t.Errorf("SwitchChannel(%q) error = nil, want a refusal before pkexec is reached", channel)
@@ -561,6 +567,12 @@ func TestDetectRecommendsADriverOnlyWhenItHelps(t *testing.T) {
 }
 
 func TestSwitchDriverRejectsUnpublishedDrivers(t *testing.T) {
+	// Dry-run keeps a missed refusal away from the real pkexec, and makes it
+	// visible: the helper call then returns nil instead of an error.
+	previous := dryrun.Enabled()
+	dryrun.Set(true)
+	t.Cleanup(func() { dryrun.Set(previous) })
+
 	for _, driver := range []imageinfo.Driver{"", "amdgpu", "nouveau", imageinfo.Driver("nvidia-closed")} {
 		if err := SwitchDriver(context.Background(), driver); err == nil {
 			t.Errorf("SwitchDriver(%q) error = nil, want a refusal before pkexec is reached", driver)
