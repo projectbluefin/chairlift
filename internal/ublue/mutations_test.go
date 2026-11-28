@@ -340,6 +340,10 @@ func TestSetDescriptorOverrideRedirectsDetectOnly(t *testing.T) {
 // host descriptor — otherwise a broken walkthrough silently reports the
 // developer's own machine.
 func TestDescriptorOverridePointingAtNothingIsUnavailable(t *testing.T) {
+	// Make the host look like a Bluefin-family system. A fallback to the
+	// host descriptor would then report "available", so the test can catch
+	// it on any machine, including a CI runner that has no descriptor.
+	stubDetection(t, dakotaInfo, nil, nil)
 	t.Cleanup(func() { descriptorOverride = "" })
 
 	SetDescriptorOverride(filepath.Join(t.TempDir(), "absent.json"))
