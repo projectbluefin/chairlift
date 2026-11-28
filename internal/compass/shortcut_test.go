@@ -24,6 +24,14 @@ func stubShortcutRunner(t *testing.T, runner func(context.Context, string, ...st
 }
 
 func TestShortcutAvailableRefusesNonGNOME(t *testing.T) {
+	// Pretend gsettings and dconf exist before either half runs. Without
+	// this, the Plasma half used the real tool lookup, and on a machine
+	// missing either tool ShortcutAvailable is false on every desktop, so
+	// the Plasma check proved nothing there.
+	oldLook := lookCmd
+	lookCmd = func(name string) (string, error) { return "/usr/bin/" + name, nil }
+	t.Cleanup(func() { lookCmd = oldLook })
+
 	t.Setenv("XDG_CURRENT_DESKTOP", "KDE")
 	t.Setenv("DESKTOP_SESSION", "plasma")
 	t.Setenv("KDE_FULL_SESSION", "true")
@@ -35,9 +43,6 @@ func TestShortcutAvailableRefusesNonGNOME(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
 	t.Setenv("KDE_FULL_SESSION", "")
 	t.Setenv("DESKTOP_SESSION", "gnome")
-	oldLook := lookCmd
-	lookCmd = func(name string) (string, error) { return "/usr/bin/" + name, nil }
-	t.Cleanup(func() { lookCmd = oldLook })
 	if !ShortcutAvailable() {
 		t.Errorf("expected ShortcutAvailable()=true on GNOME when tools exist")
 	}
