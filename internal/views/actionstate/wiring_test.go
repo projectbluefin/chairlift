@@ -550,16 +550,20 @@ func TestLaunchDelegatesToSetupWhenPackagesMissing(t *testing.T) {
 	if !strings.Contains(body, "if state.CanSetUp() {") {
 		t.Error("launchGoose must re-check readiness with state.CanSetUp()")
 	}
-	// The delegation runs on the main thread (it touches the row) and reuses
-	// the same Set Up path, so one click reinstalls.
-	if !strings.Contains(body, "uh.setUpGoose()") || !strings.Contains(body, "sgtk.RunOnMainThread") {
-		t.Error("launchGoose must delegate the reinstall to setUpGoose on the main thread")
-	}
 	// After delegating, launchGoose returns rather than falling through to the
 	// launch path with the packages missing.
 	branch, _, _ := strings.Cut(body[strings.Index(body, "if state.CanSetUp() {"):], "\n\t\t}\n")
 	if !strings.Contains(branch, "uh.setUpGoose()") || !strings.Contains(branch, "return") {
 		t.Error("the CanSetUp branch must delegate to setUpGoose and return")
+	}
+	// The delegation runs on the main thread (it touches the row) and reuses
+	// the same Set Up path, so one click reinstalls. launchGoose calls
+	// sgtk.RunOnMainThread in two other places, so look inside this branch
+	// only: both calls must sit in its main-thread closure.
+	_, mainThread, wrapped := strings.Cut(branch, "sgtk.RunOnMainThread(func() {")
+	mainThread, _, _ = strings.Cut(mainThread, "\n\t\t\t})")
+	if !wrapped || !strings.Contains(mainThread, "uh.finishGooseAction(state, facts)") || !strings.Contains(mainThread, "uh.setUpGoose()") {
+		t.Error("the CanSetUp branch must call finishGooseAction and setUpGoose inside sgtk.RunOnMainThread")
 	}
 }
 
