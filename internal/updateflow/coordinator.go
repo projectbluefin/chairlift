@@ -433,12 +433,19 @@ func (c *Coordinator) checkSources(
 		configured := policy[id].Configured
 		available := policy[id].Supported && provider.Available()
 		enabled := configured && available && preferenceEnabled(preferences, id)
+		// Carry the previous items only into a source this check will run:
+		// they keep its list on screen while it is checked. A source that is
+		// not checked would keep them forever.
+		var items []Item
+		if enabled {
+			items = append([]Item(nil), previousSource.Items...)
+		}
 		sources[index] = SourceState{
 			ID:              id,
 			Configured:      configured,
 			Available:       available,
 			Enabled:         enabled,
-			Items:           append([]Item(nil), previousSource.Items...),
+			Items:           items,
 			RestartRequired: previousSource.RestartRequired,
 			Checking:        enabled,
 		}
