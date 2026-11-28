@@ -184,6 +184,32 @@ func MemberBundles(id string, discovered map[string]homebrew.Bundle) []homebrew.
 	return result
 }
 
+// MergeMemberItems appends a member collection's entries to its parent's and
+// drops every entry the merged list already holds, by kind and name.
+// duplicates is how many were dropped, so the row's stated total stays the
+// number of distinct entries it shows.
+func MergeMemberItems(items, member []homebrew.BundleItem) (merged []homebrew.BundleItem, duplicates int) {
+	type key struct {
+		kind homebrew.BundleItemKind
+		name string
+	}
+	seen := make(map[key]struct{}, len(items)+len(member))
+	for _, item := range items {
+		seen[key{item.Kind, item.Name}] = struct{}{}
+	}
+	merged = items
+	for _, item := range member {
+		k := key{item.Kind, item.Name}
+		if _, dup := seen[k]; dup {
+			duplicates++
+			continue
+		}
+		seen[k] = struct{}{}
+		merged = append(merged, item)
+	}
+	return merged, duplicates
+}
+
 // ContentsHiddenTitle is what the list rows call themselves when nothing
 // is left to show: it appears once a parse produced no recognised entries,
 // so the user knows the row is not a glitch and that the Install button is

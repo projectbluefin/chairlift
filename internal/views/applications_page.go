@@ -150,8 +150,9 @@ func (uh *UserHome) loadBrewBundles(paths []string) {
 		for _, member := range bundleview.MemberBundles(bundle.Name, bundlesByName) {
 			memberPaths = append(memberPaths, member.Path)
 			if mItems, memberSafe, mErr := homebrew.BundleContents(member.Path); mErr == nil {
-				items = append(items, mItems...)
-				total += member.ItemCount
+				merged, duplicates := bundleview.MergeMemberItems(items, mItems)
+				items = merged
+				total += member.ItemCount - duplicates
 				complete = complete && memberSafe && len(mItems) == member.ItemCount
 			} else {
 				complete = false
