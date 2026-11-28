@@ -563,3 +563,12 @@ func TestCompassSubtitleReflectsState(t *testing.T) {
 		})
 	}
 }
+
+func TestCompassShortcutFailedToast(t *testing.T) {
+	if got, want := CompassShortcutFailedToast(true), "Compass is installed, but the Super+Space shortcut couldn't be set."; got != want {
+		t.Errorf("enable toast = %q, want %q", got, want)
+	}
+	if got, want := CompassShortcutFailedToast(false), "The Super+Space shortcut for Compass couldn't be removed."; got != want {
+		t.Errorf("disable toast = %q, want %q", got, want)
+	}
+}
