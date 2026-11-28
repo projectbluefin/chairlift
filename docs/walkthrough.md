@@ -70,14 +70,13 @@ does not claim a percentage.
 
 Long work stays visible whatever page you move to. While a check, an update,
 a system download, switch or rollback, **Free Up Space**, or an app
-collection install is running, a bar with a spinner appears across the top of
-the window, above both the sidebar and the page, so it stays in reach in a
-narrow window that shows only one of them; its tooltip names the task, or
-counts them. Clicking it opens **Activity**, which lists every running task
-with what it is doing now (for a system download, the downloader's latest
-message), a percentage when the task can measure one, and roughly how long is
-left once that measure is steady. When the last task ends, the bar goes away
-and the list says **No Tasks Running**.
+collection install is running, a button with a spinner appears in the title
+bar of whichever page is shown; its tooltip names the task, or counts them.
+Clicking it opens **Activity**, which lists every running task with what it
+is doing now (for a system download, the downloader's latest message), a
+percentage when the task can measure one, and roughly how long is left once
+that measure is steady. When the last task ends, the button goes away and the
+list says **No Tasks Running**.
 
 Everything else on the page sits below the sources, each part only where it
 applies (not all of it fits in the shot above).
@@ -161,9 +160,9 @@ external catalog launcher, or package search here — a collection entry may
 say that a Flatpak is already installed, but Flatpaks are not listed as
 their own group.
 
-Finally, **Backup** contains **Export app list**, which saves a list of your
-apps and tools to your home folder (named Brewfile, replacing any file already
-there) so you can reinstall them later.
+Finally, **Backup** contains **Export Package List**, which saves a list of
+your apps and tools to your home folder (named Brewfile, replacing any file
+already there) so you can reinstall them later.
 Export shows **Exporting…** and an activity spinner until it finishes, then
 becomes available again, including after a failed export.
 
