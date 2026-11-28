@@ -543,7 +543,9 @@ func TestApplyOverridesRejectsBadInput(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			before := Families()[1].Image
+			// Look hplip up by ID: its position in Families() shifts
+			// whenever a family is added.
+			before := familyByID(t, "hplip").Image
 
 			err := ApplyOverrides(tt.images)
 			if tt.want == "" {
@@ -555,7 +557,7 @@ func TestApplyOverridesRejectsBadInput(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("ApplyOverrides error = %v, want it to mention %q", err, tt.want)
 			}
-			if got := Families()[1].Image; got != before {
+			if got := familyByID(t, "hplip").Image; got != before {
 				t.Errorf("a rejected override changed the hplip image to %q", got)
 			}
 		})
