@@ -162,6 +162,37 @@ func TestCoordinatorFailedCheckRetainsLastKnownItemsAndRestart(t *testing.T) {
 	}
 }
 
+// A source switched off in Preferences is no longer checked, so it must not
+// keep listing the updates that were found while it was on: nothing would
+// ever refresh or clear them.
+func TestCoordinatorCheckDropsItemsOfASourceTurnedOff(t *testing.T) {
+	provider := &testProvider{
+		id:        Applications,
+		available: true,
+		check: func(context.Context) (CheckResult, error) {
+			return CheckResult{Items: []Item{{Name: "known"}}}, nil
+		},
+	}
+	c := New([]Provider{provider}, nil)
+
+	first := c.Check(context.Background(), allPreferences(), enabledConfiguration(), nil)
+	if len(first.Sources[0].Items) != 1 {
+		t.Fatalf("enabled source items = %#v, want the one checked item", first.Sources[0].Items)
+	}
+
+	off := allPreferences()
+	off.Applications = false
+	got := c.Check(context.Background(), off, enabledConfiguration(), nil)
+
+	source := got.Sources[0]
+	if source.Enabled {
+		t.Fatal("source is still enabled after its preference was turned off")
+	}
+	if len(source.Items) != 0 {
+		t.Fatalf("turned-off source items = %#v, want none", source.Items)
+	}
+}
+
 func TestCoordinatorKeepsPrinterUpdatesAlongsideCheckWarnings(t *testing.T) {
 	provider := &testProvider{
 		id:        PrinterDrivers,
