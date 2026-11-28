@@ -461,6 +461,9 @@ func parseBundleTapLine(raw string) (BundleTap, bool) {
 // `trusted: { formula: [...] }` option names individual packages instead
 // and does not trust the tap.
 func declaresTapTrust(tail string) bool {
+	// A trailing comment is not part of the options. safeBundleLine strips
+	// it the same way.
+	tail, _, _ = strings.Cut(tail, "#")
 	for _, field := range strings.Split(tail, ",") {
 		if strings.TrimSpace(field) == "trusted: true" {
 			return true

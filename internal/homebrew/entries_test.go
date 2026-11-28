@@ -234,6 +234,32 @@ func TestBundleTapsReadsTheDeclaredTrust(t *testing.T) {
 	}
 }
 
+// A # comment after a tap directive is not part of its options: it can
+// neither add a trust the file does not declare nor hide one it does.
+func TestBundleTapsIgnoresTrailingComments(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "custom.Brewfile")
+	body := "" +
+		"tap \"ublue-os/tap\", trusted: true # ships goose\n" +
+		"tap \"anomalyco/tap\" #, trusted: true\n" +
+		"tap \"charmbracelet/tap\" # was: tap \"charmbracelet/tap\", trusted: true\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	taps, err := BundleTaps(path)
+	if err != nil {
+		t.Fatalf("BundleTaps returned error: %v", err)
+	}
+	want := []BundleTap{
+		{Name: "ublue-os/tap", Trusted: true},
+		{Name: "anomalyco/tap"},
+		{Name: "charmbracelet/tap"},
+	}
+	if !reflect.DeepEqual(taps, want) {
+		t.Errorf("BundleTaps = %+v, want %+v", taps, want)
+	}
+}
+
 // A tap directive that names no repository is not a tap and must never
 // become a trust target.
 func TestBundleTapsSkipsMalformedDirectives(t *testing.T) {
