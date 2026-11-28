@@ -480,13 +480,26 @@ func (e *UntrustedTapError) Error() string {
 	return e.Message
 }
 
-// isUntrustedTapMessage reports whether brew output complains about
-// untrusted taps.
+// isUntrustedTapMessage reports whether brew's stderr says the command was
+// refused because of an untrusted tap.
+//
+// "untrusted tap" is brew's refusal itself ("Error: Refusing to load formula
+// X from untrusted tap Y."). "taps are not trusted" is also printed as an
+// advisory by brew install and brew upgrade while a third-party tap has
+// nothing trusted in it ("Warning: The following taps are not trusted:").
+// The advisory does not say why this command failed, so that phrase counts
+// only on one of brew's own "Error:" lines.
 func isUntrustedTapMessage(s string) bool {
-	if s == "" {
-		return false
+	if strings.Contains(s, "untrusted tap") {
+		return true
 	}
-	return strings.Contains(s, "untrusted tap") || strings.Contains(s, "taps are not trusted")
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "Error:") && strings.Contains(line, "taps are not trusted") {
+			return true
+		}
+	}
+	return false
 }
 
 // TrustPackages trusts every installed package from the given tap using
