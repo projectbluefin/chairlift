@@ -57,6 +57,9 @@ func TestEveryAppRendersAStartableUnit(t *testing.T) {
 			"PublishPort=127.0.0.1:" + strconv.Itoa(app.Port()) + ":" + strconv.Itoa(app.Port()),
 			"Environment=PORT=" + strconv.Itoa(app.Port()),
 			"UserNS=keep-id:uid=65532,gid=65532",
+			// The first start pulls the image inside the start job, which is
+			// longer than systemd's default start limit on a normal connection.
+			"\nTimeoutStartSec=" + strconv.Itoa(int(commandTimeout.Seconds())) + "\n",
 		} {
 			if !strings.Contains(unit, required) {
 				t.Errorf("%s unit is missing %q:\n%s", app.UnitName(), required, unit)
