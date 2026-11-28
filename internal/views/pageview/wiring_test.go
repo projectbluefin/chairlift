@@ -467,17 +467,13 @@ func TestStagedDeploymentLocksAlternativeOSSwitches(t *testing.T) {
 }
 
 func TestUpdateAllDryRunDoesNotAnnounceUpdates(t *testing.T) {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller could not locate wiring_test.go")
-	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "update_shell.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(data)
-	if !strings.Contains(text, "final.Preview") {
-		t.Error("dry-run Update All must not announce completion when final.Preview is true")
+	// Read only notifyUpdateComplete: update_shell.go also uses
+	// final.Preview elsewhere (the preview toast), so a whole-file search
+	// passes even when the notification guard is gone.
+	functionBody := readViewsFunctionBody(t)
+	body := functionBody("update_shell.go", "notifyUpdateComplete")
+	if !strings.Contains(body, "final.Preview") {
+		t.Error("notifyUpdateComplete must return without a desktop notification when final.Preview is true")
 	}
 }
 
