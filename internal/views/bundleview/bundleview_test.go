@@ -254,6 +254,34 @@ func TestMemberBundlesResolvesDiscoveredSiblings(t *testing.T) {
 	}
 }
 
+// Fonts folds in dakota-fonts, and both files list the same fonts. The row
+// must list each font once and count it once. The same name under another
+// kind is a different entry and stays.
+func TestMergeMemberItemsDropsEntriesTheParentAlreadyLists(t *testing.T) {
+	parent := []homebrew.BundleItem{
+		{Name: "font-arial", Kind: homebrew.BundleItemCask},
+		{Name: "font-roboto", Kind: homebrew.BundleItemCask},
+	}
+	member := []homebrew.BundleItem{
+		{Name: "font-opendyslexic-nerd-font", Kind: homebrew.BundleItemCask},
+		{Name: "font-arial", Kind: homebrew.BundleItemCask},
+		{Name: "font-arial", Kind: homebrew.BundleItemBrew},
+	}
+	want := []homebrew.BundleItem{
+		{Name: "font-arial", Kind: homebrew.BundleItemCask},
+		{Name: "font-roboto", Kind: homebrew.BundleItemCask},
+		{Name: "font-opendyslexic-nerd-font", Kind: homebrew.BundleItemCask},
+		{Name: "font-arial", Kind: homebrew.BundleItemBrew},
+	}
+	merged, duplicates := MergeMemberItems(parent, member)
+	if !reflect.DeepEqual(merged, want) {
+		t.Errorf("MergeMemberItems merged = %+v, want %+v", merged, want)
+	}
+	if duplicates != 1 {
+		t.Errorf("MergeMemberItems duplicates = %d, want 1", duplicates)
+	}
+}
+
 // A super-bundle sibling is folded into its parent's row when the parent was
 // discovered, and keeps its own row when it was not, so it stays installable.
 func TestMembersFoldIntoDiscoveredParentOnly(t *testing.T) {

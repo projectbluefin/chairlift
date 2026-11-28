@@ -46,12 +46,15 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 			file: "applications_page.go",
 			required: []string{
 				"bundleview.Describe(",
+				"bundleview.MergeMemberItems(",
 				"pageview.HomebrewPackage(",
 				"pageview.PackageListExportSubtitle",
 				"pageview.HomebrewPackageButtonName(",
 				"button.ResetRelation(gtk.AccessibleRelationLabelledByValue)",
 			},
 			retired: []string{
+				// A member file's entries are merged without repeats, not appended.
+				"items = append(items, mItems...)",
 				`fmt.Sprintf("%s — %s", bundle.Description, bundle.Path)`,
 				"pageview.BrewBundle(",
 				"~/Brewfile",
