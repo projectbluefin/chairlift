@@ -368,6 +368,7 @@ func TestBootcStageRefreshesChangelogAvailability(t *testing.T) {
 		{"updates_page.go", "onDriverSwitchClicked", []string{"uh.showPrivilegedFailure(err,"}},
 		{"updates_page.go", "onChannelToggled", []string{"uh.showPrivilegedFailure(err,"}},
 		{"updates_page.go", "showPrivilegedFailure", []string{"pageview.PrivilegedFailureToast(err, failure)"}},
+		{"update_shell.go", "StartRestart", []string{"pageview.PrivilegedFailureToast(err, updatepresent.RestartFailedMessage())"}},
 	} {
 		body := functionBody(check.file, check.function)
 		for _, assertion := range check.required {
