@@ -603,3 +603,20 @@ func TestEnableHardwareRefusalIsSilentAtSetupLaunch(t *testing.T) {
 		t.Error("EnableHardware runs without user input at setup launch and must not show the busy toast")
 	}
 }
+
+// A setup run that ends "Awaiting new login" can still carry a failed step,
+// such as clearing out rootless Docker. The log is the only place that
+// keeps the cause, so the log line must come before the branch that picks
+// the toast: that branch shows the new-login toast and skips the rest.
+func TestDeveloperOptionLogsAFailedStepBeforeChoosingTheToast(t *testing.T) {
+	body := viewsFunctionBody(t, readViewsFile(t, "developer_tools.go"), "(uh *UserHome) runDeveloperOption")
+	const logLine = `log.Printf("views: %s setup failed: %v", title, result.Err)`
+	logAt := strings.Index(body, logLine)
+	toastAt := strings.Index(body, `if (item.kind == "docker" && result.AwaitingLogin)`)
+	if logAt < 0 || toastAt < 0 || logAt > toastAt {
+		t.Error("runDeveloperOption must log result.Err before it chooses the toast")
+	}
+	if n := strings.Count(body, logLine); n != 1 {
+		t.Errorf("runDeveloperOption logs the setup failure %d times, want exactly 1", n)
+	}
+}

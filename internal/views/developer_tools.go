@@ -585,12 +585,17 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 			if !request.Preview && len(result.Completed) > 0 {
 				uh.homebrewInventoryChanged()
 			}
+			// Log before choosing the toast: a run that ends "Awaiting new login"
+			// can still carry a failed step, and the log is the only place that
+			// keeps its cause.
+			if result.Err != nil {
+				log.Printf("views: %s setup failed: %v", title, result.Err)
+			}
 			if (item.kind == "docker" && result.AwaitingLogin) || errors.Is(operationErr, devtools.ErrDockerNewLogin) {
 				uh.toastAdder.ShowToast(pageview.DockerSubtitle(docker, devtools.ErrDockerNewLogin))
 			} else if errors.Is(operationErr, devtools.ErrNewLogin) {
 				uh.toastAdder.ShowToast(pageview.KVMAccessNeedsNewLogin)
 			} else if result.Err != nil && editorErr == nil {
-				log.Printf("views: %s setup failed: %v", title, result.Err)
 				uh.toastAdder.ShowErrorToast(pkexec.UserMessage(result.Err, pageview.DeveloperSetupFailure(title, result.Err)))
 			} else if request.Preview && editorErr == nil {
 				uh.toastAdder.ShowToast("[DRY-RUN] Preview: " + title + " — no changes made")
