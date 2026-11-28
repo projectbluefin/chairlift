@@ -117,7 +117,7 @@ func (uh *UserHome) onChangelogClicked() {
 			if err != nil {
 				log.Printf("changelog: %v", err)
 				row.SetSubtitle(pageview.ChangelogRow(true).Subtitle)
-				uh.toastAdder.ShowErrorToast("Couldn't compare the two versions. Check your internet connection.")
+				uh.toastAdder.ShowErrorToast(pageview.ChangelogFailure(err))
 				return
 			}
 
