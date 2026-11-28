@@ -297,11 +297,17 @@ func (uh *UserHome) activateSingleModel(target string) {
 			if err != nil {
 				log.Printf("views: auto-select active model failed: %v", err)
 				uh.toastAdder.ShowErrorToast("Couldn't select the model.")
+				uh.agentModelSuppress = true
+				uh.agentModelRow.SetSubtitle(pageview.AgentModeSelectFailedSubtitle())
+				uh.agentModelSuppress = false
 				return
 			}
 			if dryrun.Enabled() {
 				// The alias is not written in dry-run, so a refresh would
 				// re-trigger the auto-select; stop here instead.
+				uh.agentModelSuppress = true
+				uh.agentModelRow.SetSubtitle(pageview.AgentModeActiveModelSubtitle(""))
+				uh.agentModelSuppress = false
 				uh.toastAdder.ShowToast(fmt.Sprintf("[DRY-RUN] Would switch to %s", target))
 				return
 			}
