@@ -176,6 +176,9 @@ func TestOstreeStatusDefersOnOtherHosts(t *testing.T) {
 // resolving it is what makes the bootcsum-to-csum mapping correct.
 func TestOstreeStatusResolvesTheBootSymlink(t *testing.T) {
 	noOstreeDigest(t)
+	// On a real host the deployment directory is named after the commit
+	// checksum, not the boot checksum, so only the symlink finds it.
+	const deployCsum = "4444444444444444444444444444444444444444444444444444444444444444"
 	root := t.TempDir()
 	write := func(name, content string) {
 		t.Helper()
@@ -189,12 +192,12 @@ func TestOstreeStatusResolvesTheBootSymlink(t *testing.T) {
 	}
 	write("proc/cmdline", "root=UUID=1 ostree=/ostree/boot.1/"+ostreeOS+"/"+ostreeBootedCsum+"/"+ostreeSerial+" rw\n")
 	write("usr/lib/os-release", "IMAGE_VERSION=\"20261117\"\n")
-	write("ostree/deploy/"+ostreeOS+"/deploy/"+ostreeBootedCsum+".0.origin", "[origin]\ncontainer-image-reference=ostree-unverified-registry:"+ostreeRef+"\n")
+	write("ostree/deploy/"+ostreeOS+"/deploy/"+deployCsum+".0.origin", "[origin]\ncontainer-image-reference=ostree-unverified-registry:"+ostreeRef+"\n")
 	bootDir := filepath.Join(root, "ostree", "boot.1", ostreeOS, ostreeBootedCsum)
 	if err := os.MkdirAll(bootDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("../../../deploy/"+ostreeOS+"/deploy/"+ostreeBootedCsum+".0", filepath.Join(bootDir, ostreeSerial)); err != nil {
+	if err := os.Symlink("../../../deploy/"+ostreeOS+"/deploy/"+deployCsum+".0", filepath.Join(bootDir, ostreeSerial)); err != nil {
 		t.Fatal(err)
 	}
 
