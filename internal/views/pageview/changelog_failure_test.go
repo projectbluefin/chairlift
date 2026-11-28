@@ -68,12 +68,3 @@ func TestChangelogCompareFailureToastUsesChangelogFailure(t *testing.T) {
 		t.Error("changelog.go still blames the internet connection for every failed comparison")
 	}
 }
-```
-(In the file, every line starts at column 0 and is indented with tabs. The three spaces here only place the block inside this numbered list.)
-2. If you can run `go test` where you work, run `go test ./internal/views/pageview -run 'TestChangelog(Failure|CompareFailure)'` now. It must fail to compile with `undefined: ChangelogFailure`. Paste that line into the PR description. If you cannot run `go test`, write "test not run before the fix" in the PR description. Do not write output you did not see.
-3. In `internal/views/pageview/changelog.go`, change the import block from
-import (
-	"fmt"
-
-	"github.com/projectbluefin/chairlift/internal/sbom"
-)
