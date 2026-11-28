@@ -346,6 +346,10 @@ func TestBootcStageRefreshesChangelogAvailability(t *testing.T) {
 		{"update_shell.go", "checkFinished", []string{"updatepresent.RecheckAfterCheck(s.snapshot, s.currentPreferences())", "s.StartCheck()"}},
 		{"update_shell.go", "PreferencesChanged", []string{"updatepresent.RecheckForPreferences(s.snapshot, s.currentPreferences())", "s.StartCheck()"}},
 		{"update_shell.go", "finishMutation", []string{"s.PreferencesChanged()"}},
+		// A close refused during an admitted operation reveals the busy
+		// banner. That operation's last Render still sees it busy, or no
+		// Render follows at all, so finishMutation is what hides the banner.
+		{"update_shell.go", "finishMutation", []string{"s.closeBlocked = false", "s.banner.SetRevealed(false)"}},
 		// W4: every action that stages or replaces the operating system is
 		// admitted by the update shell, so none races an update run's own
 		// staging; a refusal says why, and the admission ends before the
