@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/projectbluefin/chairlift/internal/sbom"
+	"github.com/projectbluefin/chairlift/internal/views/updatepresent"
 )
 
 // ChangelogRow returns the drill-down row inside the system-update expander,
@@ -106,4 +107,12 @@ func joinWithCommas(parts []string) string {
 		result += ", " + part
 	}
 	return result + ", " + parts[len(parts)-1]
+}
+
+// ChangelogFailure is the toast shown when What's Changing cannot compare the
+// two versions. Like the update sources' failures, it names the internet
+// connection only when the error shows the network was the cause; a registry
+// that has no program list for one of the images, or a timeout, is not.
+func ChangelogFailure(err error) string {
+	return "Couldn't compare the two versions. " + updatepresent.FailureHint(err)
 }
