@@ -738,3 +738,18 @@ func TestCompassFailedReadRestoresTheLastObservedSwitch(t *testing.T) {
 		t.Error("showCompassState must mark a successful read as observed")
 	}
 }
+
+// A Compass shortcut that could not be set is reported, and Compass's own
+// hotkey is switched off only after the replacement shortcut is in place.
+func TestCompassShortcutFailureIsReported(t *testing.T) {
+	functionBody := readViewsFunctionBody(t)
+	body := functionBody("compass_page.go", "runCompassToggle")
+	set := strings.Index(body, "compass.SetShortcut(")
+	suppress := strings.Index(body, "compass.SuppressInternalHotkey(")
+	if set < 0 || suppress < 0 || suppress < set {
+		t.Error("runCompassToggle must set the shortcut before it switches off Compass's own hotkey")
+	}
+	if !strings.Contains(body, "pageview.CompassShortcutFailedToast(enable)") {
+		t.Error("runCompassToggle must report a failed shortcut change")
+	}
+}

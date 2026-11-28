@@ -529,6 +529,17 @@ func CompassToast(dryRun, enable, changed, failed bool) (toast string, isError b
 	}
 }
 
+// CompassShortcutFailedToast answers a Compass toggle whose install or
+// removal step worked while the Super+Space shortcut change did not. The
+// removal text does not say Compass was removed, because a copy installed
+// outside Flatpak stays.
+func CompassShortcutFailedToast(enable bool) string {
+	if enable {
+		return "Compass is installed, but the Super+Space shortcut couldn't be set."
+	}
+	return "The Super+Space shortcut for Compass couldn't be removed."
+}
+
 // GameModeConfirmation returns the exact title and body for the Game Mode switch warning.
 func GameModeConfirmation() (title, body string) {
 	return "Game Mode Requires a Reboot",
