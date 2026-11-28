@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/projectbluefin/chairlift/internal/settings"
 	"github.com/projectbluefin/chairlift/internal/updateflow"
 	"github.com/projectbluefin/chairlift/internal/views/updatepresent"
 )
@@ -93,5 +94,28 @@ func TestMaintenancePreferenceLockedWhenCleanupIsDisabled(t *testing.T) {
 	bind := strings.Index(text, `store.BindBoolean("maintenance-after-updates"`)
 	if lock < 0 || bind < 0 || bind < lock {
 		t.Error("buildPreferences binds the maintenance preference without first checking that cleanup is configured")
+	}
+}
+
+func TestPreferencesFallbackReportsUnsavableKeys(t *testing.T) {
+	for name, store := range map[string]*settings.Store{
+		"nil store":      nil,
+		"missing schema": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, preference := range UpdateSourcePreferences {
+				if !store.Missing(preference.Key) {
+					t.Errorf("%s is not reported missing", preference.Key)
+				}
+			}
+			if !store.Missing("maintenance-after-updates") {
+				t.Error("maintenance-after-updates is not reported missing")
+			}
+			values := store.Values()
+			if !values.OperatingSystem || !values.Applications || !values.DeveloperTools ||
+				!values.SystemComponents || !values.PrinterDrivers || values.MaintenanceAfterUpdates {
+				t.Errorf("fallback values = %+v, want update sources enabled and maintenance disabled", values)
+			}
+		})
 	}
 }
