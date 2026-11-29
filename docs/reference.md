@@ -169,7 +169,8 @@ backend and the forwarding side effect.
   ChairLift's isolated profile; knowledge searches go online. Package presence
   does not prove a window opened.
 - Printer applications are rootless and loopback-only: no LAN printing or
-  DNS-SD. Device printing and USB passthrough remain unverified. For verified-pin
+  DNS-SD. A USB printer chosen on the family's row is passed through as one
+  device, one owner per printer; device printing remains unverified. For verified-pin
   migration and diagnostics, see [printer applications](design/printer-applications.md).
 
 Provider owners and privilege boundaries are in
