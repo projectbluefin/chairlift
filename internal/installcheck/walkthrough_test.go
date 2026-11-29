@@ -179,7 +179,7 @@ func TestWalkthroughCoversEveryConfigurableGroup(t *testing.T) {
 		"troubleshooting_group": "**Troubleshooting**",
 		// updates_page
 		"automatic_updates_group": "Automatic Updates",
-		"bootc_updates_group":     "System Updates",
+		"bootc_updates_group":     "System Update Details",
 		"flatpak_updates_group":   "Flatpak",
 		"brew_updates_group":      "Homebrew",
 		"brew_trust_group":        "unofficial",
