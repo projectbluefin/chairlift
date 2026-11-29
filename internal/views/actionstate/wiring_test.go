@@ -438,6 +438,14 @@ func TestBrewInstallsShareTheUpdateShellAdmission(t *testing.T) {
 	if strings.Index(body, "uh.bundleInstallGate.TryStart()") > strings.Index(body, "uh.updateShell.beginMutation(") {
 		t.Error("runSelectedBundlesInstall must take its own gate before the update shell's admission")
 	}
+	// beginMutation already registers the admission's Activity task; a
+	// second Start lists the one install twice ("2 tasks in progress").
+	if strings.Contains(body, "uh.activities.Start(") {
+		t.Error("runSelectedBundlesInstall must report to the admission's Activity task, not start a second one")
+	}
+	if !strings.Contains(body, "task := uh.updateShell.mutationTask") {
+		t.Error("runSelectedBundlesInstall must reuse uh.updateShell.mutationTask for its step text")
+	}
 	if finish, reset := strings.Index(body, "uh.updateShell.finishMutation()"), strings.Index(body, "defer uh.bundleInstallGate.Reset()"); finish < 0 || reset < 0 || finish > reset {
 		t.Error("runSelectedBundlesInstall must release the admission before its own gate")
 	}
