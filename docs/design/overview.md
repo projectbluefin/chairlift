@@ -288,8 +288,9 @@ alone.
 and pin the verified digest before writing/enabling or refreshing a unit. Bind
 only loopback: unauthenticated administration must not be exposed to the LAN.
 Service readiness is observed, not inferred from a unit file; failed stops keep
-the management file. Hardware behaviour — printing through a device, USB passthrough
-— remains unverified and unwired.
+the management file. A USB printer chosen per family is passed through as one
+`AddDevice=` node, resolved again at login; printing through it remains
+unverified on hardware.
 See [printer-applications.md](printer-applications.md).
 
 ## Explicit setup flow
