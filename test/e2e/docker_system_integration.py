@@ -425,15 +425,16 @@ def stop(process):
         process.wait()
 
 
-def run_docker_update(output, manifest):
+def run_docker_update(output, manifest, suffix=""):
     """Run the fixed helper's docker-update through real PolicyKit from this driver.
 
     pkexec authorizes its parent, this process, so the agent binds to our PID.
     The runtime is already current, so the signed index is fetched and verified
-    again and the helper must change nothing.
+    again and the helper must change nothing. suffix keeps the transcripts of
+    two runs apart.
     """
-    transcript = output / "docker-update.txt"
-    with transcript.open("wb") as stream, AuthenticationAgent(os.getpid(), output / "auth-update.txt") as agent:
+    transcript = output / f"docker-update{suffix}.txt"
+    with transcript.open("wb") as stream, AuthenticationAgent(os.getpid(), output / f"auth-update{suffix}.txt") as agent:
         update = subprocess.Popen(["pkexec", "/usr/bin/chairlift-helper", "docker-update"],
                                   stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT)
         try:
@@ -605,6 +606,17 @@ def main(binary, output):
         assert_helpers(journal, ["dx-enable", "dx-enable", "docker-enable"])
         wayland_remote.screenshot(str(output / "docker-ready.png"))
 
+        # Most real updates find the daemon running. The helper must then prove
+        # from /proc that the daemon runs from the retained runtime, and an
+        # unchanged runtime must leave that daemon alone.
+        daemon_pid = run("systemctl", "show", "docker.service", "--property=MainPID", "--value").stdout.strip()
+        assert daemon_pid not in ("", "0"), "docker.service has no main process before the running-daemon update"
+        run_docker_update(output, manifest, "-running")
+        assert_units("active")
+        assert run("systemctl", "show", "docker.service", "--property=MainPID", "--value").stdout.strip() == daemon_pid, \
+            "a no-op docker-update restarted the running daemon"
+        assert runtime_evidence() == (set_id, manifest, runtime), "a no-op docker-update changed the running runtime"
+
         with AuthenticationAgent(subject, output / "auth-disabled.txt") as agent:
             atspi.activate(toggle())
             agent.authenticate_until(lambda: len(outcomes(journal)) == 4)
@@ -625,7 +637,7 @@ def main(binary, output):
         print(f"LIVE DOCKER PROOF: auth {refusal['outcome']} (exit {refusal['exit_code']}, setup {expected_status}) blocks child -> "
               f"dx-enable then docker-enable installs verified Homebrew docker-engine {engine_version} as root-owned set {set_id} "
               "with managed units, a new docker group, and retired rootless Docker -> awaiting new login with VS Code skipped -> "
-              "real sg login observes HTTP 200 rootful system Docker -> disable retains runtime, access and parent -> "
+              "real sg login observes HTTP 200 rootful system Docker -> docker-update leaves the running daemon alone -> disable retains runtime, access and parent -> "
               "docker-update reports changed=false; root fixture verifies retained volume", flush=True)
     except BaseException:
         if app is not None:
