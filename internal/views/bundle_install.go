@@ -323,11 +323,13 @@ func (uh *UserHome) runSelectedBundlesInstall(selection *bundleSelection) {
 		uh.toastAdder.ShowToast(pageview.UpdateBusyToast)
 		return
 	}
-	task := uh.activities.Start("Installing app collections")
+	// Read on the main thread: finishMutation clears the field, and the
+	// worker below outlives this call. beginMutation already registered
+	// this task, so the install does not start a second one.
+	task := uh.updateShell.mutationTask
 	task.Working(bundleInstallStepText(0, len(plans), plans[0].item.title))
 	uh.setBundleInstallProgress(selection, true, 0, len(plans), plans[0].item.title)
 	go func() {
-		defer task.Finish()
 		outcome := bundleview.InstallOutcome{}
 		var trustErrCollection string
 
