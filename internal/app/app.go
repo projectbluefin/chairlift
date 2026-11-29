@@ -123,18 +123,16 @@ func New() *Application {
 	// invocation must not be able to flip the mode of a running window.
 	// --setup is read from the option dictionary in onCommandLine instead,
 	// so it works for a remote invocation too.
-	for _, arg := range os.Args[1:] {
-		if arg == "--dry-run" || arg == "-d" {
-			log.Println("Running in dry-run mode")
-			// One process-wide flag; every integration package reads
-			// dryrun.Enabled() directly, so a new integration cannot
-			// silently fall out of dry-run mode by missing a setter here.
-			dryrun.Set(true)
-			// Lets the screenshot walkthrough render the Bluefin-family
-			// rows on a host that is not a Bluefin system. This is a no-op
-			// in every ordinary build; see imageinfo_override.go.
-			applyImageInfoOverride()
-		}
+	if dryrun.RequestedBy(os.Args[1:]) {
+		log.Println("Running in dry-run mode")
+		// One process-wide flag; every integration package reads
+		// dryrun.Enabled() directly, so a new integration cannot
+		// silently fall out of dry-run mode by missing a setter here.
+		dryrun.Set(true)
+		// Lets the screenshot walkthrough render the Bluefin-family
+		// rows on a host that is not a Bluefin system. This is a no-op
+		// in every ordinary build; see imageinfo_override.go.
+		applyImageInfoOverride()
 	}
 
 	// Apply the channel-table override, if the image or administrator
