@@ -564,6 +564,38 @@ func TestCompassSubtitleReflectsState(t *testing.T) {
 	}
 }
 
+// CompassToast must never report success for a failed toggle: a failure wins
+// over preview and over "nothing changed", and only a failure is an error.
+func TestCompassToast(t *testing.T) {
+	for _, tt := range []struct {
+		name                            string
+		dryRun, enable, changed, failed bool
+		want                            string
+		wantError                       bool
+	}{
+		{"install failed", false, true, false, true, "Couldn't install Compass. Try again.", true},
+		{"removal failed", false, false, false, true, "Couldn't remove Compass. Try again.", true},
+		{"install failed after a change", false, true, true, true, "Couldn't install Compass. Try again.", true},
+		{"removal failed after a change", false, false, true, true, "Couldn't remove Compass. Try again.", true},
+		{"failure in preview", true, true, false, true, "Couldn't install Compass. Try again.", true},
+		{"install preview", true, true, false, false, "[DRY-RUN] Preview: Compass would be installed \u2014 no changes made", false},
+		{"removal preview", true, false, false, false, "[DRY-RUN] Preview: Compass would be removed \u2014 no changes made", false},
+		{"install preview with a skipped command", true, true, true, false, "[DRY-RUN] Preview: Compass would be installed \u2014 no changes made", false},
+		{"removal preview with a skipped command", true, false, true, false, "[DRY-RUN] Preview: Compass would be removed \u2014 no changes made", false},
+		{"already installed", false, true, false, false, "Nothing needed changing.", false},
+		{"already removed", false, false, false, false, "Nothing needed changing.", false},
+		{"installed", false, true, true, false, "Compass installed.", false},
+		{"removed", false, false, true, false, "Compass removed.", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotError := CompassToast(tt.dryRun, tt.enable, tt.changed, tt.failed)
+			if got != tt.want || gotError != tt.wantError {
+				t.Errorf("CompassToast = %q, %t, want %q, %t", got, gotError, tt.want, tt.wantError)
+			}
+		})
+	}
+}
+
 func TestCompassShortcutFailedToast(t *testing.T) {
 	if got, want := CompassShortcutFailedToast(true), "Compass is installed, but the Super+Space shortcut couldn't be set."; got != want {
 		t.Errorf("enable toast = %q, want %q", got, want)
