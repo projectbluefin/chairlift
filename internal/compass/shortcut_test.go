@@ -51,7 +51,7 @@ func TestShortcutAvailableRefusesNonGNOME(t *testing.T) {
 func TestSetShortcutEnablesAndCleansUp(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
 	store := map[string]string{
-		mediaSchema + " custom-keybindings": "[]",
+		mediaSchema + " custom-keybindings": "['/personal/shortcut/']",
 		inputSchema + " " + inputKey:        "['<Super>space', '<Alt>Shift_L']",
 	}
 	dconfStore := make(map[string]string)
@@ -98,15 +98,18 @@ func TestSetShortcutEnablesAndCleansUp(t *testing.T) {
 	if err := SetShortcut(context.Background(), true); err != nil {
 		t.Fatalf("SetShortcut(true) failed: %v", err)
 	}
-	bindings := parseList(store[mediaSchema+" custom-keybindings"])
+	bindings, _ := parseList(store[mediaSchema+" custom-keybindings"])
 	if !slices.Contains(bindings, shortcutPath) {
 		t.Errorf("expected shortcutPath in bindings: %v", bindings)
+	}
+	if !slices.Contains(bindings, "/personal/shortcut/") {
+		t.Errorf("existing shortcut lost: %v", bindings)
 	}
 	if store[shortcutSchema+" command"] != quote(launchCommand) || store[shortcutSchema+" binding"] != quote(Binding) {
 		t.Errorf("expected shortcut keys set, got command=%s binding=%s",
 			store[shortcutSchema+" command"], store[shortcutSchema+" binding"])
 	}
-	inputs := parseList(store[inputSchema+" "+inputKey])
+	inputs, _ := parseList(store[inputSchema+" "+inputKey])
 	if slices.Contains(inputs, Binding) {
 		t.Errorf("expected <Super>space removed from input sources: %v", inputs)
 	}
@@ -123,11 +126,14 @@ func TestSetShortcutEnablesAndCleansUp(t *testing.T) {
 	if err := SetShortcut(context.Background(), false); err != nil {
 		t.Fatalf("SetShortcut(false) failed: %v", err)
 	}
-	bindingsAfter := parseList(store[mediaSchema+" custom-keybindings"])
+	bindingsAfter, _ := parseList(store[mediaSchema+" custom-keybindings"])
 	if slices.Contains(bindingsAfter, shortcutPath) {
 		t.Errorf("expected shortcutPath removed from bindings: %v", bindingsAfter)
 	}
-	inputsAfter := parseList(store[inputSchema+" "+inputKey])
+	if !slices.Contains(bindingsAfter, "/personal/shortcut/") {
+		t.Errorf("existing shortcut lost after disable: %v", bindingsAfter)
+	}
+	inputsAfter, _ := parseList(store[inputSchema+" "+inputKey])
 	if !slices.Contains(inputsAfter, Binding) {
 		t.Errorf("expected <Super>space restored to input sources: %v", inputsAfter)
 	}
@@ -174,18 +180,56 @@ func TestSetShortcutPreservesEmptyInitialInputSources(t *testing.T) {
 	if err := SetShortcut(context.Background(), false); err != nil {
 		t.Fatalf("SetShortcut(false) failed: %v", err)
 	}
-	inputsAfter := parseList(store[inputSchema+" "+inputKey])
+	inputsAfter, _ := parseList(store[inputSchema+" "+inputKey])
 	if len(inputsAfter) != 0 {
 		t.Errorf("expected inputs to stay empty after disabling shortcut, got %v", inputsAfter)
 	}
 }
 
 func TestParseAndFormatList(t *testing.T) {
-	items := []string{"/path/1/", "/path/2/"}
+	items := []string{"/path/1/", "/path/with,comma/", "quote'and\\slash"}
 	formatted := formatList(items)
-	parsed := parseList(formatted)
-	if !reflect.DeepEqual(parsed, items) {
+	parsed, err := parseList(formatted)
+	if err != nil || !reflect.DeepEqual(parsed, items) {
 		t.Errorf("roundtrip failed: got %v, want %v", parsed, items)
+	}
+}
+
+func TestRunCmdSeparatesWarningsAndErrors(t *testing.T) {
+	out, err := runCmd(context.Background(), "sh", "-c", "echo warning >&2; echo \"['existing']\"")
+	if err != nil || out != "['existing']" {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	_, err = runCmd(context.Background(), "sh", "-c", "echo failure >&2; exit 1")
+	if err == nil || !strings.Contains(err.Error(), "failure") {
+		t.Fatalf("missing stderr in error: %v", err)
+	}
+}
+
+func TestShortcutRejectsInvalidListsWithoutWritingThem(t *testing.T) {
+	for _, value := range []string{"warning", "", "[broken]", "['unterminated]", "['a',]"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
+			writes := 0
+			stubShortcutRunner(t, func(_ context.Context, name string, args ...string) (string, error) {
+				if name == "gsettings" && args[0] == "get" {
+					return value, nil
+				}
+				writes++
+				return "", nil
+			})
+			if err := SetShortcut(context.Background(), true); err == nil {
+				t.Fatal("expected invalid list error")
+			}
+			if writes != 0 {
+				t.Fatalf("invalid list caused %d writes", writes)
+			}
+		})
+	}
+	for _, value := range []string{"[]", "@as []"} {
+		if items, err := parseList(value); err != nil || len(items) != 0 {
+			t.Errorf("empty list %q: %v, %v", value, items, err)
+		}
 	}
 }
 

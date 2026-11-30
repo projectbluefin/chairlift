@@ -1,6 +1,7 @@
 package compass
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -26,9 +27,12 @@ const (
 
 var (
 	runCmd = func(ctx context.Context, name string, args ...string) (string, error) {
-		out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+		cmd := exec.CommandContext(ctx, name, args...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
 		if err != nil {
-			return "", fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(out)))
+			return "", fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
 		}
 		return strings.TrimSpace(string(out)), nil
 	}
@@ -154,30 +158,57 @@ func getList(ctx context.Context, schema, key string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseList(out), nil
+	items, err := parseList(out)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s %s: %w", schema, key, err)
+	}
+	return items, nil
 }
 
 func setList(ctx context.Context, schema, key string, items []string) error {
 	return set(ctx, schema, key, formatList(items))
 }
 
-func parseList(s string) []string {
+func parseList(s string) ([]string, error) {
 	s = strings.TrimSpace(s)
-	if !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
-		return nil
+	if s == "@as []" {
+		return nil, nil
+	}
+	if len(s) < 2 || s[0] != '[' || s[len(s)-1] != ']' {
+		return nil, fmt.Errorf("invalid string list %q", s)
 	}
 	body := strings.TrimSpace(s[1 : len(s)-1])
-	if body == "" {
-		return nil
-	}
-	var res []string
-	for _, item := range strings.Split(body, ",") {
-		item = strings.TrimSpace(item)
-		if unquoted := unquote(item); unquoted != "" {
-			res = append(res, unquoted)
+	var items []string
+	for body != "" {
+		if body[0] != '\'' && body[0] != '"' {
+			return nil, fmt.Errorf("invalid string list %q", s)
+		}
+		delimiter := body[0]
+		var item strings.Builder
+		i := 1
+		for i < len(body) && body[i] != delimiter {
+			if body[i] == '\\' {
+				i++
+				if i == len(body) || (body[i] != '\\' && body[i] != '\'' && body[i] != '"') {
+					return nil, fmt.Errorf("invalid string list %q", s)
+				}
+			}
+			item.WriteByte(body[i])
+			i++
+		}
+		if i == len(body) {
+			return nil, fmt.Errorf("invalid string list %q", s)
+		}
+		items = append(items, item.String())
+		body = strings.TrimSpace(body[i+1:])
+		if body != "" {
+			if body[0] != ',' || strings.TrimSpace(body[1:]) == "" {
+				return nil, fmt.Errorf("invalid string list %q", s)
+			}
+			body = strings.TrimSpace(body[1:])
 		}
 	}
-	return res
+	return items, nil
 }
 
 func formatList(items []string) string {
