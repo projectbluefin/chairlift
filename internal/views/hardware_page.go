@@ -256,13 +256,23 @@ func (uh *UserHome) refreshHardwareState() {
 	})
 }
 
+func mergeASUS(prev, next hardware.ASUSState) hardware.ASUSState {
+	if next.InventoryErr != nil {
+		next.CtlInstalled, next.GUIInstalled = prev.CtlInstalled, prev.GUIInstalled
+	}
+	return next
+}
+
+func mergeFramework(prev, next hardware.FrameworkState) hardware.FrameworkState {
+	if next.InventoryErr != nil {
+		next.ToolInstalled, next.WallpapersInstalled = prev.ToolInstalled, prev.WallpapersInstalled
+	}
+	return next
+}
+
 func (uh *UserHome) applyObservedHardwareState(asus hardware.ASUSState, fw hardware.FrameworkState, initWizardDefaults bool) {
-	if !uh.hardwareLoaded || asus.InventoryErr == nil {
-		uh.hardwareASUSState = asus
-	}
-	if !uh.hardwareLoaded || fw.InventoryErr == nil {
-		uh.hardwareFWState = fw
-	}
+	uh.hardwareASUSState = mergeASUS(uh.hardwareASUSState, asus)
+	uh.hardwareFWState = mergeFramework(uh.hardwareFWState, fw)
 	uh.hardwareLoaded = true
 	if initWizardDefaults {
 		uh.resetHardwareWizardSelections()
@@ -518,12 +528,8 @@ func (uh *UserHome) CommitHardwareWizardTasks(done func(bool)) {
 			uh.hardwareGate.Reset()
 			setActivitySpinner(uh.hardwareBannerSpinner, false)
 			if !dryrun.Enabled() {
-				if nextASUS.InventoryErr == nil {
-					uh.hardwareASUSState = nextASUS
-				}
-				if nextFW.InventoryErr == nil {
-					uh.hardwareFWState = nextFW
-				}
+				uh.hardwareASUSState = mergeASUS(uh.hardwareASUSState, nextASUS)
+				uh.hardwareFWState = mergeFramework(uh.hardwareFWState, nextFW)
 				uh.homebrewInventoryChanged()
 			}
 			uh.syncHardwareWidgets()
@@ -624,9 +630,7 @@ func (uh *UserHome) runASUSControlsMutation(enabled bool) {
 			uh.hardwareGate.Reset()
 			setActivitySpinner(uh.hardwareASUSSpinner, false)
 			if !dryrun.Enabled() {
-				if next.InventoryErr == nil {
-					uh.hardwareASUSState = next
-				}
+				uh.hardwareASUSState = mergeASUS(uh.hardwareASUSState, next)
 				if err == nil {
 					uh.homebrewInventoryChanged()
 				}
@@ -745,12 +749,8 @@ func (uh *UserHome) runHardwareBrewToggle(spinner *gtk.Spinner, mutationTitle st
 			uh.hardwareGate.Reset()
 			setActivitySpinner(spinner, false)
 			if !dryrun.Enabled() {
-				if nextASUS.InventoryErr == nil {
-					uh.hardwareASUSState = nextASUS
-				}
-				if nextFW.InventoryErr == nil {
-					uh.hardwareFWState = nextFW
-				}
+				uh.hardwareASUSState = mergeASUS(uh.hardwareASUSState, nextASUS)
+				uh.hardwareFWState = mergeFramework(uh.hardwareFWState, nextFW)
 				if err == nil {
 					uh.homebrewInventoryChanged()
 				}
@@ -787,12 +787,8 @@ func (uh *UserHome) runHardwareToggle(spinner *gtk.Spinner, fn func(context.Cont
 			uh.hardwareGate.Reset()
 			setActivitySpinner(spinner, false)
 			if !dryrun.Enabled() {
-				if nextASUS.InventoryErr == nil {
-					uh.hardwareASUSState = nextASUS
-				}
-				if nextFW.InventoryErr == nil {
-					uh.hardwareFWState = nextFW
-				}
+				uh.hardwareASUSState = mergeASUS(uh.hardwareASUSState, nextASUS)
+				uh.hardwareFWState = mergeFramework(uh.hardwareFWState, nextFW)
 			}
 			uh.syncHardwareWidgets()
 			uh.reportHardwareOutcome(label, enabled, err, onToast, offToast)

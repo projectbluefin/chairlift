@@ -248,24 +248,6 @@ func defaultSetOEMMenuLogo(ctx context.Context, info Info, enable, force bool) (
 		return devmenu.SetOEMMenuIcon(ctx, iconName, false, force)
 	}
 
-	if !force {
-		state, err := devmenu.ReadMenuIcon(ctx)
-		if err != nil || !state.Available || state.OverriddenByLivery || state.HasCustomOverride {
-			return false, err
-		}
-		if !dryrun.Enabled() && livery.PanelAvailable(ctx) {
-			if err := livery.EnsurePanelDefault(ctx, vendorID); err != nil {
-				return false, err
-			}
-			after, readErr := devmenu.ReadMenuIcon(ctx)
-			if readErr == nil && LogoActive(info, after) {
-				return true, nil
-			}
-			return false, readErr
-		}
-		return devmenu.SetOEMMenuIcon(ctx, iconName, true, false)
-	}
-
 	if !dryrun.Enabled() && livery.PanelAvailable(ctx) {
 		if s, err := livery.Load(ctx); err == nil {
 			if s.SavedPanelIcon == "" && s.SavedPanelMode == "" {
@@ -429,7 +411,7 @@ func resolveExecutable(d oemDeps, name string) string {
 
 // EnableASUSControls installs asusctl-linux (with graphical sudo askpass), installs
 // rog-control-center-linux, enables asusd.service via pkexec chairlift-helper, and
-// sets the ASUS top-bar logo when not overridden. Never touches deprecated asusd-user.service.
+// leaves the top-bar logo to its own switch. Never touches deprecated asusd-user.service.
 func EnableASUSControls(ctx context.Context, onProgress func(string)) error {
 	return enableASUSControls(ctx, defaultDeps(), onProgress)
 }
@@ -657,6 +639,17 @@ func LinkFrameworkWallpapers(homeDir, brewPrefix string) error {
 	return nil
 }
 
+var bgFilenameRe = regexp.MustCompile(`<filename[^>]*>([^<]+)</filename`)
+
+func referencesExistingFile(xml string) bool {
+	for _, m := range bgFilenameRe.FindAllStringSubmatch(xml, -1) {
+		if _, err := os.Stat(strings.TrimSpace(m[1])); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func isOwnedFrameworkWallpaperSymlink(path string) bool {
 	target, err := os.Readlink(path)
 	if err != nil {
@@ -688,7 +681,8 @@ func unlinkFrameworkWallpapers(homeDir string) error {
 			p := filepath.Join(propsDir, e.Name())
 			if raw, err := os.ReadFile(p); err == nil {
 				s := string(raw)
-				if strings.Contains(s, "/Caskroom/"+CaskFrameworkWallpapersToken+"/") || strings.Contains(s, "/.local/share/backgrounds/framework/") {
+				owned := strings.Contains(s, "/Caskroom/"+CaskFrameworkWallpapersToken+"/") || strings.Contains(s, "/.local/share/backgrounds/framework/")
+				if owned && !referencesExistingFile(s) {
 					_ = os.Remove(p)
 				}
 			}

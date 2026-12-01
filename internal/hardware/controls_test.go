@@ -314,7 +314,7 @@ func TestUnlinkFrameworkWallpapersPreservesUserFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	userXML := filepath.Join(propsDir, "framework-custom.xml")
-	if err := os.WriteFile(userXML, []byte("<wallpaper><filename>/home/user/Pictures/custom.png</filename></wallpaper>"), 0o644); err != nil {
+	if err := os.WriteFile(userXML, []byte("<wallpaper><filename>"+userFile+"</filename></wallpaper>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

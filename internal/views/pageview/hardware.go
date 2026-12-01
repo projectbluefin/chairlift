@@ -99,7 +99,16 @@ func ASUSControlsRow(state hardware.ASUSState, wizardMode, staged bool) Hardware
 	case state.ControlsEnabled():
 		row.Subtitle = "Fan curves, battery charge limits, and ROG Control Center are active."
 	case state.Partial():
-		row.Subtitle = "Partially set up. Turn on to finish, or choose Remove."
+		switch {
+		case state.CanEnable() && row.ShowRemove:
+			row.Subtitle = "Partially set up. Turn on to finish, or choose Remove."
+		case row.ShowRemove:
+			row.Subtitle = "Partially set up and can't be finished here. Choose Remove."
+		default:
+			row.Subtitle = "Partially set up. Your system image doesn't support changing ASUS services here."
+		}
+	case state.InventoryErr != nil && !state.CtlInstalled && !state.GUIInstalled:
+		row.Subtitle = "Couldn't check installed packages. Refresh to try again."
 	case !state.BrewAvailable:
 		row.Subtitle = "Homebrew is required to install ASUS laptop tools."
 	case !state.HelperSupported:
@@ -165,6 +174,8 @@ func FrameworkToolRow(state hardware.FrameworkState, wizardMode, staged bool) Ha
 	switch {
 	case !state.BrewAvailable && !state.ToolInstalled:
 		row.Subtitle = "Homebrew is required to install Framework System Tool."
+	case state.InventoryErr != nil && !state.ToolInstalled:
+		row.Subtitle = "Couldn't check installed packages. Refresh to try again."
 	case state.ToolInstalled:
 		row.Subtitle = "Installed (framework_tool) for firmware and hardware diagnostics."
 	case wizardMode && staged:
@@ -189,6 +200,8 @@ func FrameworkWallpapersRow(state hardware.FrameworkState, wizardMode, staged bo
 	switch {
 	case !state.BrewAvailable && !state.WallpapersInstalled:
 		row.Subtitle = "Homebrew is required to install Framework Wallpapers."
+	case state.InventoryErr != nil && !state.WallpapersInstalled:
+		row.Subtitle = "Couldn't check installed packages. Refresh to try again."
 	case state.WallpapersInstalled && state.WallpapersLinked:
 		row.Subtitle = "Official Framework wallpapers are installed for your account."
 	case state.WallpapersInstalled && !state.WallpapersLinked:

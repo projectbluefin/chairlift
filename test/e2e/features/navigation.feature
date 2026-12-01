@@ -1,4 +1,4 @@
-@navigation
+@navigation @env.CHAIRLIFT_OEM_HARDWARE=asus-laptop
 Feature: Navigation through the accessibility tree
   The sidebar and its accelerators are the application's spine. The page
   inventory comes from internal/navigation through CHAIRLIFT_NAVIGATION, so a

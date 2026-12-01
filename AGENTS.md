@@ -34,9 +34,11 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
 
 ## Non-negotiable implementation boundaries
 
-- Privileged writes use only existing fixed `pkexec` helpers and matching
-  PolicyKit actions: `/usr/libexec/bootc-update-stage`,
-  `/usr/bin/chairlift-updex-helper`, `/usr/bin/chairlift-helper`.
+- Except for the cask steps allowed by
+  [ADR-0025](docs/adr/0025-sudo-askpass-for-asusctl-cask.md), privileged writes
+  use only existing fixed `pkexec` helpers and matching PolicyKit actions:
+  `/usr/libexec/bootc-update-stage`, `/usr/bin/chairlift-updex-helper`,
+  `/usr/bin/chairlift-helper`.
   No arbitrary commands, configurable privileged paths, passwordless rules,
   image references or usernames in helper argv. Extend the existing helper's
   closed command vocabulary, validate all argv, and cover accepted and rejected

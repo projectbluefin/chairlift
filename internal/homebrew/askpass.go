@@ -4,10 +4,14 @@ import (
 	"context"
 	"log"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/projectbluefin/chairlift/internal/dryrun"
+)
+
+const (
+	askpassCask      = "ublue-os/tap/asusctl-linux"
+	askpassCaskToken = "asusctl-linux"
 )
 
 var defaultAskpassCandidates = []string{
@@ -17,18 +21,17 @@ var defaultAskpassCandidates = []string{
 	"/usr/libexec/openssh/ssh-askpass",
 }
 
-// ResolveSudoAskpass returns a graphical askpass helper suitable for Homebrew's
-// SUDO_ASKPASS when installing or uninstalling casks whose postflight runs sudo.
-func ResolveSudoAskpass() string {
-	return resolveSudoAskpass(os.Getenv, os.Stat, defaultAskpassCandidates)
+var resolveAskpassFn = func() string {
+	return resolveSudoAskpass(os.Stat, defaultAskpassCandidates)
 }
 
-func resolveSudoAskpass(getenv func(string) string, stat func(string) (os.FileInfo, error), candidates []string) string {
-	if envPath := strings.TrimSpace(getenv("SUDO_ASKPASS")); envPath != "" && filepath.IsAbs(envPath) {
-		if isExecutableRegularFile(stat, envPath) {
-			return envPath
-		}
-	}
+// ResolveSudoAskpass returns a graphical askpass helper suitable for Homebrew's
+// SUDO_ASKPASS when installing or uninstalling ublue-os/tap/asusctl-linux.
+func ResolveSudoAskpass() string {
+	return resolveAskpassFn()
+}
+
+func resolveSudoAskpass(stat func(string) (os.FileInfo, error), candidates []string) string {
 	for _, candidate := range candidates {
 		if isExecutableRegularFile(stat, candidate) {
 			return candidate
@@ -55,6 +58,9 @@ func UninstallCaskWithAskpass(name string) error {
 }
 
 func runCaskWithAskpass(verb, name string) error {
+	if name != askpassCask && name != askpassCaskToken {
+		return &Error{Message: "administrator prompts are limited to " + askpassCask}
+	}
 	target := name
 	if verb == "uninstall" && !dryrun.Enabled() {
 		target = qualifiedInstalledCask(name)

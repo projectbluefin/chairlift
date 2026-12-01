@@ -11,10 +11,6 @@ import (
 
 func TestResolveSudoAskpass(t *testing.T) {
 	dir := t.TempDir()
-	envHelper := filepath.Join(dir, "custom-askpass")
-	if err := os.WriteFile(envHelper, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	sysHelper := filepath.Join(dir, "gcr4-ssh-askpass")
 	if err := os.WriteFile(sysHelper, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -24,27 +20,25 @@ func TestResolveSudoAskpass(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := resolveSudoAskpass(func(string) string { return envHelper }, os.Stat, []string{sysHelper})
-	if got != envHelper {
-		t.Fatalf("got %q, want envHelper %q", got, envHelper)
-	}
-
-	// Non-executable env override falls back to candidate list.
-	got = resolveSudoAskpass(func(string) string { return nonExec }, os.Stat, []string{nonExec, sysHelper})
+	// Non-executable candidate is skipped in favor of an executable one.
+	got := resolveSudoAskpass(os.Stat, []string{nonExec, sysHelper})
 	if got != sysHelper {
 		t.Fatalf("got %q, want sysHelper %q", got, sysHelper)
 	}
 
-	// Relative env override is ignored.
-	got = resolveSudoAskpass(func(string) string { return "relative-askpass" }, os.Stat, []string{sysHelper})
-	if got != sysHelper {
-		t.Fatalf("got %q, want sysHelper %q", got, sysHelper)
-	}
-
-	// Missing everything returns empty.
-	got = resolveSudoAskpass(func(string) string { return "" }, os.Stat, []string{filepath.Join(dir, "missing")})
+	// Missing candidates return empty.
+	got = resolveSudoAskpass(os.Stat, []string{filepath.Join(dir, "missing")})
 	if got != "" {
 		t.Fatalf("got %q, want empty", got)
+	}
+}
+
+func TestAskpassCaskRejectsOtherCasks(t *testing.T) {
+	if err := InstallCaskWithAskpass("some-other/tap/other-cask"); err == nil {
+		t.Fatal("expected InstallCaskWithAskpass to reject non-asusctl cask")
+	}
+	if err := UninstallCaskWithAskpass("other-cask"); err == nil {
+		t.Fatal("expected UninstallCaskWithAskpass to reject non-asusctl cask")
 	}
 }
 
@@ -54,7 +48,9 @@ func TestAskpassCaskInstallAndUninstallInjectEnv(t *testing.T) {
 	if err := os.WriteFile(askpass, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SUDO_ASKPASS", askpass)
+	origResolve := resolveAskpassFn
+	resolveAskpassFn = func() string { return askpass }
+	t.Cleanup(func() { resolveAskpassFn = origResolve })
 
 	logFile := filepath.Join(dir, "brew.log")
 	fakeBrew := filepath.Join(dir, "brew")
