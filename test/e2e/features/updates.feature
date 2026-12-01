@@ -297,7 +297,7 @@ Feature: Updates
     Then the switch in the "Automatic Updates" row is on
     When I toggle the switch in the "Automatic Updates" row
     Then the action journal records "auto-updates-disable" as dry-run
-    And the journalled command is "pkexec /usr/bin/chairlift-helper auto-updates-disable --dry-run"
+    And the journalled command is "/usr/bin/pkexec /usr/bin/chairlift-helper auto-updates-disable --dry-run"
     And I see "[DRY-RUN] Preview: automatic updates would be turned off — no changes made"
     And the switch in the "Automatic Updates" row can be toggled again
     And the switch in the "Automatic Updates" row is on
@@ -310,7 +310,7 @@ Feature: Updates
     And the switch in the "Get Updates Early" row is off
     When I toggle the switch in the "Get Updates Early" row
     Then the action journal records "channel-switch" as dry-run
-    And the journalled command is "pkexec /usr/bin/chairlift-helper channel-switch testing --dry-run"
+    And the journalled command is "/usr/bin/pkexec /usr/bin/chairlift-helper channel-switch testing --dry-run"
     And I see "[DRY-RUN] Preview: would switch to the testing channel — no changes made"
     And the switch in the "Get Updates Early" row can be toggled again
     And the switch in the "Get Updates Early" row is off
@@ -335,7 +335,7 @@ Feature: Updates
     And the "Graphics Driver" row says "Switch to the NVIDIA (proprietary) driver for your NVIDIA + Intel graphics"
     When I click the "Switch" button in the "Graphics Driver" row
     Then the action journal records "driver-switch" as dry-run
-    And the journalled command is "pkexec /usr/bin/chairlift-helper driver-switch nvidia --dry-run"
+    And the journalled command is "/usr/bin/pkexec /usr/bin/chairlift-helper driver-switch nvidia --dry-run"
     And I see "[DRY-RUN] Preview: would switch to the NVIDIA (proprietary) image — no changes made"
     And the "Switch" button in the "Graphics Driver" row is sensitive
 

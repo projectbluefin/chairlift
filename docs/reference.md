@@ -120,7 +120,7 @@ If the row reports this migration prerequisite, an administrator must stop it
 through the existing fixed helper, then turn Docker on again:
 
 ```sh
-pkexec /usr/bin/chairlift-helper docker-disable
+/usr/bin/pkexec /usr/bin/chairlift-helper docker-disable
 ```
 
 **This stops running containers.** The terminal recovery also works when missing

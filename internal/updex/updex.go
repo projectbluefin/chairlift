@@ -176,21 +176,27 @@ func CheckFeatures(ctx context.Context) ([]FeatureCheck, []string, error) {
 	return featuresChecker(ctx)
 }
 
+// pkexecCommand is the escalation program the public operations run: the
+// fixed system path in internal/pkexec.Command, never a $PATH lookup that a
+// user-owned prefix can shadow. It is a variable only so tests can substitute
+// a stand-in through the same public functions; production never writes it.
+var pkexecCommand = pkexec.Command
+
 // EnableFeature enables a feature for download
 func EnableFeature(ctx context.Context, name string) error {
-	_, _, err := runHelper(ctx, pkexec.Command, updexhelper.CommandEnableFeature, name)
+	_, _, err := runHelper(ctx, pkexecCommand, updexhelper.CommandEnableFeature, name)
 	return err
 }
 
 // DisableFeature disables a feature
 func DisableFeature(ctx context.Context, name string) error {
-	_, _, err := runHelper(ctx, pkexec.Command, updexhelper.CommandDisableFeature, name)
+	_, _, err := runHelper(ctx, pkexecCommand, updexhelper.CommandDisableFeature, name)
 	return err
 }
 
 // UpdateFeatures downloads enabled features
 func UpdateFeatures(ctx context.Context) error {
-	_, _, err := runHelper(ctx, pkexec.Command, updexhelper.CommandUpdate)
+	_, _, err := runHelper(ctx, pkexecCommand, updexhelper.CommandUpdate)
 	return err
 }
 

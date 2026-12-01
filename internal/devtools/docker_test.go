@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -960,8 +961,10 @@ func TestDockerPluginLinksNeverReplaceUserFiles(t *testing.T) {
 	})
 }
 
-// Exercise the exported provider and real helperexec process boundary without
-// privilege: only the namespace-local fake escalation executable can run.
+// The helper's migration refusal crosses the process boundary as text and must
+// become the reachable recovery prerequisite without any follow-on work. The
+// apply seam stands in for the helper: ChairLift escalates through the fixed
+// system /usr/bin/pkexec, which a test cannot replace with a stand-in.
 func TestDockerMigrationRefusalShowsReachableRecoveryWithoutFollowons(t *testing.T) {
 	calls, dir := fakeSystemDocker(t, dockerReport("loaded", "active"), dockerReport("loaded", "active"))
 	dockerGroupMembership = func() (bool, bool, error) { return false, false, nil }
@@ -973,11 +976,11 @@ func TestDockerMigrationRefusalShowsReachableRecoveryWithoutFollowons(t *testing
 	writeUserDockerUnit(t, "[Service]\nExecStart=/home/linuxbrew/.linuxbrew/bin/dockerd-rootless.sh\n")
 	fakeDockerCLI(t, dir)
 	t.Setenv("DOCKER_TEST_CONTEXT", "rootless")
-	script := "#!/bin/sh\nprintf '%s\\n' \"helper $*\" >> \"$DOCKER_TEST_CALLS\"\nprintf '%s\\n' '" + ubluehelper.ErrDockerRuntimeMigration.Error() + "' >&2\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(dir, pkexec.Command), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	err = SetDocker(t.Context(), true, nil)
+	err = setDocker(t.Context(), true, nil, func(context.Context, bool) error {
+		// The helper's refusal crosses the process boundary as stderr text;
+		// classification reads that text, not a wrapped sentinel.
+		return fmt.Errorf("command failed (exit 1): %s", ubluehelper.ErrDockerRuntimeMigration)
+	})
 	var prerequisite *PrerequisiteError
 	if !errors.As(err, &prerequisite) || prerequisite.Message != DockerMigrationRecovery {
 		t.Fatalf("migration refusal has no visible prerequisite recovery: %v", err)
@@ -988,8 +991,8 @@ func TestDockerMigrationRefusalShowsReachableRecoveryWithoutFollowons(t *testing
 	if !strings.Contains(err.Error(), ubluehelper.ErrDockerRuntimeMigration.Error()) {
 		t.Fatalf("recovery lost the original diagnostic: %v", err)
 	}
-	if got, want := mutationCalls(t, calls), []string{"helper " + ublue.HelperPath + " docker-enable"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("refusal ran follow-on work: %q, want %q", got, want)
+	if got := mutationCalls(t, calls); len(got) != 0 {
+		t.Fatalf("refusal ran follow-on work: %q, want none", got)
 	}
 }
 

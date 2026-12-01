@@ -74,3 +74,22 @@ func TestUserMessageKeepsDismissalRecognisable(t *testing.T) {
 		t.Errorf("UserMessage(exit 1) = %q, want the plain sentence", got)
 	}
 }
+
+// Command must name the system's pkexec directly, never a program a directory
+// earlier on $PATH supplies. The desktop launcher evaluates `brew shellenv`,
+// so a user-owned Homebrew prefix comes first; Homebrew's polkit formula puts
+// a non-setuid pkexec there, and selecting it fails every privileged action
+// with "pkexec must be setuid root" (#942). exec.Command performs no lookup
+// for a name containing a separator, which is what the assertion below holds.
+func TestCommandIsNotResolvedThroughPath(t *testing.T) {
+	dir := t.TempDir()
+	shadow := filepath.Join(dir, "pkexec")
+	if err := os.WriteFile(shadow, []byte("#!/bin/sh\nexit 199\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+
+	if got := exec.Command(Command).Path; got != Command {
+		t.Fatalf("exec.Command(Command).Path = %q, want %q; the escalation program must not be resolved through $PATH", got, Command)
+	}
+}

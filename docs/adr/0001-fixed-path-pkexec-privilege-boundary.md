@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-12
-- **Amended:** 2026-09-24 — native A/B staging (`internal/sysupdate`) removed (#272); 2026-09-27 — helper renamed to `chairlift-helper` (#388) and subcommand count updated to fourteen; 2026-10-26 — `docker-update` added as the fifteenth subcommand ([ADR-0024](0024-rootful-docker-from-verified-homebrew-bottles.md)); 2026-11-04 — `gaming-switch` added as the sixteenth subcommand (#685)
+- **Amended:** 2026-09-24 — native A/B staging (`internal/sysupdate`) removed (#272); 2026-09-27 — helper renamed to `chairlift-helper` (#388) and subcommand count updated to fourteen; 2026-10-26 — `docker-update` added as the fifteenth subcommand ([ADR-0024](0024-rootful-docker-from-verified-homebrew-bottles.md)); 2026-11-04 — `gaming-switch` added as the sixteenth subcommand (#685); 2026-12-01 — the escalation program itself is pinned to `/usr/bin/pkexec` (#942)
 
 ## Context
 
@@ -33,6 +33,12 @@ that is a Go constant, matching the policy's `exec.path` annotation exactly:
   always passes this constant, never a bare name.
 - bootc staging runs `internal/bootc.StageScriptPath =
   "/usr/libexec/bootc-update-stage"` (`internal/bootc/stage.go:14`).
+- Every escalation executes `/usr/bin/pkexec` itself
+  (`internal/pkexec.Command`), at that fixed absolute path. Resolving
+  `pkexec` through `$PATH` let a user-owned directory supply the program:
+  the desktop launcher evaluates `brew shellenv`, and Homebrew's `polkit`
+  formula installs a non-setuid `pkexec` in the prefix it puts first, which
+  exits 127 with "pkexec must be setuid root" before PolicyKit runs (#942).
 
 The updex policy (`data/io.projectbluefin.chairlift.updex.policy`) declares one
 action per helper subcommand, each selecting its command through `exec.argv1`
