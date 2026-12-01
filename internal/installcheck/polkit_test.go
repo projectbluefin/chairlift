@@ -180,6 +180,8 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 		ubluehelper.CommandDockerEnable,
 		ubluehelper.CommandDockerDisable,
 		ubluehelper.CommandDockerUpdate,
+		ubluehelper.CommandASUSEnable,
+		ubluehelper.CommandASUSDisable,
 	}
 	if !reflect.DeepEqual(ublueCommands, expectedUblueCommands) {
 		t.Fatalf("ubluehelper.SupportedCommands() = %v, want %v", ublueCommands, expectedUblueCommands)
@@ -297,6 +299,20 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 			Message:     "Authentication is required to update Docker from verified Homebrew packages",
 			Path:        ublue.HelperPath,
 			Argv1:       ubluehelper.CommandDockerUpdate,
+		},
+		{
+			ID:          "io.projectbluefin.chairlift.ublue.asus-enable",
+			Description: "Enable ASUS laptop control services",
+			Message:     "Authentication is required to enable ASUS laptop control services",
+			Path:        ublue.HelperPath,
+			Argv1:       ubluehelper.CommandASUSEnable,
+		},
+		{
+			ID:          "io.projectbluefin.chairlift.ublue.asus-disable",
+			Description: "Disable ASUS laptop control services",
+			Message:     "Authentication is required to disable ASUS laptop control services",
+			Path:        ublue.HelperPath,
+			Argv1:       ubluehelper.CommandASUSDisable,
 		},
 	})
 

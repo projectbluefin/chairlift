@@ -1,4 +1,4 @@
-// Package navigation owns ChairLift's canonical route inventory — the seven
+// Package navigation owns ChairLift's canonical route inventory — the eight
 // sidebar primaries and the detail screens reached from them — plus the
 // widget-free state transition for selecting a route.
 package navigation
@@ -127,7 +127,7 @@ type Transition struct {
 	Back   string
 }
 
-// routes is the one canonical route inventory: the seven sidebar primaries in
+// routes is the one canonical route inventory: the eight sidebar primaries in
 // order, followed by the detail screens they own. Items, Details, VisibleItems
 // and Resolve all read this table and nothing else.
 var routes = []Item{
@@ -177,6 +177,13 @@ var routes = []Item{
 			"printers_group",
 			"compass_group",
 		),
+	},
+	{
+		Name:  "hardware",
+		Title: "Hardware",
+		Icon:  "computer-symbolic",
+		Kind:  KindPrimary,
+		Refs:  refsOn("hardware_page", "oem_hardware_group"),
 	},
 	{
 		Name:  "livery",

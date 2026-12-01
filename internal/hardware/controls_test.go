@@ -1,0 +1,267 @@
+package hardware
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/projectbluefin/chairlift/internal/deskenv"
+	"github.com/projectbluefin/chairlift/internal/devmenu"
+	"github.com/projectbluefin/chairlift/internal/dryrun"
+	"github.com/projectbluefin/chairlift/internal/homebrew"
+	"github.com/projectbluefin/chairlift/internal/livery"
+)
+
+func TestObserveASUSReadOnly(t *testing.T) {
+	dryrun.Set(false)
+	d := oemDeps{
+		brewAvailable:        func() bool { return true },
+		asusServiceSupported: func() bool { return true },
+		askpassAvailable:     func() bool { return true },
+		lookPath:             func(string) (string, error) { return "/home/linuxbrew/.linuxbrew/bin/rog-control-center", nil },
+		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks: func() ([]homebrew.Package, error) {
+			return []homebrew.Package{
+				{Name: CaskASUSCtlToken},
+				{Name: CaskROGControlCenterToken},
+			}, nil
+		},
+		command: func(_ context.Context, name string, args ...string) (string, error) {
+			if name == "systemctl" && args[0] == "list-unit-files" {
+				return "asusd.service enabled\n", nil
+			}
+			if name == "systemctl" && args[0] == "is-enabled" {
+				return "enabled\n", nil
+			}
+			if name == "systemctl" && args[0] == "is-active" {
+				return "active\n", nil
+			}
+			return "", nil
+		},
+		readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
+			return devmenu.MenuIconState{Available: true, Current: "asus-rog-symbolic", Default: "ublue-logo-symbolic"}, nil
+		},
+	}
+
+	got := observeASUS(context.Background(), d)
+	if !got.ControlsEnabled() || got.Partial() {
+		t.Fatalf("ControlsEnabled=%v Partial=%v, want true/false (%+v)", got.ControlsEnabled(), got.Partial(), got)
+	}
+	if got.ROGExecutable != "/home/linuxbrew/.linuxbrew/bin/rog-control-center" {
+		t.Fatalf("ROGExecutable = %q", got.ROGExecutable)
+	}
+}
+
+func TestLogoActiveRecognizesBothDirectAndLiveryIcons(t *testing.T) {
+	asus := Info{Vendor: VendorASUS}
+	if !LogoActive(asus, devmenu.MenuIconState{Available: true, Current: "asus-rog-symbolic"}) {
+		t.Fatal("expected direct asus-rog-symbolic to count as active")
+	}
+	if !LogoActive(asus, devmenu.MenuIconState{Available: true, Current: livery.PanelIconName("asus")}) {
+		t.Fatal("expected Livery chairlift-livery-asus-symbolic to count as active")
+	}
+	if LogoActive(asus, devmenu.MenuIconState{Available: true, Current: livery.PanelIconName("cncf")}) {
+		t.Fatal("unrelated Livery icon must not count as ASUS logo active")
+	}
+}
+
+func TestEnableAndDisableASUSControls(t *testing.T) {
+	dryrun.Set(false)
+	var steps []string
+	d := oemDeps{
+		brewAvailable:        func() bool { return true },
+		asusServiceSupported: func() bool { return true },
+		askpassAvailable:     func() bool { return true },
+		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
+		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks:            func() ([]homebrew.Package, error) { return nil, nil },
+		command:              func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
+		readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
+			return devmenu.MenuIconState{Available: true, Default: "ublue-logo-symbolic", Current: "ublue-logo-symbolic"}, nil
+		},
+		tap: func(name string) error {
+			steps = append(steps, "tap:"+name)
+			return nil
+		},
+		trustCask: func(name string) error {
+			steps = append(steps, "trust:"+name)
+			return nil
+		},
+		installCaskAskpass: func(name string) error {
+			steps = append(steps, "install-askpass:"+name)
+			return nil
+		},
+		installCask: func(name string, isCask bool) error {
+			steps = append(steps, "install:"+name)
+			return nil
+		},
+		setASUSService: func(_ context.Context, enabled bool) error {
+			if enabled {
+				steps = append(steps, "service:enable")
+			} else {
+				steps = append(steps, "service:disable")
+			}
+			return nil
+		},
+		setOEMMenuIcon: func(_ context.Context, info Info, enabled, force bool) (bool, error) {
+			if enabled {
+				steps = append(steps, "logo:on:"+info.LogoIconName())
+			} else {
+				steps = append(steps, "logo:off:"+info.LogoIconName())
+			}
+			return true, nil
+		},
+	}
+
+	if err := enableASUSControls(context.Background(), d, nil); err != nil {
+		t.Fatalf("enableASUSControls: %v", err)
+	}
+	wantEnable := []string{
+		"tap:ublue-os/tap",
+		"trust:ublue-os/tap/asusctl-linux",
+		"trust:ublue-os/tap/rog-control-center-linux",
+		"install-askpass:ublue-os/tap/asusctl-linux",
+		"install:ublue-os/tap/rog-control-center-linux",
+		"service:enable",
+		"logo:on:asus-rog-symbolic",
+	}
+	if !reflect.DeepEqual(steps, wantEnable) {
+		t.Fatalf("enable steps = %v, want %v", steps, wantEnable)
+	}
+
+	steps = nil
+	d.listCasks = func() ([]homebrew.Package, error) {
+		return []homebrew.Package{{Name: CaskASUSCtlToken}, {Name: CaskROGControlCenterToken}}, nil
+	}
+	d.command = func(_ context.Context, _ string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "is-active" {
+			return "active\n", nil
+		}
+		return "", nil
+	}
+	d.uninstallCask = func(name string, _ bool) error {
+		steps = append(steps, "uninstall:"+name)
+		return nil
+	}
+	d.uninstallCaskAskpass = func(name string) error {
+		steps = append(steps, "uninstall-askpass:"+name)
+		return nil
+	}
+	if err := disableASUSControls(context.Background(), d, nil); err != nil {
+		t.Fatalf("disableASUSControls: %v", err)
+	}
+	wantDisable := []string{
+		"service:disable",
+		"uninstall:rog-control-center-linux",
+		"uninstall-askpass:asusctl-linux",
+		"logo:off:asus-rog-symbolic",
+	}
+	if !reflect.DeepEqual(steps, wantDisable) {
+		t.Fatalf("disable steps = %v, want %v", steps, wantDisable)
+	}
+}
+
+func TestLinkFrameworkWallpapersMultiUserRewrite(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home", "alice")
+	prefix := filepath.Join(root, "linuxbrew")
+
+	verDir := filepath.Join(prefix, "Caskroom", CaskFrameworkWallpapersToken, "2025-12-14")
+	if err := os.MkdirAll(filepath.Join(verDir, "images"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(verDir, "gnome-background-properties"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	imgPath := filepath.Join(verDir, "images", "framework-dark.png")
+	if err := os.WriteFile(imgPath, []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	xmlContent := `<wallpaper><filename>/home/bob/.local/share/backgrounds/framework/framework-dark.png</filename></wallpaper>`
+	if err := os.WriteFile(filepath.Join(verDir, "gnome-background-properties", "framework-dark.xml"), []byte(xmlContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := LinkFrameworkWallpapers(home, prefix); err != nil {
+		t.Fatalf("LinkFrameworkWallpapers: %v", err)
+	}
+
+	linked, err := os.Readlink(filepath.Join(home, ".local", "share", "backgrounds", "framework", "framework-dark.png"))
+	if err != nil || linked != imgPath {
+		t.Fatalf("linked wallpaper = %q, %v; want %q", linked, err, imgPath)
+	}
+
+	propBytes, err := os.ReadFile(filepath.Join(home, ".local", "share", "gnome-background-properties", "framework-dark.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSub := filepath.Join(home, ".local", "share", "backgrounds", "framework", "framework-dark.png")
+	if !strings.Contains(string(propBytes), wantSub) || strings.Contains(string(propBytes), "/home/bob/") {
+		t.Fatalf("rewritten XML = %s, want path %s", propBytes, wantSub)
+	}
+}
+
+func TestApplyWizardSelectionsOnlyInstallsMissingSelectedItems(t *testing.T) {
+	dryrun.Set(false)
+	info := Classify("Framework", "Framework", "10", "Laptop (13th Gen Intel Core)", "03.05")
+	fw := FrameworkState{
+		ToolInstalled:          true,
+		WallpapersInstalled:    false,
+		NaturalScrollAvailable: true,
+		NaturalScroll:          false,
+		TextScalingApplicable:  true,
+		TextScaling125:         false,
+		MenuIcon:               devmenu.MenuIconState{Available: true, Current: "ublue-logo-symbolic", Default: "ublue-logo-symbolic"},
+	}
+	sel := WizardSelections{
+		FrameworkTool:          true,
+		FrameworkWallpapers:    true,
+		FrameworkNaturalScroll: true,
+		FrameworkTextScaling:   false,
+		OEMLogo:                true,
+	}
+
+	if !HasPendingWizardTasks(info, ASUSState{}, fw, sel) {
+		t.Fatal("expected pending tasks")
+	}
+
+	var actions []string
+	d := oemDeps{
+		homeDir:    t.TempDir(),
+		brewPrefix: t.TempDir(),
+		desktop:    deskenv.GNOME,
+		lookPath:   func(string) (string, error) { return "/usr/bin/dconf", nil },
+		tap:        func(n string) error { actions = append(actions, "tap:"+n); return nil },
+		trustCask:  func(n string) error { actions = append(actions, "trust:"+n); return nil },
+		installCask: func(n string, _ bool) error {
+			actions = append(actions, "install:"+n)
+			return nil
+		},
+		command: func(_ context.Context, name string, args ...string) (string, error) {
+			actions = append(actions, name+":"+strings.Join(args, " "))
+			return "", nil
+		},
+		setOEMMenuIcon: func(_ context.Context, info Info, enabled, force bool) (bool, error) {
+			actions = append(actions, "logo:"+info.LogoIconName())
+			return true, nil
+		},
+	}
+
+	if err := applyWizardSelections(context.Background(), d, info, ASUSState{}, fw, sel, nil); err != nil {
+		t.Fatalf("applyWizardSelections: %v", err)
+	}
+
+	want := []string{
+		"tap:ublue-os/tap",
+		"trust:ublue-os/tap/framework-wallpapers",
+		"install:ublue-os/tap/framework-wallpapers",
+		"dconf:write /org/gnome/desktop/peripherals/mouse/natural-scroll true",
+		"logo:framework-logo-symbolic",
+	}
+	if !reflect.DeepEqual(actions, want) {
+		t.Fatalf("wizard actions = %v, want %v", actions, want)
+	}
+}

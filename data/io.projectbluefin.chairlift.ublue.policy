@@ -200,4 +200,28 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">docker-update</annotate>
   </action>
 
+  <action id="io.projectbluefin.chairlift.ublue.asus-enable">
+    <description>Enable ASUS laptop control services</description>
+    <message>Authentication is required to enable ASUS laptop control services</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/chairlift-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">asus-enable</annotate>
+  </action>
+
+  <action id="io.projectbluefin.chairlift.ublue.asus-disable">
+    <description>Disable ASUS laptop control services</description>
+    <message>Authentication is required to disable ASUS laptop control services</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/chairlift-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">asus-disable</annotate>
+  </action>
+
 </policyconfig>

@@ -137,6 +137,22 @@ func acceptedHelperCommands() []acceptedCommand {
 		},
 		dockerEnableCase(),
 		{
+			name: "ASUS service enable", helper: ublue, command: ubluehelper.CommandASUSEnable,
+			args: []string{ubluehelper.CommandASUSEnable, "--dry-run"},
+			wantStdout: []string{
+				"[DRY-RUN] would execute: /usr/bin/systemctl [enable --now asusd.service]",
+				"[DRY-RUN] would execute: /usr/bin/udevadm [control --reload]",
+			},
+		},
+		{
+			name: "ASUS service disable", helper: ublue, command: ubluehelper.CommandASUSDisable,
+			args: []string{ubluehelper.CommandASUSDisable, "--dry-run"},
+			wantStdout: []string{
+				"[DRY-RUN] would execute: /usr/bin/systemctl [disable --now asusd.service]",
+				"[DRY-RUN] would execute: /usr/bin/udevadm [control --reload]",
+			},
+		},
+		{
 			name: "Docker disable", helper: ublue, command: ubluehelper.CommandDockerDisable,
 			args:       []string{ubluehelper.CommandDockerDisable, "--dry-run"},
 			wantStdout: []string{"[DRY-RUN] would execute: systemctl [disable --now docker.socket docker.service]"},

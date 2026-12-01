@@ -262,7 +262,13 @@ func runBrewCommandCtx(ctx context.Context, args ...string) (string, error) {
 // The command runs in its own process group and cancellation signals the
 // whole group, so brew's helper processes (git, curl, download workers) die
 // with it rather than being orphaned. cmd.Run still reaps the child.
+// runBrewCommandAt runs one command at exe, setting Homebrew's environment and
+// process-group cancellation.
 func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, error) {
+	return runBrewCommandAtWithEnv(ctx, exe, nil, args...)
+}
+
+func runBrewCommandAtWithEnv(ctx context.Context, exe string, extraEnv []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	// brew's own children (a cask preflight's rpm2cpio | cpio) resolve
 	// tools on $PATH, which a direct launch does not give Homebrew.
@@ -282,6 +288,9 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 		// each collection on load. A read must not fetch and rewrite tap
 		// state (or do so under --dry-run), so it skips the auto-update.
 		cmd.Env = append(cmd.Env, "HOMEBREW_NO_AUTO_UPDATE=1")
+	}
+	if len(extraEnv) > 0 {
+		cmd.Env = append(cmd.Env, extraEnv...)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {

@@ -45,6 +45,9 @@ func fakeHost(binaries, assets []string) Probe {
 			}
 			return nil, os.ErrNotExist
 		},
+		OEMSupported: func() bool {
+			return present["/sys/devices/virtual/dmi/id"]
+		},
 	}
 }
 
@@ -56,6 +59,7 @@ var (
 		bootc.StageScriptPath,
 		imageinfo.DescriptorPath,
 		homebrew.FallbackExecutable(),
+		"/sys/devices/virtual/dmi/id",
 	}
 )
 
@@ -121,6 +125,11 @@ func TestDetectWithResolvesEveryCapability(t *testing.T) {
 			name:  "homebrew at fallback path without brew on PATH",
 			probe: fakeHost(nil, []string{homebrew.FallbackExecutable()}),
 			want:  Set{Homebrew: true},
+		},
+		{
+			name:  "OEM hardware supported",
+			probe: fakeHost(nil, []string{"/sys/devices/virtual/dmi/id"}),
+			want:  Set{OEMHardware: true},
 		},
 		{
 			name:  "every capability present",

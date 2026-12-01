@@ -98,7 +98,6 @@ func (uh *UserHome) buildFeaturesPage() {
 	if compassEnabled {
 		uh.buildCompassGroup(page)
 	}
-	uh.buildHardwareGroup(page)
 
 	// A host that offers nothing here — no ublue-os descriptor, no Podman,
 	// and no optional features — would otherwise show a blank page. The

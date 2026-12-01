@@ -10,6 +10,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/bootc"
 	"github.com/projectbluefin/chairlift/internal/capability"
 	"github.com/projectbluefin/chairlift/internal/config"
+	"github.com/projectbluefin/chairlift/internal/hardware"
 	"github.com/projectbluefin/chairlift/internal/livery"
 	"github.com/projectbluefin/chairlift/internal/ui"
 	"github.com/projectbluefin/chairlift/internal/updateflow"
@@ -55,6 +56,7 @@ type UserHome struct {
 	applicationsPage *adw.ToolbarView
 	maintenancePage  *adw.ToolbarView
 	featuresPage     *adw.ToolbarView
+	hardwarePage     *adw.ToolbarView
 	liveryPage       *adw.ToolbarView
 	helpPage         *adw.ToolbarView
 	recoveryPage     *adw.ToolbarView // Powerwash detail, reached from Maintenance, not a sidebar page
@@ -66,6 +68,7 @@ type UserHome struct {
 	applicationsPrefsPage *adw.PreferencesPage
 	maintenancePrefsPage  *adw.PreferencesPage
 	featuresPrefsPage     *adw.PreferencesPage
+	hardwarePrefsPage     *adw.PreferencesPage
 	liveryPrefsPage       *adw.PreferencesPage
 	helpPrefsPage         *adw.PreferencesPage
 	recoveryPrefsPage     *adw.PreferencesPage
@@ -250,7 +253,6 @@ type UserHome struct {
 	developerToggle        *guardedSwitch
 	developerSetupActivity *setupActivity
 	developerEntryRow      *adw.ActionRow
-	hardwareEnablement     *hardwareEnablementView
 	developerApps          *developerAppsView
 	gameModeRow            *adw.ActionRow
 	gameModeSwitch         *gtk.Switch
@@ -361,6 +363,45 @@ type UserHome struct {
 	printersGroup *adw.PreferencesGroup
 	printerRows   []*printerRow
 
+	// OEM hardware enablement page (hardware_page)
+	hardwareInfo             hardware.Info
+	hardwareASUSState        hardware.ASUSState
+	hardwareFWState          hardware.FrameworkState
+	hardwareWizardSel        hardware.WizardSelections
+	hardwareWizardMode       bool
+	hardwareLoaded           bool
+	hardwareGate             actionstate.Gate
+	hardwareDialogs          dialogRoute
+	hardwareBannerGroup      *adw.PreferencesGroup
+	hardwareBannerRow        *adw.ActionRow
+	hardwareBannerIcon       *gtk.Image
+	hardwareBannerStatus     *gtk.Label
+	hardwareBannerSpinner    *gtk.Spinner
+	hardwareRefreshBtn       *gtk.Button
+	hardwareASUSRow          *adw.ActionRow
+	hardwareASUSToggle       *guardedSwitch
+	hardwareASUSSpinner      *gtk.Spinner
+	hardwareROGBtn           *gtk.Button
+	hardwareLogoRow          *adw.ActionRow
+	hardwareLogoToggle       *guardedSwitch
+	hardwareLogoSpinner      *gtk.Spinner
+	hardwareFWToolRow        *adw.ActionRow
+	hardwareFWToolToggle     *guardedSwitch
+	hardwareFWToolSpinner    *gtk.Spinner
+	hardwareFWWallRow        *adw.ActionRow
+	hardwareFWWallToggle     *guardedSwitch
+	hardwareFWWallSpinner    *gtk.Spinner
+	hardwareFWSettingsGroup  *adw.PreferencesGroup
+	hardwareFWNatRow         *adw.ActionRow
+	hardwareFWNatToggle      *guardedSwitch
+	hardwareFWNatSpinner     *gtk.Spinner
+	hardwareFWScalingRow     *adw.ActionRow
+	hardwareFWScalingToggle  *guardedSwitch
+	hardwareFWScalingSpinner *gtk.Spinner
+	hardwareFWAudioRow       *adw.ActionRow
+	hardwareFWAudioToggle    *guardedSwitch
+	hardwareFWAudioSpinner   *gtk.Spinner
+
 	// Groups with deferred visibility
 
 	// Powerwash detail navigation, wired by the window after construction.
@@ -413,6 +454,7 @@ func New(cfg *config.Config, caps capability.Set, toastAdder ToastAdder, updates
 	uh.applicationsPage, uh.applicationsPrefsPage = uh.createPage()
 	uh.maintenancePage, uh.maintenancePrefsPage = uh.createPage()
 	uh.featuresPage, uh.featuresPrefsPage = uh.createPage()
+	uh.hardwarePage, uh.hardwarePrefsPage = uh.createPage()
 	uh.liveryPage, uh.liveryPrefsPage = uh.createPage()
 	uh.helpPage, uh.helpPrefsPage = uh.createPage()
 	uh.recoveryPage, uh.recoveryPrefsPage = uh.createRecoveryPage()
@@ -424,6 +466,7 @@ func New(cfg *config.Config, caps capability.Set, toastAdder ToastAdder, updates
 	uh.buildApplicationsPage()
 	uh.buildMaintenancePage()
 	uh.buildFeaturesPage()
+	uh.buildHardwarePage()
 	uh.buildLiveryPage()
 	uh.buildHelpPage()
 	uh.buildRecoveryPage()
@@ -491,6 +534,8 @@ func (uh *UserHome) GetPage(name string) *adw.ToolbarView {
 		return uh.maintenancePage
 	case "features":
 		return uh.featuresPage
+	case "hardware":
+		return uh.hardwarePage
 	case "livery":
 		return uh.liveryPage
 	case "help":

@@ -17,7 +17,8 @@ point.
 
 ## Pages
 
-Control Center has seven primary destinations, in sidebar order. Both Apps
+Control Center has eight primary destinations, in sidebar order (with **Hardware**
+shown only on supported ASUS laptops and Framework systems). Both Apps
 groups are enabled in the shipped [`config.yml`](../config.yml); their controls
 require Homebrew. This inventory describes the available surface, not controls
 guaranteed on every host.
@@ -27,7 +28,8 @@ guaranteed on every host.
 | **Updates** | Update everything in one action or per provider: stage bootc system updates, apply Flatpak updates, upgrade Homebrew packages, trust Homebrew taps, read the booted/staged system version, and switch release channel or graphics-driver variant. |
 | **Apps** | App Collections first (checkbox selection with a unified Install button), then Installed Apps (installed casks), Command-Line Tools (explicitly requested formulae), and Backup with the Export App List row (a Brewfile export). Installed packages offer uninstall and formula pin/unpin actions. No Flatpak inventory, external catalog launcher, or package search. |
 | **Agents** | Agent Mode: run a language model on this computer (llmman); Troubleshooting: set up Goose Desktop with read-only Linux tools and launch it on that model; and contribute to Bluefin. |
-| **Features** | Distribution features, a Developer Mode detail with WSL, Docker, and six native Development Apps install rows (ublue-os Homebrew Visual Studio Code, VSCodium, JetBrains Toolbox; system FlatPark Cursor and Antigravity; system Flathub Zed), the image-only Game Mode switch, OEM hardware support, and printer applications for this computer. Sublime Text is deliberately excluded for now by user approval. |
+| **Features** | Distribution features, a Developer Mode detail with WSL, Docker, and six native Development Apps install rows (ublue-os Homebrew Visual Studio Code, VSCodium, JetBrains Toolbox; system FlatPark Cursor and Antigravity; system Flathub Zed), the image-only Game Mode switch, and printer applications for this computer. Sublime Text is deliberately excluded for now by user approval. |
+| **Hardware** | Conditional OEM hardware enablement for ASUS laptops (`asusctl-linux`, ROG Control Center, `asusd.service`, and ASUS logo) and Framework computers (`framework-tool`, wallpapers, top-bar logo, and GNOME/WirePlumber defaults); hidden everywhere else. |
 | **Livery** | Choose your profile picture and the marks shown on the app launcher button, the top-bar menu, and Files. |
 | **Maintenance** | Free Up Space, run administrator-configured maintenance scripts, and Powerwash: Roll Back (with bootc updates), plus Powerwash and Factory Reset when an administrator opts in. |
 | **Help** | Links to the project website, issue tracker, and community documentation, plus system diagnostics. |
@@ -52,7 +54,7 @@ always retained so the window always has a valid destination.
 | Flag | Description |
 |------|-------------|
 | `--dry-run`, `-d` | Run without making any changes to the system. Propagated to all package manager wrappers. |
-| `--first-run`, `--setup`, `-s` | Start the same explicit Livery → Features → Apps → Agents tour on existing page controls. A running tour retains its current step. Ordinary activation never starts setup. |
+| `--first-run`, `--setup`, `-s` | Start the same explicit Hardware (when supported) → Livery → Features → Apps → Agents tour on existing page controls. A running tour retains its current step. Ordinary activation never starts setup. |
 | `--ask-bluefin` | Launch Goose Desktop with the active model when Agent Mode is ready, or open Control Center to the Agents page naming the missing requirement. |
 | `--prompt-file PATH` | With `--ask-bluefin`, open Goose with the text in `PATH` (a regular UTF-8 file of at most 4 KiB) prefilled as the first message. When Goose is not ready yet, the prompt is kept until Goose is opened from the Agents page. |
 | `--dx-mode` | Open Control Center directly to the Developer Mode detail under Features. |

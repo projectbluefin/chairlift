@@ -376,9 +376,25 @@ an older message.
 
 ---
 
+## Hardware
+
+![Hardware](screenshots/5-hardware.png)
+
+**Hardware** appears only on supported **ASUS** laptops and **Framework**
+machines — it is hidden everywhere else, including ASUS desktop motherboards.
+During Setup Assistant onboarding, it states upfront that Bluefin supports your
+hardware and completes your chosen tasks when you click **Next**. On **ASUS**
+laptops it installs `asusctl` (prompting graphically for your password) and
+ROG Control Center, enables `asusd.service`, and displays the ASUS top-bar logo;
+on **Framework** systems it manages `framework_tool`, Framework Wallpapers, the
+Framework top-bar logo, natural scroll, 125% Laptop 13 display text scaling, and
+the Framework Desktop audio profile.
+
+---
+
 ## Livery
 
-![Livery](screenshots/5-livery.png)
+![Livery](screenshots/6-livery.png)
 
 Choose your profile picture, set up wallpapers, and customize the icons around your desktop.
 Every profile-picture, app launcher icon, top-bar icon, and Files icon choice
@@ -477,7 +493,7 @@ default; an applet changed to another icon is left alone.
 
 ## Maintenance
 
-![Maintenance](screenshots/6-maintenance.png)
+![Maintenance](screenshots/7-maintenance.png)
 
 One button. **Free Up Space** removes cached downloads and unused app files,
 and leaves your apps, files, and containers alone. It
@@ -501,7 +517,7 @@ date if only the date is known.
 
 ## Help
 
-![Help](screenshots/7-help.png)
+![Help](screenshots/8-help.png)
 
 **Troubleshooting**, the agentic troubleshooting assistant, is on the Agents page.
 

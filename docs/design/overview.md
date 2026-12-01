@@ -240,12 +240,19 @@ ublue-os taps only; the verified Flatpak exceptions use their system remotes.
 Do not substitute personal taps, invent package identities or treat inventory
 errors as absence.
 
-[`internal/hardware`](../../internal/hardware/) detects supported ASUS/Framework
-machines through DMI and owns their OEM cask profiles. Ordinary activation only
-reads status. Explicit initial setup installs missing packages and re-reads
-installed versions before reporting Active. Only verified installation permits
-`livery.EnsurePanelDefault` to apply the embedded OEM mark; existing choices and
-opt-outs survive. Preview neither installs packages nor confirms readiness.
+[`internal/hardware`](../../internal/hardware/) detects supported ASUS laptops
+(portable SMBIOS chassis types only; ASUS desktop motherboards are excluded)
+and Framework computers through DMI and exposes read-only observation and
+explicit setup/toggle actions for them on the conditional **Hardware** tab.
+During explicit Setup Assistant onboarding, it states hardware support upfront
+and commits the user's staged selections when clicking **Next**. Top-bar OEM
+logos cooperate with [`internal/livery`](../../internal/livery/) and
+[`internal/devmenu`](../../internal/devmenu/), preserving existing Livery choices
+and manual user overrides. ASUS service enablement validates the installed
+`/opt/ublue-asusctl/bin` binaries and dispatches through the fixed `asus-enable`
+/ `asus-disable` helper actions, while `asusctl-linux` cask installation uses
+graphical `SUDO_ASKPASS`. Preview neither installs packages nor mutates desktop
+or service state.
 
 ## Agent Mode
 
