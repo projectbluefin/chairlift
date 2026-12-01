@@ -20,10 +20,11 @@ type HardwareBannerView struct {
 
 // HardwareRowView describes one toggleable row on the Hardware page.
 type HardwareRowView struct {
-	Title     string
-	Subtitle  string
-	Active    bool
-	Sensitive bool
+	Title      string
+	Subtitle   string
+	Active     bool
+	Sensitive  bool
+	ShowRemove bool
 }
 
 // HardwareBanner builds the vendor recognition hero content for the Hardware page.
@@ -92,12 +93,13 @@ func ASUSControlsRow(state hardware.ASUSState, wizardMode, staged bool) Hardware
 	}
 
 	row.Active = state.ControlsEnabled()
-	row.Sensitive = state.ControlsEnabled() || state.CanEnable() || state.CanDisable()
+	row.Sensitive = state.ControlsEnabled() || state.CanEnable()
+	row.ShowRemove = state.Partial() && state.CanDisable()
 	switch {
 	case state.ControlsEnabled():
 		row.Subtitle = "Fan curves, battery charge limits, and ROG Control Center are active."
 	case state.Partial():
-		row.Subtitle = "Partially set up. Turn on to finish enabling ASUS controls, or turn off to remove."
+		row.Subtitle = "Partially set up. Turn on to finish, or choose Remove."
 	case !state.BrewAvailable:
 		row.Subtitle = "Homebrew is required to install ASUS laptop tools."
 	case !state.HelperSupported:

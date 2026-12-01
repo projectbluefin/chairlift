@@ -2,6 +2,7 @@ package hardware
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -126,7 +127,6 @@ func TestEnableAndDisableASUSControls(t *testing.T) {
 		"install-askpass:ublue-os/tap/asusctl-linux",
 		"install:ublue-os/tap/rog-control-center-linux",
 		"service:enable",
-		"logo:on:asus-rog-symbolic",
 	}
 	if !reflect.DeepEqual(steps, wantEnable) {
 		t.Fatalf("enable steps = %v, want %v", steps, wantEnable)
@@ -263,5 +263,74 @@ func TestApplyWizardSelectionsOnlyInstallsMissingSelectedItems(t *testing.T) {
 	}
 	if !reflect.DeepEqual(actions, want) {
 		t.Fatalf("wizard actions = %v, want %v", actions, want)
+	}
+}
+
+func TestASUSInventoryErrorBlocksMutations(t *testing.T) {
+	dryrun.Set(false)
+	d := oemDeps{
+		brewAvailable:        func() bool { return true },
+		asusServiceSupported: func() bool { return true },
+		askpassAvailable:     func() bool { return true },
+		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
+		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks:            func() ([]homebrew.Package, error) { return nil, errors.New("brew failed") },
+		command:              func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
+		readMenuIcon:         func(context.Context) (devmenu.MenuIconState, error) { return devmenu.MenuIconState{}, nil },
+		tap:                  func(string) error { return nil },
+		trustCask:            func(string) error { return nil },
+	}
+	if err := enableASUSControls(context.Background(), d, nil); err == nil {
+		t.Fatal("expected enableASUSControls to fail on inventory error")
+	}
+	if err := disableASUSControls(context.Background(), d, nil); err == nil {
+		t.Fatal("expected disableASUSControls to fail on inventory error")
+	}
+}
+
+func TestUnlinkFrameworkWallpapersPreservesUserFiles(t *testing.T) {
+	dryrun.Set(false)
+	home := t.TempDir()
+	bgDir := filepath.Join(home, ".local", "share", "backgrounds", "framework")
+	propsDir := filepath.Join(home, ".local", "share", "gnome-background-properties")
+	if err := os.MkdirAll(bgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(propsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	ownedLink := filepath.Join(bgDir, "fw-owned.png")
+	if err := os.Symlink("/home/linuxbrew/.linuxbrew/Caskroom/framework-wallpapers/1.0/images/fw-owned.png", ownedLink); err != nil {
+		t.Fatal(err)
+	}
+	userFile := filepath.Join(bgDir, "user-photo.png")
+	if err := os.WriteFile(userFile, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ownedXML := filepath.Join(propsDir, "framework-wallpapers.xml")
+	if err := os.WriteFile(ownedXML, []byte("<wallpaper><filename>"+bgDir+"/fw-owned.png</filename></wallpaper>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	userXML := filepath.Join(propsDir, "framework-custom.xml")
+	if err := os.WriteFile(userXML, []byte("<wallpaper><filename>/home/user/Pictures/custom.png</filename></wallpaper>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := unlinkFrameworkWallpapers(home); err != nil {
+		t.Fatalf("unlinkFrameworkWallpapers: %v", err)
+	}
+	if _, err := os.Lstat(ownedLink); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected owned symlink removed, stat err = %v", err)
+	}
+	if _, err := os.Stat(userFile); err != nil {
+		t.Fatalf("expected user file preserved, stat err = %v", err)
+	}
+	if _, err := os.Stat(ownedXML); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected owned XML removed, stat err = %v", err)
+	}
+	if _, err := os.Stat(userXML); err != nil {
+		t.Fatalf("expected user XML preserved, stat err = %v", err)
 	}
 }

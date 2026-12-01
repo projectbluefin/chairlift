@@ -50,7 +50,11 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
   `/sysroot/ostree/repo`). When bootc refuses a read to a non-root caller, the
   operating-system source reports `updateflow.ErrUnavailable` instead of a
   failed check.
-- Root must never execute or load from the user-owned Homebrew prefix.
+- Root must never execute or load from the user-owned Homebrew prefix,
+  with one narrow exception documented in
+  [ADR-0025](docs/adr/0025-sudo-askpass-for-asusctl-cask.md):
+  `internal/homebrew` may pass `SUDO_ASKPASS` (`ResolveSudoAskpass`) only when
+  installing or uninstalling the `ublue-os/tap/asusctl-linux` cask from the GUI.
   `internal/dockerbrew` verifies signed metadata and bottle hashes for the
   fixed system Docker helper. Flatpak uses its own authorization, not pkexec;
   new app installs use existing system remotes, never silently add a remote.
@@ -92,8 +96,9 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
 - E2E-only display stubs stay exclusively in
   `internal/app/imageinfo_override_e2e.go` behind `chairlift_e2e`:
   `CHAIRLIFT_IMAGE_INFO`, `CHAIRLIFT_AUTO_UPDATES`, `CHAIRLIFT_GPU_VENDORS`,
-  `CHAIRLIFT_CAPABILITIES`, `CHAIRLIFT_STUB_PAUSED_UPDATES`,
-  `CHAIRLIFT_PIN_CLOCK`, `CHAIRLIFT_PIN_AVATAR_SEED`. Privileged helpers never trust these overrides.
+  `CHAIRLIFT_OEM_HARDWARE`, `CHAIRLIFT_CAPABILITIES`,
+  `CHAIRLIFT_STUB_PAUSED_UPDATES`, `CHAIRLIFT_PIN_CLOCK`,
+  `CHAIRLIFT_PIN_AVATAR_SEED`. Privileged helpers never trust these overrides.
 
 ## Scope, documentation, and delivery
 

@@ -155,6 +155,34 @@ func TestApplyASUSService(t *testing.T) {
 		}
 	})
 
+	t.Run("validates asus-shutdown before enabling asusd", func(t *testing.T) {
+		var calls []string
+		err := ApplyASUSService(
+			context.Background(),
+			Invocation{Command: CommandASUSEnable},
+			func(_ context.Context, unit string) (string, error) {
+				if unit == "asus-shutdown.service" {
+					return "{ path=/tmp/evil ; argv[]=/tmp/evil }", nil
+				}
+				return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
+			},
+			func(_ context.Context, unit string) bool { return true },
+			func(p string) (string, error) { return p, nil },
+			validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
+			func(_ context.Context, _ io.Writer, name string, args ...string) error {
+				calls = append(calls, name+" "+strings.Join(args, " "))
+				return nil
+			},
+			&bytes.Buffer{},
+		)
+		if err == nil {
+			t.Fatal("expected rejection for invalid asus-shutdown.service")
+		}
+		if len(calls) != 0 {
+			t.Fatalf("expected no systemctl/udevadm calls before validation fails, got %v", calls)
+		}
+	})
+
 	t.Run("disable removes both units when present without requiring binaries", func(t *testing.T) {
 		var calls []string
 		err := ApplyASUSService(

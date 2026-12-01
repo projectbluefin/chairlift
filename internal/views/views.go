@@ -371,6 +371,7 @@ type UserHome struct {
 	hardwareWizardMode       bool
 	hardwareLoaded           bool
 	hardwareGate             actionstate.Gate
+	hardwareRefresh          actionstate.RefreshGate
 	hardwareDialogs          dialogRoute
 	hardwareBannerGroup      *adw.PreferencesGroup
 	hardwareBannerRow        *adw.ActionRow
@@ -382,6 +383,7 @@ type UserHome struct {
 	hardwareASUSToggle       *guardedSwitch
 	hardwareASUSSpinner      *gtk.Spinner
 	hardwareROGBtn           *gtk.Button
+	hardwareASUSRemoveBtn    *gtk.Button
 	hardwareLogoRow          *adw.ActionRow
 	hardwareLogoToggle       *guardedSwitch
 	hardwareLogoSpinner      *gtk.Spinner

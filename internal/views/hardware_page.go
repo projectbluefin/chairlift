@@ -116,6 +116,16 @@ func (uh *UserHome) buildASUSGroups(page *adw.PreferencesPage, info hardware.Inf
 	rogBtn.ConnectClicked(&rogClicked)
 	asusRow.AddSuffix(&rogBtn.Widget)
 
+	removeBtn := gtk.NewButtonWithLabel("Remove")
+	removeBtn.SetValign(gtk.AlignCenterValue)
+	removeBtn.AddCssClass("destructive-action")
+	removeBtn.SetVisible(false)
+	removeClicked := func(_ gtk.Button) {
+		uh.confirmDisableASUSControls()
+	}
+	removeBtn.ConnectClicked(&removeClicked)
+	asusRow.AddSuffix(&removeBtn.Widget)
+
 	asusToggle := newGuardedSwitch(false, func(enabled bool) {
 		uh.onASUSControlsToggled(enabled)
 	})
@@ -127,6 +137,7 @@ func (uh *UserHome) buildASUSGroups(page *adw.PreferencesPage, info hardware.Inf
 	uh.hardwareASUSRow = asusRow
 	uh.hardwareASUSToggle = asusToggle
 	uh.hardwareROGBtn = rogBtn
+	uh.hardwareASUSRemoveBtn = removeBtn
 
 	uh.addOEMLogoRow(group, info)
 	page.Add(group)
@@ -225,6 +236,7 @@ func (uh *UserHome) refreshHardwareState() {
 	if !info.Supported() {
 		return
 	}
+	generation := uh.hardwareRefresh.Begin()
 	ctx, cancel := hardware.DefaultContext()
 	defer cancel()
 
@@ -237,13 +249,20 @@ func (uh *UserHome) refreshHardwareState() {
 	}
 
 	sgtk.RunOnMainThread(func() {
+		if !uh.hardwareRefresh.IsCurrent(generation) {
+			return
+		}
 		uh.applyObservedHardwareState(asus, fw, !uh.hardwareLoaded)
 	})
 }
 
 func (uh *UserHome) applyObservedHardwareState(asus hardware.ASUSState, fw hardware.FrameworkState, initWizardDefaults bool) {
-	uh.hardwareASUSState = asus
-	uh.hardwareFWState = fw
+	if !uh.hardwareLoaded || asus.InventoryErr == nil {
+		uh.hardwareASUSState = asus
+	}
+	if !uh.hardwareLoaded || fw.InventoryErr == nil {
+		uh.hardwareFWState = fw
+	}
 	uh.hardwareLoaded = true
 	if initWizardDefaults {
 		uh.resetHardwareWizardSelections()
@@ -329,12 +348,16 @@ func (uh *UserHome) syncHardwareWidgets() {
 	}
 
 	if info.IsASUS() {
+		v := pageview.ASUSControlsRow(uh.hardwareASUSState, uh.hardwareWizardMode, uh.hardwareWizardSel.ASUSControls)
 		if uh.hardwareASUSToggle != nil && uh.hardwareASUSRow != nil {
-			v := pageview.ASUSControlsRow(uh.hardwareASUSState, uh.hardwareWizardMode, uh.hardwareWizardSel.ASUSControls)
 			uh.hardwareASUSRow.SetTitle(v.Title)
 			uh.hardwareASUSRow.SetSubtitle(v.Subtitle)
 			uh.hardwareASUSToggle.set(v.Active)
 			uh.hardwareASUSToggle.widget.SetSensitive(loaded && !busy && v.Sensitive)
+		}
+		if uh.hardwareASUSRemoveBtn != nil {
+			uh.hardwareASUSRemoveBtn.SetVisible(v.ShowRemove)
+			uh.hardwareASUSRemoveBtn.SetSensitive(loaded && !busy && uh.hardwareASUSState.CanDisable())
 		}
 		if uh.hardwareROGBtn != nil {
 			uh.hardwareROGBtn.SetVisible(!uh.hardwareWizardMode && uh.hardwareASUSState.ROGExecutable != "")
@@ -420,8 +443,11 @@ func (uh *UserHome) SetHardwareWizardMode(active bool) {
 // HardwareHasPendingWizardTasks reports whether any staged hardware setup item
 // still needs to be applied when the user clicks Next.
 func (uh *UserHome) HardwareHasPendingWizardTasks() bool {
-	if uh == nil || !uh.hardwareInfo.Supported() || !uh.hardwareLoaded {
+	if uh == nil || !uh.hardwareInfo.Supported() {
 		return false
+	}
+	if !uh.hardwareLoaded {
+		return true
 	}
 	return hardware.HasPendingWizardTasks(uh.hardwareInfo, uh.hardwareASUSState, uh.hardwareFWState, uh.hardwareWizardSel)
 }
@@ -433,6 +459,13 @@ func (uh *UserHome) CommitHardwareWizardTasks(done func(bool)) {
 	if uh == nil || !uh.hardwareInfo.Supported() {
 		if done != nil {
 			done(true)
+		}
+		return
+	}
+	if !uh.hardwareLoaded {
+		uh.toastAdder.ShowToast("Still checking your hardware. Try Next again in a moment.")
+		if done != nil {
+			done(false)
 		}
 		return
 	}
@@ -451,6 +484,7 @@ func (uh *UserHome) CommitHardwareWizardTasks(done func(bool)) {
 		}
 		return
 	}
+	uh.hardwareRefresh.Begin()
 
 	info := uh.hardwareInfo
 	asus := uh.hardwareASUSState
@@ -484,8 +518,12 @@ func (uh *UserHome) CommitHardwareWizardTasks(done func(bool)) {
 			uh.hardwareGate.Reset()
 			setActivitySpinner(uh.hardwareBannerSpinner, false)
 			if !dryrun.Enabled() {
-				uh.hardwareASUSState = nextASUS
-				uh.hardwareFWState = nextFW
+				if nextASUS.InventoryErr == nil {
+					uh.hardwareASUSState = nextASUS
+				}
+				if nextFW.InventoryErr == nil {
+					uh.hardwareFWState = nextFW
+				}
 				uh.homebrewInventoryChanged()
 			}
 			uh.syncHardwareWidgets()
@@ -520,6 +558,10 @@ func (uh *UserHome) onASUSControlsToggled(enabled bool) {
 		return
 	}
 
+	uh.confirmDisableASUSControls()
+}
+
+func (uh *UserHome) confirmDisableASUSControls() {
 	title, body := pageview.ASUSDisableConfirmation()
 	dialog := adw.NewAlertDialog(title, body)
 	dialog.AddResponse("cancel", "Cancel")
@@ -553,6 +595,7 @@ func (uh *UserHome) runASUSControlsMutation(enabled bool) {
 		uh.syncHardwareWidgets()
 		return
 	}
+	uh.hardwareRefresh.Begin()
 	setActivitySpinner(uh.hardwareASUSSpinner, true)
 	uh.syncHardwareWidgets()
 
@@ -581,7 +624,9 @@ func (uh *UserHome) runASUSControlsMutation(enabled bool) {
 			uh.hardwareGate.Reset()
 			setActivitySpinner(uh.hardwareASUSSpinner, false)
 			if !dryrun.Enabled() {
-				uh.hardwareASUSState = next
+				if next.InventoryErr == nil {
+					uh.hardwareASUSState = next
+				}
 				if err == nil {
 					uh.homebrewInventoryChanged()
 				}
@@ -678,6 +723,7 @@ func (uh *UserHome) runHardwareBrewToggle(spinner *gtk.Spinner, mutationTitle st
 		uh.syncHardwareWidgets()
 		return
 	}
+	uh.hardwareRefresh.Begin()
 	setActivitySpinner(spinner, true)
 	uh.syncHardwareWidgets()
 
@@ -699,8 +745,12 @@ func (uh *UserHome) runHardwareBrewToggle(spinner *gtk.Spinner, mutationTitle st
 			uh.hardwareGate.Reset()
 			setActivitySpinner(spinner, false)
 			if !dryrun.Enabled() {
-				uh.hardwareASUSState = nextASUS
-				uh.hardwareFWState = nextFW
+				if nextASUS.InventoryErr == nil {
+					uh.hardwareASUSState = nextASUS
+				}
+				if nextFW.InventoryErr == nil {
+					uh.hardwareFWState = nextFW
+				}
 				if err == nil {
 					uh.homebrewInventoryChanged()
 				}
@@ -716,6 +766,7 @@ func (uh *UserHome) runHardwareToggle(spinner *gtk.Spinner, fn func(context.Cont
 		uh.syncHardwareWidgets()
 		return
 	}
+	uh.hardwareRefresh.Begin()
 	setActivitySpinner(spinner, true)
 	uh.syncHardwareWidgets()
 
@@ -736,8 +787,12 @@ func (uh *UserHome) runHardwareToggle(spinner *gtk.Spinner, fn func(context.Cont
 			uh.hardwareGate.Reset()
 			setActivitySpinner(spinner, false)
 			if !dryrun.Enabled() {
-				uh.hardwareASUSState = nextASUS
-				uh.hardwareFWState = nextFW
+				if nextASUS.InventoryErr == nil {
+					uh.hardwareASUSState = nextASUS
+				}
+				if nextFW.InventoryErr == nil {
+					uh.hardwareFWState = nextFW
+				}
 			}
 			uh.syncHardwareWidgets()
 			uh.reportHardwareOutcome(label, enabled, err, onToast, offToast)

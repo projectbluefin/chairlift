@@ -60,6 +60,7 @@ type ASUSState struct {
 	HelperSupported    bool
 	AskpassAvailable   bool
 	BrewAvailable      bool
+	InventoryErr       error
 	ROGExecutable      string
 	MenuIcon           devmenu.MenuIconState
 }
@@ -103,6 +104,7 @@ type FrameworkState struct {
 	WallpapersInstalled           bool
 	WallpapersLinked              bool
 	BrewAvailable                 bool
+	InventoryErr                  error
 	NaturalScroll                 bool
 	NaturalScrollAvailable        bool
 	TextScaling125                bool
@@ -259,6 +261,7 @@ func defaultSetOEMMenuLogo(ctx context.Context, info Info, enable, force bool) (
 			if readErr == nil && LogoActive(info, after) {
 				return true, nil
 			}
+			return false, readErr
 		}
 		return devmenu.SetOEMMenuIcon(ctx, iconName, true, false)
 	}
@@ -310,6 +313,7 @@ func observeASUS(ctx context.Context, d oemDeps) ASUSState {
 				}
 			}
 		} else {
+			state.InventoryErr = err
 			log.Printf("hardware: listing installed casks failed: %v", err)
 		}
 	}
@@ -359,6 +363,7 @@ func observeFramework(ctx context.Context, info Info, d oemDeps) FrameworkState 
 				}
 			}
 		} else {
+			state.InventoryErr = err
 			log.Printf("hardware: listing installed casks failed: %v", err)
 		}
 	}
@@ -447,6 +452,9 @@ func enableASUSControls(ctx context.Context, d oemDeps, onProgress func(string))
 	}
 
 	state := observeASUS(ctx, d)
+	if state.InventoryErr != nil && !dryrun.Enabled() {
+		return fmt.Errorf("checking installed ASUS packages: %w", state.InventoryErr)
+	}
 	if !state.CtlInstalled {
 		report("Installing ASUS daemon (asusctl-linux)…")
 		if err := d.installCaskAskpass(CaskASUSCtl); err != nil {
@@ -463,11 +471,6 @@ func enableASUSControls(ctx context.Context, d oemDeps, onProgress func(string))
 	report("Enabling ASUS system services…")
 	if err := d.setASUSService(ctx, true); err != nil {
 		return err
-	}
-
-	report("Updating top-bar logo…")
-	if _, err := d.setOEMMenuIcon(ctx, Info{Vendor: VendorASUS}, true, false); err != nil {
-		log.Printf("hardware: setting ASUS menu logo failed: %v", err)
 	}
 	return nil
 }
@@ -487,6 +490,9 @@ func disableASUSControls(ctx context.Context, d oemDeps, onProgress func(string)
 	}
 
 	state := observeASUS(ctx, d)
+	if state.InventoryErr != nil && !dryrun.Enabled() {
+		return fmt.Errorf("checking installed ASUS packages: %w", state.InventoryErr)
+	}
 	if state.ServiceActive || state.ServiceEnabled || state.ServiceUnitPresent || dryrun.Enabled() {
 		report("Stopping ASUS system services…")
 		if err := d.setASUSService(ctx, false); err != nil {
@@ -531,9 +537,6 @@ func setFrameworkTool(ctx context.Context, enabled bool, d oemDeps) error {
 	}
 	if err := d.installCask(CaskFrameworkTool, true); err != nil {
 		return fmt.Errorf("installing %s: %w", CaskFrameworkToolToken, err)
-	}
-	if _, err := d.setOEMMenuIcon(ctx, Info{Vendor: VendorFramework}, true, false); err != nil {
-		log.Printf("hardware: setting Framework menu logo failed: %v", err)
 	}
 	return nil
 }
@@ -613,7 +616,14 @@ func LinkFrameworkWallpapers(homeDir, brewPrefix string) error {
 			}
 			src := filepath.Join(latestDir, "images", img.Name())
 			dst := filepath.Join(bgDest, img.Name())
-			_ = os.Remove(dst)
+			if _, err := os.Lstat(dst); err == nil {
+				if !isOwnedFrameworkWallpaperSymlink(dst) {
+					continue
+				}
+				if err := os.Remove(dst); err != nil {
+					return err
+				}
+			}
 			if err := os.Symlink(src, dst); err != nil {
 				return err
 			}
@@ -647,16 +657,40 @@ func LinkFrameworkWallpapers(homeDir, brewPrefix string) error {
 	return nil
 }
 
+func isOwnedFrameworkWallpaperSymlink(path string) bool {
+	target, err := os.Readlink(path)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(filepath.ToSlash(target), "/Caskroom/"+CaskFrameworkWallpapersToken+"/")
+}
+
 func unlinkFrameworkWallpapers(homeDir string) error {
 	if dryrun.Enabled() || homeDir == "" {
 		return nil
 	}
-	_ = os.RemoveAll(filepath.Join(homeDir, ".local", "share", "backgrounds", "framework"))
+	bgDir := filepath.Join(homeDir, ".local", "share", "backgrounds", "framework")
+	if entries, err := os.ReadDir(bgDir); err == nil {
+		for _, e := range entries {
+			p := filepath.Join(bgDir, e.Name())
+			if isOwnedFrameworkWallpaperSymlink(p) {
+				_ = os.Remove(p)
+			}
+		}
+		_ = os.Remove(bgDir)
+	}
 	propsDir := filepath.Join(homeDir, ".local", "share", "gnome-background-properties")
 	if entries, err := os.ReadDir(propsDir); err == nil {
 		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), "framework-") && strings.HasSuffix(e.Name(), ".xml") {
-				_ = os.Remove(filepath.Join(propsDir, e.Name()))
+			if e.IsDir() || !strings.HasPrefix(e.Name(), "framework-") || !strings.HasSuffix(e.Name(), ".xml") {
+				continue
+			}
+			p := filepath.Join(propsDir, e.Name())
+			if raw, err := os.ReadFile(p); err == nil {
+				s := string(raw)
+				if strings.Contains(s, "/Caskroom/"+CaskFrameworkWallpapersToken+"/") || strings.Contains(s, "/.local/share/backgrounds/framework/") {
+					_ = os.Remove(p)
+				}
 			}
 		}
 	}

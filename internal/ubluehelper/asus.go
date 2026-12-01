@@ -103,11 +103,9 @@ func ApplyASUSService(
 		if err := ValidateASUSService(execStart, "asusd", evalSymlinks, lstat); err != nil {
 			return err
 		}
-		if err := run(ctx, nil, ASUSSystemctlPath, "enable", "--now", "asusd.service"); err != nil {
-			return fmt.Errorf("enabling asusd.service: %w", err)
-		}
 
-		if unitExists(ctx, "asus-shutdown.service") {
+		hasShutdown := unitExists(ctx, "asus-shutdown.service")
+		if hasShutdown {
 			shutdownExec, err := readExecStart(ctx, "asus-shutdown.service")
 			if err != nil {
 				return fmt.Errorf("reading installed asus-shutdown.service: %w", err)
@@ -115,6 +113,12 @@ func ApplyASUSService(
 			if err := ValidateASUSService(shutdownExec, "asus-shutdown", evalSymlinks, lstat); err != nil {
 				return err
 			}
+		}
+
+		if err := run(ctx, nil, ASUSSystemctlPath, "enable", "--now", "asusd.service"); err != nil {
+			return fmt.Errorf("enabling asusd.service: %w", err)
+		}
+		if hasShutdown {
 			if err := run(ctx, nil, ASUSSystemctlPath, "enable", "--now", "asus-shutdown.service"); err != nil {
 				return fmt.Errorf("enabling asus-shutdown.service: %w", err)
 			}

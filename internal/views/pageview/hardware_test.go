@@ -74,4 +74,13 @@ func TestASUSControlsRowStates(t *testing.T) {
 	if !ready.Active || !ready.Sensitive || !strings.Contains(ready.Subtitle, "Next") {
 		t.Fatalf("wizard ready row = %+v", ready)
 	}
+
+	partial := ASUSControlsRow(hardware.ASUSState{
+		CtlInstalled:    true,
+		BrewAvailable:   true,
+		HelperSupported: true,
+	}, false, false)
+	if partial.Active || !partial.Sensitive || !partial.ShowRemove || !strings.Contains(partial.Subtitle, "Remove") {
+		t.Fatalf("partial row = %+v", partial)
+	}
 }

@@ -68,7 +68,7 @@ DEFAULT_IMAGE_INFO = {
 DEFAULT_STUBS = {
     "CHAIRLIFT_AUTO_UPDATES": "enabled,active",
     "CHAIRLIFT_GPU_VENDORS": "0x8086,0x10de",
-    "CHAIRLIFT_OEM_HARDWARE": "asus-laptop",
+    "CHAIRLIFT_OEM_HARDWARE": "none",
     "CHAIRLIFT_CAPABILITIES": "image-descriptor,flatpak,brew,podman,bootc-stage,oem-hardware",
 }
 
