@@ -22,6 +22,7 @@ from apps import expander_header, expander_rows, focus_by_tab
 from stubs_printers import quadlet_dir
 
 UBLUE_HELPER = "/usr/bin/chairlift-helper"
+PKEXEC = "/usr/bin/pkexec"
 PULP_ID = "org.gnome.gitlab.cheywood.Pulp"
 OPML_PATH = os.path.join(".local", "share", "chairlift", "developer-feeds.opml")
 
@@ -148,7 +149,7 @@ def _assert_parent_preview(context, count, child_action):
     for entry in entries:
         action = entry["action"]
         assert entry.get("suppressed") == "dry-run", f"helper was not a preview: {entry}"
-        assert entry.get("would_run") == ["pkexec", UBLUE_HELPER, action, "--dry-run"], entry
+        assert entry.get("would_run") == [PKEXEC, UBLUE_HELPER, action, "--dry-run"], entry
         assert not entry.get("args") and not entry.get("outcome"), entry
 
 
@@ -454,7 +455,7 @@ def step_developer_journal(context):
     assert len(everything) == 1, f"one toggle must journal one privileged action, got {everything}"
     entry = entries[0]
     assert entry.get("suppressed") == "dry-run", f"{action} was not suppressed as a dry run: {entry}"
-    want = ["pkexec", UBLUE_HELPER, action, "--dry-run"]
+    want = [PKEXEC, UBLUE_HELPER, action, "--dry-run"]
     assert entry.get("would_run") == want, f"journalled argv {entry.get('would_run')} != {want}"
     assert not entry.get("args"), f"{action} passed arguments across the pkexec boundary: {entry}"
 
@@ -702,7 +703,7 @@ def step_game_mode_preview(context, word, count, times):
     for entry in _journal(context):
         assert entry.get("action") == "gaming-switch", entry
         assert entry.get("suppressed") == "dry-run", entry
-        assert entry.get("would_run") == ["pkexec", UBLUE_HELPER, "gaming-switch", word, "--dry-run"], entry
+        assert entry.get("would_run") == [PKEXEC, UBLUE_HELPER, "gaming-switch", word, "--dry-run"], entry
         assert entry.get("args") == {"args": word}, entry
         assert not entry.get("outcome"), entry
 

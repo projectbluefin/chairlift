@@ -180,7 +180,7 @@ def assert_helpers(journal, actions):
     assert [record["action"] for record in attempts] == actions, records
     assert [record["action"] for record in results] == actions, records
     for record, action in zip(attempts, actions):
-        assert record["would_run"] == ["pkexec", "/usr/bin/chairlift-helper", action], records
+        assert record["would_run"] == ["/usr/bin/pkexec", "/usr/bin/chairlift-helper", action], records
         assert not record.get("args"), record
     assert results[0]["outcome"] in {"cancelled", "refused"}, records
     assert all(record["outcome"] == "succeeded" for record in results[1:]), records

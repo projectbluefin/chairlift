@@ -35,7 +35,8 @@ execution plumbing must not be copied into a provider or view:
 - [`stageexec`](../../internal/stageexec/) owns OS staging output, cancellation,
   completion and channel closure. Views render streams with bounded/coalesced
   output rather than one permanent widget and callback per line.
-- [`pkexec`](../../internal/pkexec/) owns the escalation program name and
+- [`pkexec`](../../internal/pkexec/) owns the escalation program's fixed
+  system path (`/usr/bin/pkexec`, never a `$PATH` lookup) and
   authentication-dismissal classification. Exit 126 or “Request dismissed” is
   cancellation; exit 127 is a failure, not a canceled prompt.
 
@@ -46,6 +47,9 @@ Root mutations use only the installed, fixed PolicyKit/helper pairs:
 | bootc staging | `/usr/libexec/bootc-update-stage` supplied by the OS image |
 | updex writes | `/usr/bin/chairlift-updex-helper` |
 | Bluefin-family writes | `/usr/bin/chairlift-helper` |
+
+Every escalation above runs the system's `/usr/bin/pkexec` directly, so a
+user-owned `$PATH` entry cannot substitute the escalation program.
 
 Helper argv is validated against closed command shapes. Neither arbitrary
 commands/paths nor image references or usernames cross the ublue boundary;

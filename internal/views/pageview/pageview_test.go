@@ -303,7 +303,7 @@ func TestMaintenanceCommandsPreservePrivilegeBoundary(t *testing.T) {
 		{
 			name: "privileged",
 			sudo: true,
-			want: Command{Name: "pkexec", Args: []string{"/usr/bin/cleanup"}},
+			want: Command{Name: "/usr/bin/pkexec", Args: []string{"/usr/bin/cleanup"}},
 		},
 	}
 	for _, tt := range tests {

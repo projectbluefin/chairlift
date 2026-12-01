@@ -164,7 +164,7 @@ Feature: Maintenance and its Powerwash detail
     Then I see "[DRY-RUN] Preview: would reset this computer — no changes made"
     And no dialog is shown
     And the action journal records "factory-reset" as dry-run
-    And the journalled command is "pkexec /usr/bin/chairlift-helper factory-reset --dry-run"
+    And the journalled command is "/usr/bin/pkexec /usr/bin/chairlift-helper factory-reset --dry-run"
     And the journalled action carries no argument
     And the action journal has no "rollback" entry
     And I do not see "Restart to finish resetting this computer."
@@ -181,7 +181,7 @@ Feature: Maintenance and its Powerwash detail
     When I click the "Roll Back" button in the "Go Back to the Previous Version" row
     Then I see "[DRY-RUN] Preview: would go back to the previous version — no changes made"
     And the action journal records "rollback" as dry-run
-    And the journalled command is "pkexec /usr/bin/chairlift-helper rollback --dry-run"
+    And the journalled command is "/usr/bin/pkexec /usr/bin/chairlift-helper rollback --dry-run"
     And the journalled action carries no argument
     And I do not see "The previous version starts the next time you restart"
     And the "Roll Back" button in the "Go Back to the Previous Version" row is sensitive

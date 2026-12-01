@@ -85,6 +85,21 @@ func TestRunClassifiesMissingPkexecAsNotFound(t *testing.T) {
 	}
 }
 
+// The production escalation program is an absolute path
+// (internal/pkexec.Command), so an absent pkexec surfaces as a *fs.PathError
+// for fork/exec rather than the exec.ErrNotFound a bare-name lookup produced.
+// It is the same absence and must keep the same classification.
+func TestRunClassifiesMissingAbsolutePkexecAsNotFound(t *testing.T) {
+	dryrun.Set(false)
+
+	missing := filepath.Join(t.TempDir(), "missing-pkexec")
+	_, _, err := Run(context.Background(), missing, "/usr/bin/chairlift-example-helper", "do-thing")
+	var notFound *NotFoundError
+	if !errors.As(err, &notFound) {
+		t.Fatalf("Run error = %T (%v), want *NotFoundError", err, err)
+	}
+}
+
 func TestRunClassifiesNonExecutablePkexecAsError(t *testing.T) {
 	dryrun.Set(false)
 
