@@ -121,6 +121,24 @@ func (s FrameworkState) AnyEnabled(info Info) bool {
 		s.DesktopAudioProfileInstalled
 }
 
+// MergeASUS merges a newly observed ASUSState with the previous state,
+// preserving known package installation flags when InventoryErr is non-nil.
+func MergeASUS(prev, next ASUSState) ASUSState {
+	if next.InventoryErr != nil {
+		next.CtlInstalled, next.GUIInstalled = prev.CtlInstalled, prev.GUIInstalled
+	}
+	return next
+}
+
+// MergeFramework merges a newly observed FrameworkState with the previous state,
+// preserving known package installation flags when InventoryErr is non-nil.
+func MergeFramework(prev, next FrameworkState) FrameworkState {
+	if next.InventoryErr != nil {
+		next.ToolInstalled, next.WallpapersInstalled = prev.ToolInstalled, prev.WallpapersInstalled
+	}
+	return next
+}
+
 // LogoActive reports whether the OEM's top-bar logo (either direct symbolic icon
 // or Livery-managed OEM panel mark) is currently active.
 func LogoActive(info Info, menu devmenu.MenuIconState) bool {

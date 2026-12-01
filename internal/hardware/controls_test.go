@@ -334,3 +334,29 @@ func TestUnlinkFrameworkWallpapersPreservesUserFiles(t *testing.T) {
 		t.Fatalf("expected user XML preserved, stat err = %v", err)
 	}
 }
+
+func TestMergeStatesPreservesPackagesOnInventoryErr(t *testing.T) {
+	prevASUS := ASUSState{CtlInstalled: true, GUIInstalled: true, ServiceActive: false}
+	errInv := errors.New("brew failed")
+
+	mergedASUS := MergeASUS(prevASUS, ASUSState{InventoryErr: errInv, ServiceActive: true})
+	if !mergedASUS.CtlInstalled || !mergedASUS.GUIInstalled || !mergedASUS.ServiceActive || mergedASUS.InventoryErr == nil {
+		t.Fatalf("MergeASUS with InventoryErr = %+v", mergedASUS)
+	}
+
+	clearedASUS := MergeASUS(prevASUS, ASUSState{ServiceActive: true})
+	if clearedASUS.CtlInstalled || clearedASUS.GUIInstalled || !clearedASUS.ServiceActive {
+		t.Fatalf("MergeASUS without InventoryErr = %+v", clearedASUS)
+	}
+
+	prevFW := FrameworkState{ToolInstalled: true, WallpapersInstalled: true}
+	mergedFW := MergeFramework(prevFW, FrameworkState{InventoryErr: errInv, NaturalScroll: true})
+	if !mergedFW.ToolInstalled || !mergedFW.WallpapersInstalled || !mergedFW.NaturalScroll || mergedFW.InventoryErr == nil {
+		t.Fatalf("MergeFramework with InventoryErr = %+v", mergedFW)
+	}
+
+	clearedFW := MergeFramework(prevFW, FrameworkState{NaturalScroll: true})
+	if clearedFW.ToolInstalled || clearedFW.WallpapersInstalled || !clearedFW.NaturalScroll {
+		t.Fatalf("MergeFramework without InventoryErr = %+v", clearedFW)
+	}
+}

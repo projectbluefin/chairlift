@@ -42,6 +42,63 @@ func TestAskpassCaskRejectsOtherCasks(t *testing.T) {
 	}
 }
 
+func TestAskpassUninstallValidatesReceiptTap(t *testing.T) {
+	dir := t.TempDir()
+	askpass := filepath.Join(dir, "askpass")
+	if err := os.WriteFile(askpass, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	origResolve := resolveAskpassFn
+	resolveAskpassFn = func() string { return askpass }
+	t.Cleanup(func() { resolveAskpassFn = origResolve })
+
+	logFile := filepath.Join(dir, "brew.log")
+	fakeBrew := filepath.Join(dir, "brew")
+	script := "#!/usr/bin/env bash\n" +
+		"if [ \"$1\" = \"--prefix\" ]; then\n" +
+		"  echo " + dir + "\n" +
+		"  exit 0\n" +
+		"fi\n" +
+		"printf '%s|%s\\n' \"$SUDO_ASKPASS\" \"$*\" >> " + logFile + "\n"
+	if err := os.WriteFile(fakeBrew, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	// Missing receipt is rejected.
+	if err := UninstallCaskWithAskpass("asusctl-linux"); err == nil {
+		t.Fatal("expected UninstallCaskWithAskpass to reject bare token with missing receipt")
+	}
+
+	// Receipt from another tap is rejected.
+	metaDir := filepath.Join(dir, "Caskroom", "asusctl-linux", ".metadata")
+	if err := os.MkdirAll(metaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(metaDir, "INSTALL_RECEIPT.json")
+	if err := os.WriteFile(receiptPath, []byte(`{"source":{"tap":"other/tap"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := UninstallCaskWithAskpass("asusctl-linux"); err == nil {
+		t.Fatal("expected UninstallCaskWithAskpass to reject bare token installed from other/tap")
+	}
+
+	// Receipt from ublue-os/tap is accepted and qualified.
+	if err := os.WriteFile(receiptPath, []byte(`{"source":{"tap":"ublue-os/tap"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := UninstallCaskWithAskpass("asusctl-linux"); err != nil {
+		t.Fatalf("UninstallCaskWithAskpass with ublue-os/tap receipt: %v", err)
+	}
+	data, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(data)); got != askpass+"|uninstall --cask ublue-os/tap/asusctl-linux" {
+		t.Fatalf("brew log = %q", got)
+	}
+}
+
 func TestAskpassCaskInstallAndUninstallInjectEnv(t *testing.T) {
 	dir := t.TempDir()
 	askpass := filepath.Join(dir, "askpass")

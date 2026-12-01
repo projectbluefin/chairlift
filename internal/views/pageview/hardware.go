@@ -98,6 +98,9 @@ func ASUSControlsRow(state hardware.ASUSState, wizardMode, staged bool) Hardware
 	switch {
 	case state.ControlsEnabled():
 		row.Subtitle = "Fan curves, battery charge limits, and ROG Control Center are active."
+	case state.InventoryErr != nil && !state.CtlInstalled && !state.GUIInstalled:
+		row.ShowRemove = false
+		row.Subtitle = "Couldn't check installed packages. Refresh to try again."
 	case state.Partial():
 		switch {
 		case state.CanEnable() && row.ShowRemove:

@@ -61,9 +61,11 @@ func runCaskWithAskpass(verb, name string) error {
 	if name != askpassCask && name != askpassCaskToken {
 		return &Error{Message: "administrator prompts are limited to " + askpassCask}
 	}
-	target := name
+	target := askpassCask
 	if verb == "uninstall" && !dryrun.Enabled() {
-		target = qualifiedInstalledCask(name)
+		if target = qualifiedInstalledCask(name); target != askpassCask {
+			return &Error{Message: "administrator prompts are limited to " + askpassCask}
+		}
 	}
 	args := []string{verb, "--cask", target}
 	if dryrun.Enabled() {

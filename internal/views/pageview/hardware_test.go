@@ -1,6 +1,7 @@
 package pageview
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -82,5 +83,15 @@ func TestASUSControlsRowStates(t *testing.T) {
 	}, false, false)
 	if partial.Active || !partial.Sensitive || !partial.ShowRemove || !strings.Contains(partial.Subtitle, "Remove") {
 		t.Fatalf("partial row = %+v", partial)
+	}
+
+	invErrActive := ASUSControlsRow(hardware.ASUSState{
+		ServiceActive:   true,
+		BrewAvailable:   true,
+		HelperSupported: true,
+		InventoryErr:    errors.New("brew failed"),
+	}, false, false)
+	if invErrActive.ShowRemove || !strings.Contains(invErrActive.Subtitle, "Couldn't check installed packages") {
+		t.Fatalf("inventory error with active service row = %+v", invErrActive)
 	}
 }
