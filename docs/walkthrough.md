@@ -243,9 +243,11 @@ install this collection.
 **Desktop Integrations** offers **Tailscale Integration** and **Sync Folder
 Integration** switches for GNOME Quick Settings. Tailscale's initial switch
 position is on and Sync Folder's is off; once GNOME answers, the switches show
-its actual saved choices. Sync Folder is labelled experimental. A missing
-extension or GNOME session leaves its switch off and unavailable and explains
-why.
+its actual saved choices. Sync Folder is labelled experimental. These
+extensions are intended for Dakota and Utah, not standard Bluefin; on Bluefin
+Stable the switches are expected to be unavailable when the extensions are
+absent. A missing extension or GNOME session leaves its switch off and
+unavailable and explains why.
 Changing a switch enables or disables that extension for your account; it does
 not install software or start Tailscale or Sync Folder services. Preview mode
 leaves GNOME preferences unchanged.
