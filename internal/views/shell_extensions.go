@@ -13,6 +13,20 @@ import (
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
 )
 
+// applyDesktopIntegrationRow updates the row's switch state, subtitle, and
+// tooltip from a pure pageview presentation. Setting the tooltip on the row
+// ensures hover still shows the explanation when the switch is insensitive.
+func applyDesktopIntegrationRow(row *adw.ActionRow, toggle *guardedSwitch, view pageview.DesktopIntegrationRow) {
+	toggle.set(view.Active)
+	toggle.widget.SetSensitive(view.Sensitive)
+	row.SetSubtitle(view.Subtitle)
+	if view.Tooltip != "" {
+		row.SetTooltipText(view.Tooltip)
+	} else {
+		row.SetHasTooltip(false)
+	}
+}
+
 // buildShellExtensionsGroup never writes on load. GNOME owns saved preferences;
 // defaults are used only until the real state has been read successfully.
 func (uh *UserHome) buildShellExtensionsGroup(page *adw.PreferencesPage) {
@@ -35,14 +49,13 @@ func (uh *UserHome) buildShellExtensionsGroup(page *adw.PreferencesPage) {
 				sgtk.RunOnMainThread(func() {
 					if readErr != nil {
 						log.Printf("views: reading desktop integrations failed: %v", readErr)
+						const msg = "Couldn't check this setting. Reopen the app to try again."
 						toggle.set(!enabled)
-						row.SetSubtitle("Couldn't check this setting. Reopen the app to try again.")
+						row.SetSubtitle(msg)
+						row.SetTooltipText(msg)
 					} else {
 						state := states[extension.UUID]
-						view := pageview.DesktopIntegration(extension, states, nil)
-						toggle.set(view.Active)
-						toggle.widget.SetSensitive(view.Sensitive)
-						row.SetSubtitle(view.Subtitle)
+						applyDesktopIntegrationRow(row, toggle, pageview.DesktopIntegration(extension, states, nil))
 						if err == nil && !dryrun.Enabled() && state.Enabled != enabled {
 							err = fmt.Errorf("GNOME did not apply the requested change")
 						}
@@ -73,10 +86,7 @@ func (uh *UserHome) buildShellExtensionsGroup(page *adw.PreferencesPage) {
 				// The switch starts at the catalog default; replace it with
 				// GNOME's observed state on every path, so a missing
 				// extension or tool never reads as enabled.
-				view := pageview.DesktopIntegration(extension, states, err)
-				toggle.set(view.Active)
-				toggle.widget.SetSensitive(view.Sensitive)
-				row.SetSubtitle(view.Subtitle)
+				applyDesktopIntegrationRow(row, toggle, pageview.DesktopIntegration(extension, states, err))
 			})
 		}()
 	}

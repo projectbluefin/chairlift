@@ -1044,9 +1044,9 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
   Scenario: Missing desktop extensions are explained without permitting changes
     Given ChairLift is running
     When I open the "Features" page
-    Then the "Tailscale Integration" row says "Not installed on this computer."
+    Then the "Tailscale Integration" row says "Not available on this computer."
     And the switch in the "Tailscale Integration" row refuses input
-    And the "Sync Folder Integration" row says "Not installed on this computer."
+    And the "Sync Folder Integration" row says "Not available on this computer."
     And the switch in the "Sync Folder Integration" row refuses input
     And the switch in the "Tailscale Integration" row is off
     And the switch in the "Sync Folder Integration" row is off
