@@ -13,17 +13,22 @@ type DesktopIntegrationRow struct {
 	// succeeded, so the switch can be changed.
 	Sensitive bool
 	Subtitle  string
+	// Tooltip explains why the switch cannot be changed when Sensitive is
+	// false, and is empty when the switch is usable.
+	Tooltip string
 }
 
 // DesktopIntegration maps one extension's observed state to its row. loadErr
 // is the error from shellextensions.Load; states is its result.
 func DesktopIntegration(extension shellextensions.Extension, states map[string]shellextensions.State, loadErr error) DesktopIntegrationRow {
 	if loadErr != nil {
-		return DesktopIntegrationRow{Subtitle: "Only available on the GNOME desktop."}
+		const msg = "Only available on the GNOME desktop."
+		return DesktopIntegrationRow{Subtitle: msg, Tooltip: msg}
 	}
 	state := states[extension.UUID]
 	if !state.Installed {
-		return DesktopIntegrationRow{Subtitle: "Not installed on this computer."}
+		const msg = "Not available on this computer."
+		return DesktopIntegrationRow{Subtitle: msg, Tooltip: msg}
 	}
 	return DesktopIntegrationRow{Active: state.Enabled, Sensitive: true, Subtitle: extension.Description}
 }

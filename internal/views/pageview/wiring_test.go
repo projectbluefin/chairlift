@@ -273,6 +273,21 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 			required: []string{"func (uh *UserHome) runSelectedBundlesInstall(selection *bundleSelection)"},
 			retired:  []string{"bundleview.InstallButtonName("},
 		},
+		{
+			// Unavailable desktop integrations explain themselves in both the
+			// row subtitle and a tooltip on the row, and clear the tooltip
+			// when the switch is usable (#938).
+			file: "shell_extensions.go",
+			required: []string{
+				"pageview.DesktopIntegration(",
+				"row.SetSubtitle(view.Subtitle)",
+				"row.SetTooltipText(view.Tooltip)",
+				"row.SetHasTooltip(false)",
+			},
+			retired: []string{
+				`"Not installed on this computer."`,
+			},
+		},
 	}
 
 	for _, tt := range tests {
