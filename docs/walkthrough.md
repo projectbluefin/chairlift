@@ -16,9 +16,10 @@ schedule choosers, no feature grids.
 
 ![Setup Assistant](screenshots/0-setup.png)
 
-Setup Assistant never opens automatically. Choose **Setup Assistant…** from
-the menu, `chairlift --setup`, or its `--first-run` alias to open Welcome, then
-walk **Livery**, **Features**, **Apps**, and **Agents**. Welcome presents the
+On Bluefin, Setup Assistant opens on first login until you finish or dismiss
+it. You can open it again at any time from **Setup Assistant…** in the menu,
+`chairlift --setup`, or its `--first-run` alias. It starts on Welcome, then
+walks **Livery**, **Features**, **Apps**, and **Agents**. Welcome presents the
 running distribution's wordmark (Bazzite, Aurora, or the default Bluefin
 mark), an introduction confirming the system is ready and guiding
 developer-tool, automated-troubleshooting, and system-default customization,
