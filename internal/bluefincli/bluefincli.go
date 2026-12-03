@@ -38,14 +38,14 @@ const (
 	legacySource = "test -f /usr/share/ublue-os/bling/bling.sh && source /usr/share/ublue-os/bling/bling.sh"
 )
 
-// State reports configuration, package readiness, and explicit prior opt-out
-// independently, so callers can offer removal even when readiness is broken.
+// State reports configuration and package readiness independently, so callers
+// can offer removal even when readiness is broken. The persisted opt-out marker
+// stays an implementation detail of Status and Enable.
 type State struct {
 	Enabled           bool
 	Configured        bool
 	PackagesInstalled bool
 	Legacy            bool
-	Disabled          bool
 }
 
 // Supported reports whether the explicitly configured login shell is Bash.
@@ -116,11 +116,9 @@ func Status() (State, error) {
 			problems = append(problems, err)
 		}
 	}
-	marker, err := regularFile(filepath.Join(p.dir, "disabled"))
-	if err != nil {
+	if _, err = regularFile(filepath.Join(p.dir, "disabled")); err != nil {
 		problems = append(problems, err)
 	}
-	state.Disabled = marker != nil
 	if state.Configured {
 		for _, name := range []string{"bluefin-cli.bash", "homebrew.bash", "bash-preexec-rearm.bash", "cli.Brewfile"} {
 			info, err := regularFile(filepath.Join(p.dir, name))
