@@ -27,8 +27,8 @@ and the Zavala quote. Unavailable pages are skipped;
 the ordinary page controls perform actions. **Bluefin CLI** defaults to off for Bash unless already enabled; **Next** from Features applies any change and waits for completion. Failures stay on Features for retry.
 **Back** only navigates and preserves the choice. Other **Next** steps only
 navigate. The matching conclusion quotes Edith Wharton. **Finish** saves
-completion and returns to Control Center; a save failure reports an
-error toast. **Dismiss Setup**
+completion and exits ChairLift; a save failure keeps the wizard open and
+reports an error toast. **Dismiss Setup**
 (or Escape) records a skip without undoing previous completion.
 
 ---

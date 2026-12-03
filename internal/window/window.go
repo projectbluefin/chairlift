@@ -75,6 +75,7 @@ type Window struct {
 	firstRunSteps      []string
 	firstRunIndex      int
 	firstRunActive     bool
+	firstRunFinishing  bool // Finish is persisting completion; quit waits for it
 	hardwareCommitting bool
 	narrow             bool // The narrow breakpoint is applied; see syncCollapsed
 	firstRunContent    *gtk.Stack
@@ -817,7 +818,7 @@ func (w *Window) bindFirstRunFooter() {
 	w.firstRunBack = w.ui.SetupBack
 	w.firstRunNext = w.ui.SetupNext
 	back := func(gtk.Button) {
-		if w.hardwareCommitting {
+		if w.hardwareCommitting || w.firstRunFinishing {
 			return
 		}
 		if w.firstRunActive && w.firstRunIndex >= 0 {
@@ -826,7 +827,7 @@ func (w *Window) bindFirstRunFooter() {
 		}
 	}
 	next := func(gtk.Button) {
-		if !w.firstRunActive || w.hardwareCommitting {
+		if !w.firstRunActive || w.hardwareCommitting || w.firstRunFinishing {
 			return
 		}
 		if w.firstRunIndex == len(w.firstRunSteps) {
@@ -877,6 +878,9 @@ func (w *Window) bindFirstRunFooter() {
 	}
 	dismiss := func(gtk.Button) { w.finishFirstRun(false) }
 	closeRequest := func(gtk.Window) bool {
+		if w.firstRunFinishing {
+			return true
+		}
 		if w.firstRunActive {
 			w.finishFirstRun(false)
 			return true
@@ -920,30 +924,16 @@ func (w *Window) showFirstRunStep() {
 }
 
 func (w *Window) finishFirstRun(completed bool) {
-	if !w.firstRunActive {
+	if !w.firstRunActive || w.firstRunFinishing {
+		return
+	}
+	if completed {
+		w.saveFirstRunCompletion()
 		return
 	}
 	w.hardwareCommitting = false
 	w.views.SetHardwareWizardMode(false)
 	w.views.EndBluefinCLISetup()
-	if completed {
-		w.firstRunActive = false
-		w.firstRunFooter.SetRevealBottomBars(false)
-		w.firstRunContent.SetVisibleChildName("pages")
-		w.sidebarList.SetSensitive(true)
-		w.contentPage.SetCanPop(true)
-		w.syncCollapsed()
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), firstrun.WriteTimeout)
-			defer cancel()
-			store := firstrun.NewGSettingsStore()
-			if err := store.SetDisposition(ctx, firstrun.DispositionCompleted); err != nil {
-				log.Printf("window: recording setup completion failed: %v", err)
-				sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save setup progress.") })
-			}
-		}()
-		return
-	}
 	w.firstRunActive = false
 	w.firstRunFooter.SetRevealBottomBars(false)
 	w.firstRunContent.SetVisibleChildName("pages")
@@ -960,6 +950,62 @@ func (w *Window) finishFirstRun(completed bool) {
 			sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save setup progress.") })
 		}
 	}()
+}
+
+// saveFirstRunCompletion persists completed setup before quitting. The wizard
+// stays visible with its controls disabled until the write succeeds: quitting
+// first would race the gsettings write and could reopen setup on the next
+// launch, while quitting after a failed write would leave no visible way to
+// retry.
+func (w *Window) saveFirstRunCompletion() {
+	w.firstRunFinishing = true
+	w.firstRunNext.SetSensitive(false)
+	w.firstRunBack.SetSensitive(false)
+	w.ui.SetupDismiss.SetSensitive(false)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), firstrun.WriteTimeout)
+		defer cancel()
+		store := firstrun.NewGSettingsStore()
+		if err := store.SetDisposition(ctx, firstrun.DispositionCompleted); err != nil {
+			log.Printf("window: recording setup completion failed: %v", err)
+			sgtk.RunOnMainThread(func() {
+				w.firstRunFinishing = false
+				w.firstRunNext.SetSensitive(true)
+				w.firstRunBack.SetSensitive(true)
+				w.ui.SetupDismiss.SetSensitive(true)
+				w.ShowErrorToast("Couldn't save setup progress.")
+			})
+			return
+		}
+		sgtk.RunOnMainThread(func() { w.quitAfterFirstRun() })
+	}()
+}
+
+// quitAfterFirstRun leaves the wizard and exits ChairLift. Quit, not Close,
+// is what a completed first run means: the app was opened to set the computer
+// up, and the control panel is available from the app menu when wanted.
+func (w *Window) quitAfterFirstRun() {
+	w.firstRunFinishing = false
+	w.hardwareCommitting = false
+	w.views.SetHardwareWizardMode(false)
+	w.firstRunActive = false
+	w.firstRunFooter.SetRevealBottomBars(false)
+	w.firstRunContent.SetVisibleChildName("pages")
+	w.sidebarList.SetSensitive(true)
+	w.contentPage.SetCanPop(true)
+	w.syncCollapsed()
+	application := w.GetApplication()
+	if application == nil {
+		log.Printf("window: setup finished with no application attached; closing the window")
+		w.Close()
+		return
+	}
+	application.Quit()
+}
+
+// SavingFirstRun reports whether Finish is still persisting completion.
+func (w *Window) SavingFirstRun() bool {
+	return w.firstRunFinishing
 }
 
 func (w *Window) buildFirstRunBookend(eyebrowText, message, quotation, author string, brand firstrun.ImageBrand) *gtk.Widget {
