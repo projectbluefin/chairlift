@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/projectbluefin/chairlift/internal/homebrew"
 )
 
 func TestApplicationRowsCoverEveryPresentation(t *testing.T) {
@@ -77,22 +75,11 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 	packageTests := []struct {
 		name          string
 		qualifiedName string
-		kind          homebrew.PackageKind
 		want          Row
 	}{
 		{
-			name:          "formula",
+			name:          "qualified name shows the bare package name",
 			qualifiedName: "vendor/tap/demo",
-			kind:          homebrew.Formula,
-			want: Row{
-				Title:    "demo",
-				Subtitle: "Updates paused. Trust to allow updates.",
-			},
-		},
-		{
-			name:          "cask",
-			qualifiedName: "vendor/tap/demo",
-			kind:          homebrew.Cask,
 			want: Row{
 				Title:    "demo",
 				Subtitle: "Updates paused. Trust to allow updates.",
@@ -101,7 +88,6 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 		{
 			name:          "unqualified name passes through",
 			qualifiedName: "plain",
-			kind:          homebrew.Formula,
 			want: Row{
 				Title:    "plain",
 				Subtitle: "Updates paused. Trust to allow updates.",
@@ -110,9 +96,9 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 	}
 	for _, tt := range packageTests {
 		t.Run("untrusted tap package/"+tt.name, func(t *testing.T) {
-			got := UntrustedTapPackage(tt.qualifiedName, tt.kind)
+			got := UntrustedTapPackage(tt.qualifiedName)
 			if got != tt.want {
-				t.Fatalf("UntrustedTapPackage(%q, %v) = %#v, want %#v", tt.qualifiedName, tt.kind, got, tt.want)
+				t.Fatalf("UntrustedTapPackage(%q) = %#v, want %#v", tt.qualifiedName, got, tt.want)
 			}
 		})
 	}

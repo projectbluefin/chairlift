@@ -265,8 +265,8 @@ func TestDockerEnableRequiresABottleCapableHelperWithoutImageUnits(t *testing.T)
 	}
 }
 
-func TestDockerDisclosureLabelsNameScope(t *testing.T) {
-	if DockerRuntimeContents == DockerCLIContents || DockerRuntimeContents != "System service" || DockerCLIContents != "Command-line tool" {
+func TestDockerDisclosureLabelsNameHomebrewScope(t *testing.T) {
+	if DockerRuntimeContents == DockerCLIContents || DockerRuntimeContents != "Homebrew · system service" || DockerCLIContents != "Homebrew · command-line tool" {
 		t.Fatalf("disclosure labels = %q / %q", DockerRuntimeContents, DockerCLIContents)
 	}
 }

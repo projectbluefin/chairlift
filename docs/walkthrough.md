@@ -292,7 +292,7 @@ stop.
 system Docker service for the computer, membership in the `docker` group for
 you, and the `docker` command with buildx and compose. Its expanded package
 list names the Homebrew formulae involved, with the daemon's labelled
-**System service**. If your system image already
+**Homebrew · system service**. If your system image already
 includes Docker, that Docker is used. Otherwise administrator approval lets the
 fixed Docker helper download Homebrew's packages itself, check them against
 Homebrew's signature, and install them in a system location; nothing your

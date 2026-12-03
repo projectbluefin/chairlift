@@ -71,7 +71,7 @@ func developerAppSubtitle(app developerapps.App) string {
 		case "flathub":
 			remote = "Flathub"
 		}
-		source = fmt.Sprintf("Flatpak (%s)", remote)
+		source = fmt.Sprintf("Flatpak (%s) · system scope", remote)
 	}
 	return app.Description + " · " + source
 }

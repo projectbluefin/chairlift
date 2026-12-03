@@ -93,6 +93,8 @@ def step_development_apps(context):
         if source == "Flatpak":
             assert any(entry["remote"].lower() in text.lower() for text in texts), \
                 f"{title!r} does not disclose {entry['remote']}: {texts}"
+            assert any("system scope" in text.lower() for text in texts), \
+                f"{title!r} does not disclose system scope: {texts}"
         names = {f"{action} {title}" for action in
                  ("Checking", "Install", "Installed", "Unavailable", "Retry", "Installing")}
         button = atspi.find(row, lambda node: any(atspi.is_button(node, name) for name in names),
@@ -173,8 +175,8 @@ FEATURE_SWITCH_ROWS = ("Developer Mode", "WSL Mode", "Docker", "Game Mode", "Com
 DOCKER_DAEMON_FORMULAE = ("docker-engine", "containerd", "runc", "tini", "libpathrs", "libseccomp")
 DOCKER_CLI_FORMULAE = ("docker", "docker-buildx", "docker-compose")
 DOCKER_PROVENANCE = {
-    **{name: "System service" for name in DOCKER_DAEMON_FORMULAE},
-    **{name: "Command-line tool" for name in DOCKER_CLI_FORMULAE},
+    **{name: "Homebrew · system service" for name in DOCKER_DAEMON_FORMULAE},
+    **{name: "Homebrew · command-line tool" for name in DOCKER_CLI_FORMULAE},
 }
 
 

@@ -243,7 +243,7 @@ func (uh *UserHome) removeTrustEntry(tapName string, entry *untrustedTapEntry) {
 // confirmation dialog names as the source the package comes from.
 func (uh *UserHome) buildUntrustedPackageRow(qualifiedName string, kind homebrew.PackageKind, tapName string) (*adw.ActionRow, *gtk.Button) {
 	row := adw.NewActionRow()
-	presentation := pageview.UntrustedTapPackage(qualifiedName, kind)
+	presentation := pageview.UntrustedTapPackage(qualifiedName)
 	row.SetTitle(presentation.Title)
 	row.SetSubtitle(presentation.Subtitle)
 
@@ -334,7 +334,7 @@ func (uh *UserHome) confirmTrustPackage(qualifiedName string, kind homebrew.Pack
 	if kind == homebrew.Cask {
 		noun = "app"
 	}
-	displayName := pageview.UntrustedTapPackage(qualifiedName, kind).Title
+	displayName := pageview.UntrustedTapPackage(qualifiedName).Title
 	dialog := adw.NewAlertDialog(
 		fmt.Sprintf("Trust %s from %s?", displayName, tapName),
 		fmt.Sprintf("This trusts only this one %s from %s. Other programs from that source will still need trust before they update.", noun, tapName),

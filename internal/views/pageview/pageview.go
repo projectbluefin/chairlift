@@ -9,7 +9,6 @@ import (
 
 	"github.com/projectbluefin/chairlift/internal/devtools"
 	"github.com/projectbluefin/chairlift/internal/gpu"
-	"github.com/projectbluefin/chairlift/internal/homebrew"
 	"github.com/projectbluefin/chairlift/internal/pkexec"
 )
 
@@ -103,16 +102,13 @@ func TapTrustConfirmation(name string, count int) (title, body string) {
 
 // UntrustedTapPackage returns the row text for one installed package from an
 // untrusted tap. qualifiedName is the "user/tap/name" form ListUntrustedTaps
-// records; kind tells the row whether the package is a formula or a cask,
-// since the noun a person reads differs by namespace and Homebrew's own
-// output ("from untrusted tap … formula foo") uses the same distinction.
+// records; both formulae and casks share the same subtitle, so the row takes
+// no package kind.
 //
 // The subtitle names what trusting the package actually buys — that this one
-// program will update again — rather than the implementation detail of which
-// tap trust list it joins. The noun is the user's word, not the system word:
-// formulae are still "programs" here even though Homebrew distinguishes them
-// internally.
-func UntrustedTapPackage(qualifiedName string, _ homebrew.PackageKind) Row {
+// item will update again — rather than the implementation detail of which tap
+// trust list it joins.
+func UntrustedTapPackage(qualifiedName string) Row {
 	return Row{
 		Title:    packageDisplayName(qualifiedName),
 		Subtitle: "Updates paused. Trust to allow updates.",
@@ -441,8 +437,8 @@ func DockerSwitchOn(state devtools.DockerState) bool {
 // installed by the privileged helper from verified Homebrew bottles into a
 // root-owned location; the CLI set is ordinary user-scope Homebrew formulae.
 const (
-	DockerRuntimeContents = "System service"
-	DockerCLIContents     = "Command-line tool"
+	DockerRuntimeContents = "Homebrew · system service"
+	DockerCLIContents     = "Homebrew · command-line tool"
 )
 
 // DockerSubtitle distinguishes system activation from this session's access.
