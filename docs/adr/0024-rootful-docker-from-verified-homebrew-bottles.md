@@ -43,10 +43,15 @@ work itself, without caller-supplied values:
    directory under `/var/lib/chairlift/docker` (`/usr` is read-only on bootc
    and `/usr/local` is a symlink into `/var` that may not exist). Traversal, absolute paths, and
    devices are refused. Dynamic ELF files get the system loader as `PT_INTERP`
-   and `$ORIGIN/../lib` as their search path. Static binaries are unchanged.
-5. It smoke-runs `runc --version` and `dockerd --version`, writes a
-   world-readable manifest of the source bottles, then atomically repoints
-   `/var/lib/chairlift/docker/current`. Older sets are pruned.
+   and `$ORIGIN/../lib` as their search path. `runc` instead gets the absolute
+   `<set>/lib` path: its `runc init` runs from a sealed memfd copy of itself,
+   where `$ORIGIN` resolves inside procfs and cannot find `libseccomp` or
+   `libpathrs`. Static binaries are unchanged.
+5. It moves the candidate to its final set directory, smoke-runs
+   `runc --version` and `dockerd --version` there, and restores the previous
+   set if they fail. It then writes a world-readable manifest of the source
+   bottles and atomically repoints `/var/lib/chairlift/docker/current`. Older
+   sets are pruned.
 6. It writes `docker.service` and `docker.socket` into `/etc/systemd/system`.
    Each begins with a `# Managed by chairlift-helper` marker. An existing unit
    without the marker is never overwritten. An image-provided
@@ -73,6 +78,10 @@ root installs only what the signed index names.
   daemon root starts.
 - Patching changes verified bytes, but deterministically. The manifest records
   the source SHA-256 of every bottle, so the installed set can be traced.
+- The manifest carries a layout version that is part of the set id. A patch
+  or extraction change therefore reinstalls an otherwise identical bottle set
+  instead of trusting the old bytes, and the update hint reports the stale
+  layout even when Homebrew's index names the same bottles.
 - A Homebrew key rotation, index format change, new dependency, or renamed
   bottle member fails closed: verification, selection, or extraction reports
   an error and nothing is swapped. Recovery requires a ChairLift release.

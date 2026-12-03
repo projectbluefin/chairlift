@@ -1,6 +1,7 @@
 package dockerbrew
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -37,10 +38,11 @@ func TestFormulaSetsAreDisjoint(t *testing.T) {
 	}
 }
 
-func TestSetIDIdentifiesTheBottleDigests(t *testing.T) {
-	a := Manifest{Arch: "x86_64_linux", Bottles: []Bottle{{Name: "runc", SHA256: fakeSHA("runc", "1")}, {Name: "tini", SHA256: fakeSHA("tini", "1")}}}
-	reordered := Manifest{Arch: a.Arch, Bottles: []Bottle{a.Bottles[1], a.Bottles[0]}}
-	changed := Manifest{Arch: a.Arch, Bottles: []Bottle{a.Bottles[0], {Name: "tini", SHA256: fakeSHA("tini", "2")}}}
+func TestSetIDIdentifiesTheLayoutAndBottleDigests(t *testing.T) {
+	a := Manifest{Arch: "x86_64_linux", Layout: LayoutVersion, Bottles: []Bottle{{Name: "runc", SHA256: fakeSHA("runc", "1")}, {Name: "tini", SHA256: fakeSHA("tini", "1")}}}
+	reordered := Manifest{Arch: a.Arch, Layout: a.Layout, Bottles: []Bottle{a.Bottles[1], a.Bottles[0]}}
+	changed := Manifest{Arch: a.Arch, Layout: a.Layout, Bottles: []Bottle{a.Bottles[0], {Name: "tini", SHA256: fakeSHA("tini", "2")}}}
+	oldLayout := Manifest{Arch: a.Arch, Layout: a.Layout - 1, Bottles: a.Bottles}
 
 	if !setIDPattern.MatchString(a.SetID()) {
 		t.Fatalf("SetID %q is not a set directory name", a.SetID())
@@ -51,10 +53,23 @@ func TestSetIDIdentifiesTheBottleDigests(t *testing.T) {
 	if a.SetID() == changed.SetID() {
 		t.Error("SetID ignores a changed digest")
 	}
+	if a.SetID() == oldLayout.SetID() {
+		t.Error("SetID ignores a changed layout")
+	}
+}
+
+// The real runc 1.6.0 bottle carries a 186-byte DT_RPATH slot. The installed
+// set's absolute lib path is written into it, so it must fit.
+func TestProductionRuncLibPathFitsTheBottleSlot(t *testing.T) {
+	set := Manifest{Arch: "x86_64_linux", Layout: LayoutVersion}.SetID()
+	lib := filepath.Join(Root, set, "lib")
+	if len(lib) > 186 {
+		t.Fatalf("%s is %d bytes, longer than runc's 186-byte RPATH slot", lib, len(lib))
+	}
 }
 
 func TestOutdatedComparesDigestsPerFormula(t *testing.T) {
-	installed := Manifest{Arch: "x86_64_linux", Bottles: []Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "b"}}}
+	installed := Manifest{Arch: "x86_64_linux", Layout: LayoutVersion, Bottles: []Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "b"}}}
 	for name, tc := range map[string]struct {
 		latest []Bottle
 		want   bool
@@ -67,5 +82,16 @@ func TestOutdatedComparesDigestsPerFormula(t *testing.T) {
 		if got := Outdated(installed, tc.latest); got != tc.want {
 			t.Errorf("%s: Outdated = %v, want %v", name, got, tc.want)
 		}
+	}
+	// An older layout is reported when the index answers, so the repair is
+	// offered with the same version instead of hiding behind "no update".
+	// An empty answer still carries no version to show.
+	old := installed
+	old.Layout = LayoutVersion - 1
+	if Outdated(old, nil) {
+		t.Error("Outdated offered an update from an empty index answer")
+	}
+	if !Outdated(old, installed.Bottles) {
+		t.Error("Outdated hid an older runtime layout")
 	}
 }

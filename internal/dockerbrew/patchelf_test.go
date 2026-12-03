@@ -11,7 +11,10 @@ import (
 
 const (
 	brewInterp = "@@HOMEBREW_PREFIX@@/lib/ld.so"
-	brewRpath  = "@@HOMEBREW_PREFIX@@/lib:@@HOMEBREW_CELLAR@@/runc/1.5.2/lib"
+	// brewRpath matches the real runc bottle's 186-byte RPATH slot, which is
+	// what an installed set's absolute lib path has to fit into.
+	brewRpath = "@@HOMEBREW_PREFIX@@/Cellar/runc/1.5.2/lib:@@HOMEBREW_PREFIX@@/opt/gcc/lib/gcc/current:" +
+		"@@HOMEBREW_PREFIX@@/opt/libpathrs/lib:@@HOMEBREW_PREFIX@@/opt/libseccomp/lib:@@HOMEBREW_PREFIX@@/lib"
 )
 
 func TestPatchELFRewritesHomebrewLoaderAndRunPaths(t *testing.T) {
@@ -33,7 +36,7 @@ func TestPatchELFRewritesHomebrewLoaderAndRunPaths(t *testing.T) {
 			})
 			p := writeTemp(t, "runc", orig, 0o755)
 
-			changed, err := PatchELF(p, Loader(tc.arch))
+			changed, err := PatchELF(p, Loader(tc.arch), originLib)
 			if err != nil || !changed {
 				t.Fatalf("PatchELF = %v, %v; want changed", changed, err)
 			}
@@ -55,7 +58,7 @@ func TestPatchELFRewritesHomebrewLoaderAndRunPaths(t *testing.T) {
 				t.Error("a Homebrew placeholder survived patching")
 			}
 
-			changed, err = PatchELF(p, Loader(tc.arch))
+			changed, err = PatchELF(p, Loader(tc.arch), originLib)
 			if err != nil || changed {
 				t.Fatalf("second PatchELF = %v, %v; want unchanged", changed, err)
 			}
@@ -63,10 +66,28 @@ func TestPatchELFRewritesHomebrewLoaderAndRunPaths(t *testing.T) {
 	}
 }
 
+// runc's "runc init" re-execs a sealed memfd copy of itself, where $ORIGIN
+// resolves inside procfs. It must carry the set's absolute lib path.
+func TestPatchELFUsesAnAbsoluteRunPathWhenAsked(t *testing.T) {
+	lib := "/var/lib/chairlift/docker/0123456789abcdef/lib"
+	orig := buildELF(t, elfSpec{
+		interp: brewInterp,
+		rpath:  brewRpath,
+		needed: []string{"libseccomp.so.2", "libpathrs.so.0"},
+	})
+	p := writeTemp(t, "runc", orig, 0o755)
+	if _, err := PatchELF(p, Loader("x86_64_linux"), lib); err != nil {
+		t.Fatal(err)
+	}
+	if facts := readELFFacts(t, p); !slices.Equal(facts.rpath, []string{lib}) {
+		t.Errorf("rpath = %q, want %q", facts.rpath, lib)
+	}
+}
+
 func TestPatchELFLeavesStaticFileUntouched(t *testing.T) {
 	orig := buildELF(t, elfSpec{})
 	p := writeTemp(t, "containerd", orig, 0o755)
-	changed, err := PatchELF(p, Loader("x86_64_linux"))
+	changed, err := PatchELF(p, Loader("x86_64_linux"), originLib)
 	if err != nil || changed {
 		t.Fatalf("PatchELF = %v, %v; want no-op", changed, err)
 	}
@@ -116,7 +137,7 @@ func TestPatchELFRefusesWhatItCannotMakeSafe(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			orig := buildELF(t, tc.spec)
 			p := writeTemp(t, "bin", orig, 0o755)
-			_, err := PatchELF(p, tc.interp)
+			_, err := PatchELF(p, tc.interp, originLib)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("PatchELF err = %v, want %q", err, tc.want)
 			}
@@ -139,7 +160,7 @@ func TestPatchELFRejectsNonELF64LittleEndian(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := writeTemp(t, "f", data, 0o755)
-			if _, err := PatchELF(p, Loader("x86_64_linux")); err == nil {
+			if _, err := PatchELF(p, Loader("x86_64_linux"), originLib); err == nil {
 				t.Fatal("PatchELF accepted a file it cannot patch")
 			}
 			if got, _ := os.ReadFile(p); !bytes.Equal(got, data) {
@@ -155,7 +176,7 @@ func TestPatchELFDoesNotFollowSymlinks(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PatchELF(link, Loader("x86_64_linux")); err == nil {
+	if _, err := PatchELF(link, Loader("x86_64_linux"), originLib); err == nil {
 		t.Fatal("PatchELF followed a symlink")
 	}
 	if readELFFacts(t, target).interp != brewInterp {
