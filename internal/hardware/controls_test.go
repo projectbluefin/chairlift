@@ -73,13 +73,14 @@ func TestEnableAndDisableASUSControls(t *testing.T) {
 	dryrun.Set(false)
 	var steps []string
 	d := oemDeps{
-		brewAvailable:        func() bool { return true },
-		asusServiceSupported: func() bool { return true },
-		askpassAvailable:     func() bool { return true },
-		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
-		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
-		listCasks:            func() ([]homebrew.Package, error) { return nil, nil },
-		command:              func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
+		brewAvailable:            func() bool { return true },
+		asusServiceSupported:     func() bool { return true },
+		askpassAvailable:         func() bool { return true },
+		validateAskpassUninstall: func() error { return nil },
+		lookPath:                 func(string) (string, error) { return "", os.ErrNotExist },
+		stat:                     func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks:                func() ([]homebrew.Package, error) { return nil, nil },
+		command:                  func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
 		readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
 			return devmenu.MenuIconState{Available: true, Default: "ublue-logo-symbolic", Current: "ublue-logo-symbolic"}, nil
 		},
@@ -161,6 +162,77 @@ func TestEnableAndDisableASUSControls(t *testing.T) {
 	}
 	if !reflect.DeepEqual(steps, wantDisable) {
 		t.Fatalf("disable steps = %v, want %v", steps, wantDisable)
+	}
+}
+
+// Turning the controls off stops services and removes ROG Control Center before
+// the askpass uninstall. A refusal from that last step must arrive before the
+// first mutation, or the laptop is left half torn down.
+func TestDisableASUSControlsValidatesAskpassBeforeMutating(t *testing.T) {
+	dryrun.Set(false)
+	var steps []string
+	newDeps := func() oemDeps {
+		return oemDeps{
+			brewAvailable:        func() bool { return true },
+			asusServiceSupported: func() bool { return true },
+			askpassAvailable:     func() bool { return true },
+			lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
+			stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+			listCasks: func() ([]homebrew.Package, error) {
+				return []homebrew.Package{{Name: CaskASUSCtlToken}, {Name: CaskROGControlCenterToken}}, nil
+			},
+			command: func(_ context.Context, _ string, args ...string) (string, error) {
+				if len(args) > 0 && args[0] == "is-active" {
+					return "active\n", nil
+				}
+				return "", nil
+			},
+			readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
+				return devmenu.MenuIconState{}, nil
+			},
+			setASUSService: func(context.Context, bool) error {
+				steps = append(steps, "service")
+				return nil
+			},
+			uninstallCask: func(string, bool) error {
+				steps = append(steps, "uninstall")
+				return nil
+			},
+			uninstallCaskAskpass: func(string) error {
+				steps = append(steps, "uninstall-askpass")
+				return nil
+			},
+			setOEMMenuIcon: func(context.Context, Info, bool, bool) (bool, error) {
+				steps = append(steps, "logo")
+				return true, nil
+			},
+			validateAskpassUninstall: func() error { return nil },
+		}
+	}
+
+	d := newDeps()
+	d.askpassAvailable = func() bool { return false }
+	if err := disableASUSControls(context.Background(), d, nil); err == nil {
+		t.Fatal("expected disableASUSControls to refuse without an askpass helper")
+	}
+	if len(steps) != 0 {
+		t.Fatalf("steps ran before the askpass precondition = %v", steps)
+	}
+
+	d = newDeps()
+	d.validateAskpassUninstall = func() error { return errors.New("wrong tap") }
+	if err := disableASUSControls(context.Background(), d, nil); err == nil {
+		t.Fatal("expected disableASUSControls to refuse a cask from another tap")
+	}
+	if len(steps) != 0 {
+		t.Fatalf("steps ran before the uninstall validation = %v", steps)
+	}
+
+	if err := disableASUSControls(context.Background(), newDeps(), nil); err != nil {
+		t.Fatalf("disableASUSControls: %v", err)
+	}
+	if len(steps) == 0 || steps[0] != "service" {
+		t.Fatalf("validated disable steps = %v, want the service stop first", steps)
 	}
 }
 

@@ -57,14 +57,28 @@ func UninstallCaskWithAskpass(name string) error {
 	return runCaskWithAskpass("uninstall", name)
 }
 
+// ValidateCaskUninstallWithAskpass reports whether name resolves to the
+// ublue-os/tap asusctl-linux cask that ADR-0025 limits administrator prompts
+// to. A bare token is resolved through its install receipt, so a same-named
+// cask from another tap is refused; the fully qualified name is already scoped.
+// UninstallCaskWithAskpass applies the same rule; callers that stop services or
+// remove other packages first validate here, so a refusal cannot leave the
+// laptop half torn down.
+func ValidateCaskUninstallWithAskpass(name string) error {
+	if qualifiedInstalledCask(name) != askpassCask {
+		return &Error{Message: "administrator prompts are limited to " + askpassCask}
+	}
+	return nil
+}
+
 func runCaskWithAskpass(verb, name string) error {
 	if name != askpassCask && name != askpassCaskToken {
 		return &Error{Message: "administrator prompts are limited to " + askpassCask}
 	}
 	target := askpassCask
 	if verb == "uninstall" && !dryrun.Enabled() {
-		if target = qualifiedInstalledCask(name); target != askpassCask {
-			return &Error{Message: "administrator prompts are limited to " + askpassCask}
+		if err := ValidateCaskUninstallWithAskpass(name); err != nil {
+			return err
 		}
 	}
 	args := []string{verb, "--cask", target}

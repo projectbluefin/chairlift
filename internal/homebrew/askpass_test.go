@@ -65,9 +65,12 @@ func TestAskpassUninstallValidatesReceiptTap(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	// Missing receipt is rejected.
+	// Missing receipt is rejected, and the preflight agrees.
 	if err := UninstallCaskWithAskpass("asusctl-linux"); err == nil {
 		t.Fatal("expected UninstallCaskWithAskpass to reject bare token with missing receipt")
+	}
+	if err := ValidateCaskUninstallWithAskpass("asusctl-linux"); err == nil {
+		t.Fatal("expected ValidateCaskUninstallWithAskpass to reject a missing receipt")
 	}
 
 	// Receipt from another tap is rejected.
@@ -82,10 +85,16 @@ func TestAskpassUninstallValidatesReceiptTap(t *testing.T) {
 	if err := UninstallCaskWithAskpass("asusctl-linux"); err == nil {
 		t.Fatal("expected UninstallCaskWithAskpass to reject bare token installed from other/tap")
 	}
+	if err := ValidateCaskUninstallWithAskpass("asusctl-linux"); err == nil {
+		t.Fatal("expected ValidateCaskUninstallWithAskpass to reject a receipt from other/tap")
+	}
 
 	// Receipt from ublue-os/tap is accepted and qualified.
 	if err := os.WriteFile(receiptPath, []byte(`{"source":{"tap":"ublue-os/tap"}}`), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if err := ValidateCaskUninstallWithAskpass("asusctl-linux"); err != nil {
+		t.Fatalf("ValidateCaskUninstallWithAskpass with ublue-os/tap receipt: %v", err)
 	}
 	if err := UninstallCaskWithAskpass("asusctl-linux"); err != nil {
 		t.Fatalf("UninstallCaskWithAskpass with ublue-os/tap receipt: %v", err)

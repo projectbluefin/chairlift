@@ -7,6 +7,8 @@ from behave import then
 import chairlift_atspi as atspi
 
 UBLUE_HELPER = "/usr/bin/chairlift-helper"
+# internal/pkexec.Command pins the image's own copy; a bare name would let $PATH shadow it.
+PKEXEC = "/usr/bin/pkexec"
 
 
 def _journal(context):
@@ -32,5 +34,5 @@ def step_journal_recorded_fixed_helper(context, action):
     assert entries, f"journal never recorded {action!r}; journal is {_journal(context)}"
     entry = entries[0]
     assert entry.get("suppressed") == "dry-run", f"{action} was not suppressed as dry-run: {entry}"
-    want = ["pkexec", UBLUE_HELPER, action, "--dry-run"]
+    want = [PKEXEC, UBLUE_HELPER, action, "--dry-run"]
     assert entry.get("would_run") == want, f"journalled argv {entry.get('would_run')} != {want}"

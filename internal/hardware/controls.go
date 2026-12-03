@@ -177,10 +177,13 @@ type oemDeps struct {
 	setASUSService       func(context.Context, bool) error
 	asusServiceSupported func() bool
 	askpassAvailable     func() bool
-	brewAvailable        func() bool
-	readMenuIcon         func(context.Context) (devmenu.MenuIconState, error)
-	setOEMMenuIcon       func(context.Context, Info, bool, bool) (bool, error)
-	desktopAudioSrc      string
+	// validateAskpassUninstall refuses a cask the administrator-prompt
+	// exception does not cover before any other step mutates the system.
+	validateAskpassUninstall func() error
+	brewAvailable            func() bool
+	readMenuIcon             func(context.Context) (devmenu.MenuIconState, error)
+	setOEMMenuIcon           func(context.Context, Info, bool, bool) (bool, error)
+	desktopAudioSrc          string
 }
 
 func execCommand(ctx context.Context, program string, args ...string) (string, error) {
@@ -223,6 +226,9 @@ func defaultDeps() oemDeps {
 		asusServiceSupported: ublue.ASUSServiceSupported,
 		askpassAvailable: func() bool {
 			return homebrew.ResolveSudoAskpass() != ""
+		},
+		validateAskpassUninstall: func() error {
+			return homebrew.ValidateCaskUninstallWithAskpass(CaskASUSCtlToken)
 		},
 		brewAvailable: func() bool {
 			return homebrew.ExecutablePath() != ""
@@ -492,6 +498,17 @@ func disableASUSControls(ctx context.Context, d oemDeps, onProgress func(string)
 	state := observeASUS(ctx, d)
 	if state.InventoryErr != nil && !dryrun.Enabled() {
 		return fmt.Errorf("checking installed ASUS packages: %w", state.InventoryErr)
+	}
+	// Stopping services and removing ROG Control Center come before the askpass
+	// uninstall, which is the only step that can still refuse. Validate its two
+	// refusals first, so turning the controls off cannot stop halfway.
+	if state.CtlInstalled && !dryrun.Enabled() {
+		if !state.AskpassAvailable {
+			return errors.New("a graphical password prompt is required to remove asusctl")
+		}
+		if err := d.validateAskpassUninstall(); err != nil {
+			return err
+		}
 	}
 	if state.ServiceActive || state.ServiceEnabled || state.ServiceUnitPresent || dryrun.Enabled() {
 		report("Stopping ASUS system services…")

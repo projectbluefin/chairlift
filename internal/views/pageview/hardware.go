@@ -110,8 +110,6 @@ func ASUSControlsRow(state hardware.ASUSState, wizardMode, staged bool) Hardware
 		default:
 			row.Subtitle = "Partially set up. Your system image doesn't support changing ASUS services here."
 		}
-	case state.InventoryErr != nil && !state.CtlInstalled && !state.GUIInstalled:
-		row.Subtitle = "Couldn't check installed packages. Refresh to try again."
 	case !state.BrewAvailable:
 		row.Subtitle = "Homebrew is required to install ASUS laptop tools."
 	case !state.HelperSupported:
