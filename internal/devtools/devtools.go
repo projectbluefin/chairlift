@@ -62,9 +62,9 @@ const (
 	// NeedsVirtualization means the processor's virtualization is off.
 	NeedsVirtualization = "Turn on virtualization in your computer's firmware settings."
 	// NeedsKVMAccess means this account cannot use virtualization yet.
-	NeedsKVMAccess = "Turning this on asks for your administrator password. Then log out and back in."
+	NeedsKVMAccess = "Requires your administrator password, then a new login."
 	// NeedsPrerequisite means nsl doctor reported something else missing.
-	NeedsPrerequisite = "This computer is missing a part WSL Mode needs."
+	NeedsPrerequisite = "Not available on this computer."
 )
 
 // DockerMigrationRecovery remains reachable when a legacy daemon runs but this
@@ -804,7 +804,7 @@ func dockerUnits(ctx context.Context) (DockerState, error) {
 	}
 	state.Installed = loaded == 2
 	if unusable {
-		state.Unavailable = "Docker's system units are unavailable. Ask your administrator to repair or unmask them."
+		state.Unavailable = "Docker is disabled on this computer. Ask your administrator for help."
 	} else {
 		state.Available = true
 	}

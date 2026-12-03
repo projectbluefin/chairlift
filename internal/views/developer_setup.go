@@ -33,7 +33,7 @@ func (uh *UserHome) developerSetupReport(enabled bool) func(devsetup.Stage, devs
 			if path, err := developerfeeds.OPMLPath(); err == nil {
 				sgtk.RunOnMainThread(func() {
 					if !uh.developerSetupActivity.progress.disposed {
-						uh.developerSetupActivity.rows[stage].SetSubtitle("Complete — Saved to " + path + ". Import this OPML file in your feed reader.")
+						uh.developerSetupActivity.rows[stage].SetSubtitle("Saved to " + path + ". Import it in your feed reader.")
 					}
 				})
 			}
@@ -74,7 +74,7 @@ func developerAppsBundle(paths []string) (homebrew.Bundle, error) {
 }
 
 func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
-	addSetupContents(row, "Developer access", "Administrator-approved developer groups. A new login may be required.")
+	addSetupContents(row, "Developer Access", "Grants container, VM, and device access. Requires a new login.")
 	if uh.capabilities[capability.Homebrew] {
 		addContentsRows(row, []homebrew.BundleItem{{Name: devsetup.DevcontainerPackage, Kind: homebrew.BundleItemBrew}}, 1)
 	}
@@ -86,7 +86,7 @@ func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
 		addContentsRows(row, []homebrew.BundleItem{{Name: developerfeeds.PulpID, Kind: homebrew.BundleItemFlatpak}}, 1)
 	}
 	if group.StageFeeds {
-		description := "OPML feed catalog for manual import after setup; no subscriptions are imported automatically."
+		description := "Curated feed list to import manually into your feed reader."
 		if path, err := developerfeeds.OPMLPath(); err == nil {
 			description = path + "\n" + description
 		}
@@ -109,7 +109,7 @@ func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
 		}
 		sgtk.RunOnMainThread(func() {
 			if err != nil {
-				collection.SetSubtitle("Couldn't read this collection. No package list is assumed.")
+				collection.SetSubtitle("Couldn't read this collection.")
 				return
 			}
 			presentation := bundleview.Describe(bundle.Name, bundle.Description, bundle.ItemCount)

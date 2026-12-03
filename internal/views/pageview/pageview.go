@@ -9,7 +9,6 @@ import (
 
 	"github.com/projectbluefin/chairlift/internal/devtools"
 	"github.com/projectbluefin/chairlift/internal/gpu"
-	"github.com/projectbluefin/chairlift/internal/homebrew"
 	"github.com/projectbluefin/chairlift/internal/pkexec"
 )
 
@@ -35,7 +34,7 @@ type Command struct {
 func HomebrewPackage(name, version string, pinned bool) Row {
 	subtitle := version
 	if pinned {
-		subtitle += " • Pinned"
+		subtitle += " · Pinned"
 	}
 	return Row{Title: name, Subtitle: subtitle}
 }
@@ -53,7 +52,7 @@ func HomebrewPackageButtonName(label, name string) string {
 // The export writes Brewfile in the home folder with --force, so it replaces
 // any Brewfile there — one the person wrote by hand as much as an earlier
 // export — and the subtitle names the file so that person can tell.
-const PackageListExportSubtitle = "Saves everything you installed here to a file named Brewfile in your home folder, so you can put it back later. Replaces any Brewfile already there."
+const PackageListExportSubtitle = "Saves installed apps and tools to ~/Brewfile so you can reinstall them later. Replaces any existing Brewfile."
 
 // UntrustedTap returns the row text for a software source whose updates
 // Homebrew has paused. The source is named, because a person cannot decide
@@ -61,12 +60,12 @@ const PackageListExportSubtitle = "Saves everything you installed here to a file
 // package list: what matters is how much is stuck, not its taxonomy.
 func UntrustedTap(name string, formulae, casks []string) Row {
 	count := len(formulae) + len(casks)
-	row := Row{Title: name, Subtitle: "Updates are paused for software from this source."}
+	row := Row{Title: name, Subtitle: "Updates paused for this source."}
 	switch {
 	case count == 1:
-		row.Subtitle = "Updates are paused for 1 program from this source."
+		row.Subtitle = "Updates paused for 1 item."
 	case count > 1:
-		row.Subtitle = fmt.Sprintf("Updates are paused for %d programs from this source.", count)
+		row.Subtitle = fmt.Sprintf("Updates paused for %d items.", count)
 	}
 	return row
 }
@@ -92,34 +91,27 @@ func TapTrustConfirmation(name string, count int) (title, body string) {
 	const caution = "Only trust sources you recognize."
 	switch {
 	case count == 1:
-		body = fmt.Sprintf("This will trust the 1 installed program from %s, so it can install and update. %s", name, caution)
+		body = fmt.Sprintf("Trusts 1 item from %s so it can update. %s", name, caution)
 	case count > 1:
-		body = fmt.Sprintf("This will trust all %d installed programs from %s at once, so they can install and update. %s", count, name, caution)
+		body = fmt.Sprintf("Trusts all %d items from %s so they can update. %s", count, name, caution)
 	default:
-		body = fmt.Sprintf("This will trust software from %s, so it can install and update. %s", name, caution)
+		body = fmt.Sprintf("Trusts software from %s so it can update. %s", name, caution)
 	}
 	return title, body
 }
 
 // UntrustedTapPackage returns the row text for one installed package from an
 // untrusted tap. qualifiedName is the "user/tap/name" form ListUntrustedTaps
-// records; kind tells the row whether the package is a formula or a cask,
-// since the noun a person reads differs by namespace and Homebrew's own
-// output ("from untrusted tap … formula foo") uses the same distinction.
+// records; both formulae and casks share the same subtitle, so the row takes
+// no package kind.
 //
 // The subtitle names what trusting the package actually buys — that this one
-// program will update again — rather than the implementation detail of which
-// tap trust list it joins. The noun is the user's word, not the system word:
-// formulae are still "programs" here even though Homebrew distinguishes them
-// internally.
-func UntrustedTapPackage(qualifiedName string, kind homebrew.PackageKind) Row {
-	noun := "program"
-	if kind == homebrew.Cask {
-		noun = "app"
-	}
+// item will update again — rather than the implementation detail of which tap
+// trust list it joins.
+func UntrustedTapPackage(qualifiedName string) Row {
 	return Row{
 		Title:    packageDisplayName(qualifiedName),
-		Subtitle: fmt.Sprintf("Updates are paused for this %s — Trust to update", noun),
+		Subtitle: "Updates paused. Trust to allow updates.",
 	}
 }
 
@@ -143,7 +135,7 @@ func packageDisplayName(qualified string) string {
 // the consequences a person cannot discover from a button label.
 func BootcUpdateSubtitle(staged bool, version string) string {
 	if !staged {
-		return "Downloads the newest version of the operating system. Asks for an administrator password; the new version installs when you restart"
+		return "Downloads the latest operating system version. Installs when you restart. Requires your administrator password."
 	}
 	if version == "" {
 		return "A new version installs when you restart."
@@ -168,9 +160,9 @@ func BootcStageResultSubtitle(staged bool, version string) string {
 // on Dakota, bootc logged its progress to the journal, not to the pipe.
 func BootcStageFailureSubtitle(hadOutput bool) string {
 	if hadOutput {
-		return "The update couldn't be downloaded. Open Details to see what happened."
+		return "Couldn't download the update. Open Details for more information."
 	}
-	return "The update couldn't be downloaded"
+	return "Couldn't download the update."
 }
 
 // UpdateBusyToast answers a Download, early-updates, graphics-driver,
@@ -178,7 +170,7 @@ func BootcStageFailureSubtitle(hadOutput bool) string {
 // a check, an update run, or a restart already owns the system. Deployment
 // changes must not race an update run's staging; a refused click must still
 // say why nothing happened.
-const UpdateBusyToast = "Wait for the current update check or installation to finish"
+const UpdateBusyToast = "Wait for the current update to finish."
 
 // PrivilegedFailureToast returns the toast for a privileged action that
 // returned err, and whether that toast is an error. failure is the view's
@@ -209,11 +201,11 @@ func StagingLogSubtitle(shown, total int) string {
 	case total <= 0:
 		return "No output"
 	case shown < total:
-		return fmt.Sprintf("Showing the last %d of %d lines.", shown, total)
+		return fmt.Sprintf("Showing last %d of %d lines", shown, total)
 	case total == 1:
-		return "1 line."
+		return "1 line"
 	default:
-		return fmt.Sprintf("%d lines.", total)
+		return fmt.Sprintf("%d lines", total)
 	}
 }
 
@@ -225,7 +217,7 @@ const ChangelogComparingLabel = "Comparing…"
 // FeatureChangeBusyToast answers an optional-feature toggle refused because
 // another feature change is still running; each is a privileged updex
 // helper call, and two at once would race.
-const FeatureChangeBusyToast = "Wait for the current feature change to finish"
+const FeatureChangeBusyToast = "Wait for the current feature change to finish."
 
 // Feature returns the initial row text for an updex feature.
 func Feature(name, description string) Row {
@@ -234,6 +226,9 @@ func Feature(name, description string) Row {
 
 // FeatureGroupDescription returns the description after features are loaded.
 func FeatureGroupDescription(count int) string {
+	if count == 1 {
+		return "1 feature available"
+	}
 	return fmt.Sprintf("%d features available", count)
 }
 
@@ -253,8 +248,8 @@ func FeaturesEmptyState(bluefinGroups, printers, optionalFeatures bool) (Row, bo
 		return Row{}, false
 	}
 	return Row{
-		Title:    "Nothing to Set Up Here",
-		Subtitle: "This computer has no extra features to set up.",
+		Title:    "No Extra Features",
+		Subtitle: "There are no optional features to set up on this computer.",
 	}, true
 }
 
@@ -358,11 +353,11 @@ func ChannelRow(onTesting, switchable bool) Row {
 	row := Row{Title: "Get Updates Early"}
 	switch {
 	case !switchable:
-		row.Subtitle = "Not offered for this computer."
+		row.Subtitle = "Not available on this computer."
 	case onTesting:
-		row.Subtitle = "You get new features sooner, but they're less tested. Changing this needs a restart."
+		row.Subtitle = "Receiving early, less-tested updates. Changing this requires a restart."
 	default:
-		row.Subtitle = "Get new features sooner. They're less tested and can break. Needs a restart."
+		row.Subtitle = "Get new features sooner, with less testing. Requires a restart."
 	}
 	return row
 }
@@ -388,7 +383,7 @@ func DeveloperRow(active bool) Row {
 		row.Subtitle = "Developer Mode is on."
 		return row
 	}
-	row.Subtitle = "Set up containers and virtual machines. Asks for your administrator password."
+	row.Subtitle = "Access containers, virtual machines, and hardware devices. Requires your administrator password."
 	return row
 }
 
@@ -411,7 +406,7 @@ func DockerControlAllowed(on, canEnable, canDisable bool) bool {
 
 // DockerHelperOutdated is the Docker row's subtitle when the image's
 // privileged helper predates the Homebrew-bottle install (v26.11.1).
-const DockerHelperOutdated = "Turning on Docker needs a newer system version. Update this computer, restart, then try again."
+const DockerHelperOutdated = "Requires a newer system version. Update, restart, and try again."
 
 // DockerCanEnable reports whether the installed helper can turn Docker on
 // here. The GUI ships through Homebrew and the helper through the OS image,
@@ -442,8 +437,8 @@ func DockerSwitchOn(state devtools.DockerState) bool {
 // installed by the privileged helper from verified Homebrew bottles into a
 // root-owned location; the CLI set is ordinary user-scope Homebrew formulae.
 const (
-	DockerRuntimeContents = "Homebrew, installed for the whole computer"
-	DockerCLIContents     = "Homebrew formula"
+	DockerRuntimeContents = "Homebrew · system service"
+	DockerCLIContents     = "Homebrew · command-line tool"
 )
 
 // DockerSubtitle distinguishes system activation from this session's access.
@@ -454,25 +449,25 @@ func DockerSubtitle(state devtools.DockerState, err error) string {
 	case state.Unavailable != "":
 		return state.Unavailable
 	case state.Ready:
-		return "System Docker is ready for this account."
+		return "Ready for your account."
 	case state.NoAccess:
 		return "Docker is running, but your account can't use it yet. Turn this on to get access."
 	case state.Active:
-		return "Docker is running, but its socket is not responding."
+		return "Docker is running, but isn't responding."
 	case err != nil:
-		return "Couldn't check Docker's system service."
+		return "Couldn't check Docker status."
 	case !state.Installed:
-		return "Enables Developer Mode first if needed, then installs Docker from verified Homebrew packages for all accounts. Administrator approval is required."
+		return "Installs Docker for all accounts (turns on Developer Mode if needed). Requires your administrator password."
 	default:
-		return "Enables Developer Mode first if needed, then turns on system Docker for all accounts. Administrator approval is required."
+		return "Starts Docker for all accounts (turns on Developer Mode if needed). Requires your administrator password."
 	}
 }
 
 func DockerEditorFailure(preview bool) string {
 	if preview {
-		return "[DRY-RUN] VS Code setup needs attention; no Docker changes made. See the application log for details."
+		return "[DRY-RUN] Preview: VS Code setup didn't finish — no changes made"
 	}
-	return "Docker access is enabled, but VS Code setup couldn't finish. See the application log for details."
+	return "Docker is on, but VS Code setup failed. Details are in the log."
 }
 
 // Compass row text. The check reads both Flatpak installations and the
@@ -489,11 +484,11 @@ const (
 func CompassSubtitle(installed, supported, remote bool) string {
 	switch {
 	case installed:
-		return "Installed for everyone on this computer. Open Compass from the app grid."
+		return "Installed for all accounts. Open Compass from the app launcher."
 	case !supported:
-		return "Compass is only available for x86_64 computers."
+		return "Only available on x86_64 computers."
 	case !remote:
-		return "Compass installs from FlatPark, which isn't set up on this computer."
+		return "Requires the FlatPark software source."
 	default:
 		return "A fast, keyboard-first launcher for apps, files, and commands. Installs from FlatPark."
 	}
@@ -542,22 +537,22 @@ func CompassShortcutFailedToast(enable bool) string {
 
 // GameModeConfirmation returns the exact title and body for the Game Mode switch warning.
 func GameModeConfirmation() (title, body string) {
-	return "Game Mode Requires a Reboot",
-		"This mode includes Steam and Gamescope built in with an Open Gaming Collective kernel."
+	return "Game Mode Requires a Restart",
+		"Switches to the gaming system image with built-in Steam, Gamescope, and the Open Gaming Collective kernel. Requires a restart."
 }
 
 // GameModeRow returns the Game Mode row presentation.
 func GameModeRow(active, canSwitch bool) Row {
 	row := Row{Title: "Game Mode"}
 	if active {
-		row.Subtitle = "Steam, Gamescope, and Open Gaming Collective kernel are active."
+		row.Subtitle = "Active with Steam, Gamescope, and the Open Gaming Collective kernel."
 		return row
 	}
 	if !canSwitch {
-		row.Subtitle = "A matching gaming system image is not available for this computer."
+		row.Subtitle = "Not available on this computer."
 		return row
 	}
-	row.Subtitle = "Switch to the gaming system image with Steam, Gamescope, and an Open Gaming Collective kernel."
+	row.Subtitle = "Includes built-in Steam, Gamescope, and the Open Gaming Collective kernel. Requires a restart."
 	return row
 }
 
@@ -566,7 +561,7 @@ func GameModeResultSubtitle(enabled bool) string {
 	if enabled {
 		return "Restart to switch to Game Mode."
 	}
-	return "Restart to switch to the standard mode."
+	return "Restart to return to standard mode."
 }
 
 // BootcRollbackRow returns the previous-version row text. version and
@@ -648,9 +643,9 @@ func GraphicsDriverRow(current, hardware, recommended string) Row {
 	}
 	switch {
 	case recommended != "" && hardware != "":
-		row.Subtitle = fmt.Sprintf("Switch to the %s driver for your %s graphics. Needs a restart.", recommended, hardware)
+		row.Subtitle = fmt.Sprintf("Switch to the %s driver for %s graphics. Requires a restart.", recommended, hardware)
 	case recommended != "":
-		row.Subtitle = fmt.Sprintf("Switch to the %s driver. Needs a restart.", recommended)
+		row.Subtitle = fmt.Sprintf("Switch to the %s driver. Requires a restart.", recommended)
 	case current != "" && hardware != "":
 		row.Subtitle = fmt.Sprintf("Using the %s driver for your %s graphics.", current, hardware)
 	case current != "":
@@ -688,7 +683,7 @@ func GraphicsDriverResultSubtitle(driver string) string {
 func PowerwashRow() Row {
 	return Row{
 		Title:    "Remove Flatpak Apps and Containers",
-		Subtitle: "Removes every Flatpak app and Distrobox container in your account. Your files and everything on the Apps page stay.",
+		Subtitle: "Removes all Flatpak apps and Distrobox containers in your account. Your files and Apps page packages stay.",
 	}
 }
 
@@ -715,15 +710,15 @@ func PowerwashResultSubtitle(succeeded, failed int) string {
 // application and container cannot be undone from within ChairLift.
 func PowerwashConfirmation() (title, body string) {
 	return "Remove Flatpak Apps and Containers?",
-		"Every Flatpak app and Distrobox container in your account will be removed. " +
-			"Your files and everything on the Apps page stay. " +
+		"Removes all Flatpak apps and Distrobox containers in your account. " +
+			"Your files and Apps page packages stay. " +
 			"This can't be undone."
 }
 
 // FactoryResetRow returns the Factory Reset row text.
 func FactoryResetRow() Row {
 	return Row{
-		Title:    "Reset This Computer",
+		Title:    "Factory Reset",
 		Subtitle: "Reinstall the operating system the next time you restart. Your files and apps stay.",
 	}
 }
@@ -736,10 +731,9 @@ func FactoryResetRow() Row {
 // to change a user's mind.
 func FactoryResetConfirmation() (title, body string) {
 	return "Factory Reset This Computer?",
-		"The operating system will be reinstalled and any changes made to it " +
-			"will be lost. Your files and apps stay. This uses a reset method " +
-			"that is still experimental, and it can't be undone. " +
-			"The reset happens the next time you restart."
+		"Reinstalls the operating system on your next restart and discards system changes. " +
+			"Your files and apps stay. " +
+			"This feature is experimental and can't be undone."
 }
 
 // FactoryResetResultSubtitle returns the subtitle after a factory reset is

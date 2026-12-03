@@ -36,7 +36,7 @@ type developerAppsView struct {
 func (uh *UserHome) buildDeveloperAppsGroup(page *adw.PreferencesPage) {
 	group := adw.NewPreferencesGroup()
 	group.SetTitle("Development Apps")
-	group.SetDescription("Choose your editors and IDEs. Developer Mode does not need to be enabled.")
+	group.SetDescription("Install editors and IDEs. Works with or without Developer Mode.")
 	view := &developerAppsView{}
 	uh.developerApps = view
 	for _, app := range developerapps.Catalog() {
@@ -64,9 +64,16 @@ func (uh *UserHome) buildDeveloperAppsGroup(page *adw.PreferencesPage) {
 func developerAppSubtitle(app developerapps.App) string {
 	source := string(app.Source)
 	if app.Source == developerapps.Flatpak {
-		source = fmt.Sprintf("Flatpak · %s · system", app.Remote)
+		remote := app.Remote
+		switch remote {
+		case "flatpark":
+			remote = "FlatPark"
+		case "flathub":
+			remote = "Flathub"
+		}
+		source = fmt.Sprintf("Flatpak (%s) · system scope", remote)
 	}
-	return app.Description + " · " + source + " · " + app.Package
+	return app.Description + " · " + source
 }
 
 func (uh *UserHome) renderDeveloperApp(item *developerAppRow) {
@@ -150,10 +157,10 @@ func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 			switch {
 			case err != nil:
 				log.Printf("views: installing %s: %v", item.app.Name, err)
-				item.row.SetSubtitle(developerAppSubtitle(item.app) + " · Install failed; try again.")
-				uh.toastAdder.ShowErrorToast("Couldn't install " + item.app.Name + ": " + err.Error())
+				item.row.SetSubtitle(developerAppSubtitle(item.app) + " · Couldn't install. Try again.")
+				uh.toastAdder.ShowErrorToast("Couldn't install " + item.app.Name + ". Details are in the log.")
 			case preview:
-				uh.toastAdder.ShowToast("Preview: would install " + item.app.Name + " — no changes made.")
+				uh.toastAdder.ShowToast("[DRY-RUN] Preview: would install " + item.app.Name + " — no changes made")
 			default:
 				uh.toastAdder.ShowToast(item.app.Name + " is installed.")
 			}

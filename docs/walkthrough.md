@@ -101,9 +101,9 @@ To update just one thing, use the **Update** button on its own row:
 **Developer Tools** lists each Homebrew tool that has an update. The
 **Developer Tools** row also has **Check**, which looks for new tool
 versions. If a Homebrew package came from an unofficial source,
-**Manage Source Trust** asks you to trust that source before it will keep
+**Source Trust** asks you to trust that source before it will keep
 updating it, with one row per source that opens to show each program with
-its own Trust button, and a Trust Tap button that trusts every program you
+its own Trust button, and a Trust Source button that trusts every program you
 installed from that source.
 
 **Advanced** sits last and holds the two choices that replace the operating
@@ -160,7 +160,7 @@ external catalog launcher, or package search here — a collection entry may
 say that a Flatpak is already installed, but Flatpaks are not listed as
 their own group.
 
-Finally, **Backup** contains **Export Package List**, which saves a list of
+Finally, **Backup** contains **Export App List**, which saves a list of
 your apps and tools to your home folder (named Brewfile, replacing any file
 already there) so you can reinstall them later.
 Export shows **Exporting…** and an activity spinner until it finishes, then
@@ -172,7 +172,7 @@ becomes available again, including after a failed export.
 
 ![Agents](screenshots/3-agents.png)
 
-**Agent Mode** is one switch that runs AI models on this computer. Its owned
+**Agent Mode** is one switch that runs agentic models on this computer. Its owned
 server binds only to loopback, disables peers and prompt history, and does not
 offload inference. A client such as Goose can separately use a cloud provider;
 check that client's settings before sending sensitive information.
@@ -183,7 +183,7 @@ downloaded. The row shows an activity spinner throughout setup and shutdown, the
 restores the switch if the operation fails.
 
 **Active Model** lets you choose among models downloaded with `llmman`, becoming usable
-only when the local server is ready. **Manage Models** opens llmman's own models page so users pull,
+only when the local server is ready. **Manage Models** (**Open**) opens llmman's own models page so users download,
 remove, and try models there. The connection address is directly selectable, not hidden in Details.
 
 **Troubleshooting** sits below Agent Mode where Homebrew is installed. Its
@@ -231,7 +231,7 @@ tools. Personal configuration is preserved; recognized legacy Common blocks
 are migrated on enable. Open a new Bash terminal after changing the switch.
 Fish and Zsh are explicitly unsupported and are not changed.
 
-Expand **Developer Mode**, **WSL Mode**, or **Enable Docker**
+Expand **Developer Mode**, **WSL Mode**, or **Docker**
 to read the packages and changes involved, like App collections on Apps.
 Clicking the row expands it; the separate switch starts the action. Package
 disclosures are informational, not a live package log. Developer Mode also
@@ -261,7 +261,7 @@ both are off by default, and turning Developer Mode back off never removes the
 reader, the file, or anything you imported from it.
 Developer options also offer **WSL Mode** (nsl persistent Linux machines by
 default on x86-64 Linux, with Lima Ubuntu LTS as an alternative on amd64 or arm64)
-and **Enable Docker**. Turning either on first enables Developer Mode if it
+and **Docker**. Turning either on first enables Developer Mode if it
 is off, using the same administrator authentication as its own switch. If
 authentication is canceled or fails, WSL or Docker setup does not start. Refused
 authorization is shown as Failed, not Canceled.
@@ -286,11 +286,11 @@ state, including the option to stop a known running guest. A live stop still
 requires a fresh successful inventory read; preview mode only logs the intended
 stop.
 
-**Enable Docker** sets up the same rootful Docker that Bluefin DX ships: a
+**Docker** sets up the same rootful Docker that Bluefin DX ships: a
 system Docker service for the computer, membership in the `docker` group for
 you, and the `docker` command with buildx and compose. Its expanded package
 list names the Homebrew formulae involved, with the daemon's labelled
-**Homebrew, installed for the whole computer**. If your system image already
+**Homebrew · system service**. If your system image already
 includes Docker, that Docker is used. Otherwise administrator approval lets the
 fixed Docker helper download Homebrew's packages itself, check them against
 Homebrew's signature, and install them in a system location; nothing your
@@ -359,7 +359,7 @@ is published for x86_64 computers only; on other computers the row says so.
 **Optional Features** is the distribution's own feature manager; it is hidden
 where the distribution ships none. When a computer offers none of these —
 no Developer Mode, no Game Mode, no Printers, no Compass, no optional features — the page
-says **Nothing to Set Up Here** rather than showing an empty screen.
+says **No Extra Features** rather than showing an empty screen.
 
 Agent Mode and Troubleshooting have their own **Agents** page.
 Open the **Developer Mode** detail from Features for Developer Mode, WSL, and
@@ -371,7 +371,7 @@ Sublime Text is deliberately excluded for now by user approval. No Bazaar launch
 or enabled Developer Mode toggle is required. **Back to Features** returns to
 Gaming and other features.
 Developer and Gaming operations each retain their own
-Setup activity checklist; errors are shown immediately rather than hidden behind
+Setup Activity checklist; errors are shown immediately rather than hidden behind
 an older message.
 
 ---
@@ -414,7 +414,7 @@ and leaves the control available to retry. A dry-run preview changes neither
 files nor settings. Setup does not open Valhalla; open it when you are ready
 to use the slideshow.
 
-During installation, **Setup activity** shows the current step: installing the
+During installation, **Setup Activity** shows the current step: installing the
 app, installing extra wallpapers, preparing images, configuring the slideshow,
 and verifying setup. Its progress bar pulses while work is running rather than
 guessing a percentage. Completed steps stay visible if a later step fails;
@@ -425,7 +425,7 @@ as preview, never as completed installation.
 Expand a section to reveal its switch, picker, and any rotation controls.
 Expanding a section does not apply or change an icon.
 
-**App Launcher Icon** is your own mark on the Show Applications button on
+**App Launcher Icon** is your own logo on the Show Applications button on
 GNOME. On KDE Plasma, the same chooser updates each configured Kickoff applet;
 if no Kickoff applet is present, the group reports unavailable instead of
 pretending the setting can be applied. Search all 3,461 brands
@@ -433,20 +433,20 @@ pretending the setting can be applied. Search all 3,461 brands
 employer, whatever you answer to — and Control Center fetches the one you pick.
 ASUS installs the Republic of Gamers eye rather than the ASUS logotype, which is
 illegible at button size. You set it once; it never changes on its own, because a
-personal mark that rotated would stop being personal. Turning the mark off resets
+personal logo that rotated would stop being personal. Turning the logo off resets
 the Kickoff applet to Plasma's default icon.
 
-On GNOME, **Top Bar Icon** puts a foundation's mark in the top bar:
+On GNOME, **Top Bar Icon** puts a foundation's logo in the top bar:
 CNCF, the Linux Foundation, GNOME, freedesktop.org, Apache, Rust, Universal
 Blue, Bazzite, Aurora, the Open Gaming Collective, ASUS, or Framework. ASUS
 shows the Republic of Gamers eye. This section is omitted
 on Plasma, which has no corresponding top-bar surface. On a gaming image the
-collective's mark is the one you start with, since that is whose work the
+collective's logo is the one you start with, since that is whose work the
 image ships — pick any other and it stays picked.
-Apache uses the foundation's current official oak-leaf mark, shown in monochrome
+Apache uses the foundation's current official oak-leaf logo, shown in monochrome
 like the other symbolic choices.
 
-**Files Icon** marks the Files application on GNOME or Dolphin on KDE Plasma with
+**Files Icon** sets the Files application on GNOME or Dolphin on KDE Plasma to
 the project you actually work on. Every CNCF project that publishes artwork
 is in the list — 214 of them, Kubernetes through bootc — so the picker searches
 rather than scrolls, and each one arrives as the project's own color icon
@@ -479,7 +479,7 @@ default; an applet changed to another icon is left alone.
 
 ![Maintenance](screenshots/6-maintenance.png)
 
-One button. **Free Up Space** deletes old downloads and app parts nothing uses,
+One button. **Free Up Space** removes cached downloads and unused app files,
 and leaves your apps, files, and containers alone. It
 tells you how much it reclaimed only when it could measure it. An activity
 spinner remains visible while cleanup is running. It does not start while an
@@ -503,7 +503,7 @@ date if only the date is known.
 
 ![Help](screenshots/7-help.png)
 
-**Troubleshooting**, the AI troubleshooting assistant, is on the Agents page.
+**Troubleshooting**, the agentic troubleshooting assistant, is on the Agents page.
 
 Three links, each shown only when it is configured: **Browse Documentation**
 (the `website` URL), **Report a Problem** (the `issues` URL, where bug reports

@@ -22,7 +22,7 @@ type DesktopIntegrationRow struct {
 // is the error from shellextensions.Load; states is its result.
 func DesktopIntegration(extension shellextensions.Extension, states map[string]shellextensions.State, loadErr error) DesktopIntegrationRow {
 	if loadErr != nil {
-		const msg = "Only available on the GNOME desktop."
+		const msg = "Requires GNOME."
 		return DesktopIntegrationRow{Subtitle: msg, Tooltip: msg}
 	}
 	state := states[extension.UUID]

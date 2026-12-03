@@ -3,7 +3,7 @@ package pageview
 import "github.com/projectbluefin/chairlift/internal/aistack"
 
 func AgentModeGroupTitle() string {
-	return "Local AI"
+	return "Local Agentic Runtime"
 }
 
 func AgentModeGroupDescription() string {
@@ -18,7 +18,7 @@ func AgentModeRowTitle() string {
 func AgentModeSubtitle(s aistack.State) string {
 	switch s {
 	case aistack.StateUnavailable:
-		return "This computer is missing a part Agent Mode needs."
+		return "Agent Mode isn't available on this computer."
 	case aistack.StateProvisioning:
 		return "Checking…"
 	case aistack.StateReady:
@@ -26,7 +26,7 @@ func AgentModeSubtitle(s aistack.State) string {
 	case aistack.StateDegraded:
 		return "Agent Mode isn't responding. Turn it off and on again."
 	case aistack.StateDisabled:
-		return "Off. Your downloaded models were kept."
+		return "Off. Downloaded models are kept."
 	default:
 		return "Turn on to download and set up Agent Mode."
 	}
@@ -54,7 +54,7 @@ func AgentModeActiveModelTitle() string {
 
 func AgentModeActiveModelSubtitle(modelRef string) string {
 	if modelRef == "" {
-		return "No model selected. Use Manage Models to pick one."
+		return "No model selected. Open Manage Models to choose one."
 	}
 	return modelRef
 }
@@ -70,7 +70,7 @@ func AgentModeModelUnavailable(s aistack.State) string {
 }
 
 func AgentModeNoModelsStoredSubtitle() string {
-	return "No models downloaded — use Manage Models to pull models."
+	return "No models downloaded. Open Manage Models to download one."
 }
 
 // AgentModeSelectFailedSubtitle is the model row's final text when
@@ -100,8 +100,8 @@ func AgentModeManageTitle() string { return "Manage Models" }
 
 // AgentModeManageSubtitle says what the web UI is for.
 func AgentModeManageSubtitle() string {
-	return "Open llmman's web UI to pull, remove, or chat with models."
+	return "Open the local model manager to download, remove, or chat with models."
 }
 
 // AgentModeManageLabel is the button that opens the models page.
-func AgentModeManageLabel() string { return "Manage Models" }
+func AgentModeManageLabel() string { return "Open" }

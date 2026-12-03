@@ -34,8 +34,8 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And I open the Developer Mode detail
     And I record the Features switches and mutation evidence
     Then each Features switch is named and separately keyboard reachable
-    And I expand the "Enable Docker" package disclosure with the keyboard
-    Then the "Enable Docker" package disclosure shows exactly
+    And I expand the "Docker" package disclosure with the keyboard
+    Then the "Docker" package disclosure shows exactly
       | package        |
       | docker-engine  |
       | containerd     |
@@ -46,9 +46,9 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
       | docker         |
       | docker-buildx  |
       | docker-compose |
-    And the "Enable Docker" package disclosure is informational
+    And the "Docker" package disclosure is informational
     And expanding disclosures changes no Features switch and requests no mutation
-    And the Features page shows no "Setup activity" group
+    And the Features page shows no "Setup Activity" group
 
   @stub.features-standard-image @stub.updates-bootc-booted
   @stub.features-gaming-none @stub.features-developer
@@ -116,7 +116,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Given ChairLift is running
     When I open the "Features" page
     Then Gaming is the first Features preference group
-    And the Features page shows no "Setup activity" group
+    And the Features page shows no "Setup Activity" group
     And I do not see "Enhanced Terminal Bling"
     And I do not see "Monospace Fonts"
     When I record the Features switches and mutation evidence
@@ -155,7 +155,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the "Select All in Monospace Fonts" button is insensitive
     And the Developer Mode switch returns to its restored state
     And the action journal is empty
-    And the Features page shows no "Setup activity" group
+    And the Features page shows no "Setup Activity" group
     And Homebrew was never asked to "bundle install"
     When I click the "Install" button in the "Developer Collections" row
     Then Homebrew collection previews are exactly
@@ -254,14 +254,14 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the direct Developer activity matches the previewed action
     When I capture the Developer Mode detail evidence
     And I click the "Back to Features" button
-    Then the Features page shows no "Setup activity" group
+    Then the Features page shows no "Setup Activity" group
     And the switch in the "Game Mode" row accepts input
     When I toggle the switch in the "Game Mode" row
-    Then a dialog titled "Game Mode Requires a Reboot" is shown
-    And I see "This mode includes Steam and Gamescope built in with an Open Gaming Collective kernel."
+    Then a dialog titled "Game Mode Requires a Restart" is shown
+    And I see "Switches to the gaming system image with built-in Steam, Gamescope, and the Open Gaming Collective kernel. Requires a restart."
     When I choose "Cancel" in the dialog
     Then the switch in the "Game Mode" row is off
-    And the Features page shows no "Setup activity" group
+    And the Features page shows no "Setup Activity" group
     When I open the Developer Mode detail
     Then the direct Developer activity matches the previewed action
 
@@ -339,8 +339,8 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the Developer Mode switch returns to its restored state
     And Setup activity shows these stage statuses
       | stage             | status  |
-      | Tools and service | Preview |
-      | Verify readiness  | Preview |
+      | Tools and Service | Preview |
+      | Verify Setup      | Preview |
     And Setup activity has no Developer access stage
     And Setup activity has no running progress or fabricated percentage
 
@@ -486,26 +486,26 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row accepts input
-    And the "Enable Docker" row says "Enables Developer Mode first if needed, then turns on system Docker for all accounts. Administrator approval is required."
-    When I toggle the switch in the "Enable Docker" row
+    And the switch in the "Docker" row accepts input
+    And the "Docker" row says "Starts Docker for all accounts (turns on Developer Mode if needed). Requires your administrator password."
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
-    And I see "[DRY-RUN] Preview: Enable Docker — no changes made"
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
+    And I see "[DRY-RUN] Preview: Docker — no changes made"
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And Setup activity is the first Developer preference group
     And Setup activity shows these stage statuses
       | stage             | status  |
-      | Tools and service | Preview |
-      | Verify readiness  | Preview |
-      | VS Code setup     | Preview |
+      | Tools and Service | Preview |
+      | Verify Setup      | Preview |
+      | VS Code Setup     | Preview |
     And the Developer access activity matches this account's required promotion
     And Setup activity has no running progress or fabricated percentage
-    When I toggle the switch in the "Enable Docker" row
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 2 times
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And Developer onboarding is previewed once per implicit promotion
     And the Docker command-line tools are previewed from Homebrew 2 times
@@ -519,41 +519,41 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row accepts input
     When Docker's system-unit check is held before failing
-    And I toggle the switch in the "Enable Docker" row
+    And I toggle the switch in the "Docker" row
     Then Setup activity is the first Developer preference group
     And Setup activity shows these stage statuses
       | stage             | status   |
-      | Tools and service | Preview  |
-      | Verify readiness  | Working… |
-      | VS Code setup     | Waiting  |
+      | Tools and Service | Preview  |
+      | Verify Setup      | Working… |
+      | VS Code Setup     | Waiting  |
     And Setup activity shows running progress without a percentage
     And the switch in the "Developer Mode" row refuses input
-    And the switch in the "Enable Docker" row refuses input
+    And the switch in the "Docker" row refuses input
     When I release Docker's failed system-unit check
     Then Setup activity shows these stage statuses
       | stage             | status  |
-      | Tools and service | Preview |
-      | Verify readiness  | Failed  |
-      | VS Code setup     | Preview |
+      | Tools and Service | Preview |
+      | Verify Setup      | Failed  |
+      | VS Code Setup     | Preview |
     And Setup activity has no running progress or fabricated percentage
     And the "Retry" button is sensitive
-    And the switch in the "Enable Docker" row is off
+    And the switch in the "Docker" row is off
     And the Developer Mode switch returns to its restored state
     When Docker's system-unit check is available again
     And I click the "Retry" button
     Then system Docker enable is previewed 2 times
     And Setup activity shows these stage statuses
       | stage             | status  |
-      | Tools and service | Preview |
-      | Verify readiness  | Preview |
-      | VS Code setup     | Preview |
+      | Tools and Service | Preview |
+      | Verify Setup      | Preview |
+      | VS Code Setup     | Preview |
     And the "Retry" button is not shown
     And Setup activity has no running progress or fabricated percentage
     And the Docker activity contains only this run's stages
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And the systemctl tool was never asked to mutate
     And the Features CLI fixtures received no mutation commands
@@ -564,11 +564,11 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row accepts input
-    When I toggle the switch in the "Enable Docker" row
+    And the switch in the "Docker" row accepts input
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
     And VS Code setup is previewed without editing user settings
-    And the switch in the "Enable Docker" row is off
+    And the switch in the "Docker" row is off
     And the Developer Mode switch returns to its restored state
     And the Features CLI fixtures received no mutation commands
 
@@ -578,11 +578,11 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row accepts input
-    When I toggle the switch in the "Enable Docker" row
+    And the switch in the "Docker" row accepts input
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
     And VS Code setup is previewed without editing user settings
-    And the switch in the "Enable Docker" row is off
+    And the switch in the "Docker" row is off
     And the Developer Mode switch returns to its restored state
 
   @stub.features-gaming-none @stub.features-developer @stub.features-vscode-bad-marker
@@ -591,18 +591,18 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row accepts input
-    When I toggle the switch in the "Enable Docker" row
+    And the switch in the "Docker" row accepts input
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
     And the editor preview failure reports that no Docker changes were made
     And Setup activity shows these stage statuses
       | stage             | status  |
-      | Tools and service | Preview |
-      | Verify readiness  | Preview |
-      | VS Code setup     | Failed  |
+      | Tools and Service | Preview |
+      | Verify Setup      | Preview |
+      | VS Code Setup     | Failed  |
     And Setup activity has no running progress or fabricated percentage
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And the Features CLI fixtures received no mutation commands
 
@@ -612,13 +612,13 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row is on
-    And the switch in the "Enable Docker" row accepts input
-    And the "Enable Docker" row says "Docker is running, but its socket is not responding."
-    When I toggle the switch in the "Enable Docker" row
+    And the switch in the "Docker" row is on
+    And the switch in the "Docker" row accepts input
+    And the "Docker" row says "Docker is running, but isn't responding."
+    When I toggle the switch in the "Docker" row
     Then system Docker disable is previewed 1 time
-    And the switch in the "Enable Docker" row is on
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row is on
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And Setup activity has no Developer access stage
     And the fake brew was never asked to "uninstall"
@@ -631,16 +631,16 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And I see "Enable Docker"
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
-    And the "Enable Docker" row says "Enables Developer Mode first if needed, then installs Docker from verified Homebrew packages for all accounts. Administrator approval is required."
+    And I see "Docker"
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
+    And the "Docker" row says "Installs Docker for all accounts (turns on Developer Mode if needed). Requires your administrator password."
     And the action journal is empty
-    When I toggle the switch in the "Enable Docker" row
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
     And the Docker command-line tools are previewed from Homebrew 1 time
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And the Features CLI fixtures received no mutation commands
     And the systemctl tool was never asked to mutate
@@ -651,14 +651,14 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
-    And the "Enable Docker" row says "Docker is running, but your account can't use it yet. Turn this on to get access."
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
+    And the "Docker" row says "Docker is running, but your account can't use it yet. Turn this on to get access."
     And the action journal is empty
-    When I toggle the switch in the "Enable Docker" row
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And the Features CLI fixtures received no mutation commands
     And the systemctl tool was never asked to mutate
@@ -669,11 +669,11 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row accepts input
-    When I toggle the switch in the "Enable Docker" row
+    And the switch in the "Docker" row accepts input
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
     And retiring the earlier rootless Docker is previewed without touching it
-    And the switch in the "Enable Docker" row is off
+    And the switch in the "Docker" row is off
     And the Developer Mode switch returns to its restored state
     And the Features CLI fixtures received no mutation commands
     And the systemctl tool was never asked to mutate
@@ -684,17 +684,17 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row accepts input
-    When I toggle the switch in the "Enable Docker" row
+    And the switch in the "Docker" row accepts input
+    When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
     And Setup activity shows these stage statuses
       | stage             | status  |
-      | Tools and service | Preview |
-      | Verify readiness  | Preview |
-      | VS Code setup     | Skipped |
+      | Tools and Service | Preview |
+      | Verify Setup      | Preview |
+      | VS Code Setup     | Skipped |
     And VS Code setup is skipped without reporting an editor failure
-    And the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And the Features CLI fixtures received no mutation commands
 
@@ -703,9 +703,9 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Given ChairLift is running
     When I open the "Features" page
     And I open the Developer Mode detail
-    Then the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row refuses input
-    And the "Enable Docker" row says "Docker's system units are unavailable. Ask your administrator to repair or unmask them."
+    Then the switch in the "Docker" row is off
+    And the switch in the "Docker" row refuses input
+    And the "Docker" row says "Docker is disabled on this computer. Ask your administrator for help."
     And the action journal is empty
     And the Features CLI fixtures received no mutation commands
 
@@ -715,12 +715,12 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
-    And the switch in the "Enable Docker" row is on
-    And the switch in the "Enable Docker" row accepts input
-    When I toggle the switch in the "Enable Docker" row
+    And the switch in the "Docker" row is on
+    And the switch in the "Docker" row accepts input
+    When I toggle the switch in the "Docker" row
     Then system Docker disable is previewed 1 time
-    And the switch in the "Enable Docker" row is on
-    And the switch in the "Enable Docker" row accepts input
+    And the switch in the "Docker" row is on
+    And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
     And Setup activity has no Developer access stage
     And the Features CLI fixtures received no mutation commands
@@ -730,8 +730,8 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Given ChairLift is running
     When I open the "Features" page
     And I open the Developer Mode detail
-    Then the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row accepts input
+    Then the switch in the "Docker" row is off
+    And the switch in the "Docker" row accepts input
     And the action journal is empty
 
   @stub.features-gaming-none @stub.features-developer @stub.features-docker-no-manager
@@ -739,8 +739,8 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Given ChairLift is running
     When I open the "Features" page
     And I open the Developer Mode detail
-    Then the switch in the "Enable Docker" row refuses input
-    And the "Enable Docker" row says "Couldn't check Docker's system service."
+    Then the switch in the "Docker" row refuses input
+    And the "Docker" row says "Couldn't check Docker status."
     And the action journal is empty
 
   @stub.features-gaming-none @stub.features-developer @stub.features-docker-second-read-fails
@@ -748,9 +748,9 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Given ChairLift is running
     When I open the "Features" page
     And I open the Developer Mode detail
-    Then the switch in the "Enable Docker" row is off
-    And the switch in the "Enable Docker" row refuses input
-    And the "Enable Docker" row says "Couldn't check Docker's system service."
+    Then the switch in the "Docker" row is off
+    And the switch in the "Docker" row refuses input
+    And the "Docker" row says "Couldn't check Docker status."
     And the action journal is empty
 
   @stub.features-gaming-none @stub.features-developer @stub.features-docker-active
@@ -758,12 +758,12 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Given ChairLift is running
     When I open the "Features" page
     And I open the Developer Mode detail
-    Then the switch in the "Enable Docker" row is on
-    And the switch in the "Enable Docker" row accepts input
+    Then the switch in the "Docker" row is on
+    And the switch in the "Docker" row accepts input
     When Docker's system manager becomes unavailable during an engine refresh
-    Then the switch in the "Enable Docker" row refuses input
-    And the switch in the "Enable Docker" row is on
-    And the "Enable Docker" row says "Couldn't check Docker's system service."
+    Then the switch in the "Docker" row refuses input
+    And the switch in the "Docker" row is on
+    And the "Docker" row says "Couldn't check Docker status."
     And the action journal is empty
 
   @stub.features-standard-image
@@ -775,8 +775,8 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the switch in the "Game Mode" row is off
     And the "Game Mode" row offers no package disclosure
     When I toggle the switch in the "Game Mode" row
-    Then a dialog titled "Game Mode Requires a Reboot" is shown
-    And I see "This mode includes Steam and Gamescope built in with an Open Gaming Collective kernel."
+    Then a dialog titled "Game Mode Requires a Restart" is shown
+    And I see "Switches to the gaming system image with built-in Steam, Gamescope, and the Open Gaming Collective kernel. Requires a restart."
     When I choose "Cancel" in the dialog
     Then the switch in the "Game Mode" row is off
     And the action journal is empty
@@ -786,7 +786,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Then Game Mode previews only the fixed image helper with "enable" 1 time
     And the switch in the "Game Mode" row is off
     And the switch in the "Game Mode" row accepts input
-    And the Features page shows no "Setup activity" group
+    And the Features page shows no "Setup Activity" group
     And Game Mode requests no Flatpak changes
     When I toggle the switch in the "Game Mode" row
     And I choose "Switch to Game Mode" in the dialog
@@ -805,7 +805,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Then Game Mode previews only the fixed image helper with "disable" 1 time
     And the switch in the "Game Mode" row is on
     And the switch in the "Game Mode" row accepts input
-    And the Features page shows no "Setup activity" group
+    And the Features page shows no "Setup Activity" group
     And Game Mode requests no Flatpak changes
 
   @stub.features-gaming-none @stub.features-gaming-pending
@@ -841,7 +841,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Given ChairLift is running
     When I open the "Features" page
     Then the switch in the "Game Mode" row refuses input
-    And the "Game Mode" row says "A matching gaming system image is not available for this computer."
+    And the "Game Mode" row says "Not available on this computer."
     And the action journal is empty
     And Game Mode requests no Flatpak changes
 
@@ -887,7 +887,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
   Scenario: Without the FlatPark remote Compass explains why it cannot install
     Given ChairLift is running
     When I open the "Features" page
-    Then the "Compass" row says "Compass installs from FlatPark, which isn't set up on this computer."
+    Then the "Compass" row says "Requires the FlatPark software source."
     And the switch in the "Compass" row refuses input
     And the switch in the "Compass" row is off
     And the fake flatpak was never asked to "remote-add"
@@ -943,14 +943,14 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the Features page shows no "Developer" group
     And I do not see "WSL Mode"
     And I do not see "Virtual Machine Engine"
-    And I do not see "Enable Docker"
+    And I do not see "Docker"
 
   @config.features-no-desktop @stub.features-no-descriptor @stub.features-gaming-none
   @env.CHAIRLIFT_CAPABILITIES=image-descriptor,brew,bootc-stage
   Scenario: A host with nothing to offer does not advertise a blank Features page
     Given ChairLift is running
     Then the Features destination is hidden or says why it offers nothing
-    And I see "Nothing to Set Up Here"
+    And I see "No Extra Features"
     And the application log contains "views: features page offers nothing on this system"
 
   # ------------------------------------------------------------ Printers

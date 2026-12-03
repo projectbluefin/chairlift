@@ -57,7 +57,7 @@ func newSourceRow(state updateflow.SourceState, group *adw.PreferencesGroup, she
 		// action is hidden then, so this is the view's suggested action, as
 		// Roll Back's Restart now is.
 		button.AddCssClass("suggested-action")
-		button.SetTooltipText("Restart to finish installing the staged update")
+		button.SetTooltipText("Restart to install the pending update")
 		button.SetVisible(state.RestartRequired)
 		button.SetSensitive(updatepresent.CanStartOperation(shell.Busy(), shell.closed.Load()) && !updatepresent.ShowProgress(shell.snapshot.Phase) && !shell.restartInFlight.Load())
 		shell.updateButtons.connect(button, func(gtk.Button) { shell.StartRestart() })

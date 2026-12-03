@@ -136,7 +136,7 @@ func TestPrinterAppUnverifiedSubtitleKeepsStateAndSaysWhatToDo(t *testing.T) {
 	if !strings.HasPrefix(got, base) {
 		t.Errorf("subtitle %q does not lead with the state %q", got, base)
 	}
-	if !strings.Contains(got, "turn it off and on again") {
+	if !strings.Contains(got, "Turn off and on again") {
 		t.Errorf("subtitle %q does not say what to do", got)
 	}
 	for _, jargon := range []string{"cosign", "digest", "registry", "AutoUpdate", "quadlet", "Podman"} {
@@ -164,7 +164,7 @@ func TestPrinterAdminButtonAgreesWithTheReadySubtitle(t *testing.T) {
 // ready wording would read as broken.
 func TestPrinterAdminButtonTooltipFollowsTheState(t *testing.T) {
 	ready := PrinterAdminButtonTooltip(printerapp.StateReady)
-	if !strings.Contains(ready, "web page") {
+	if !strings.Contains(ready, "browser") {
 		t.Errorf("ready tooltip = %q", ready)
 	}
 	for _, s := range []printerapp.State{printerapp.StateStarting, printerapp.StateFailed, printerapp.StateOff, printerapp.StateUnavailable} {

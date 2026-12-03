@@ -17,9 +17,9 @@ func TestChannelRowExplainsEveryState(t *testing.T) {
 		switchable bool
 		wantHas    string
 	}{
-		{name: "on stable, switchable", switchable: true, wantHas: "less tested"},
-		{name: "on testing, switchable", onTesting: true, switchable: true, wantHas: "less tested"},
-		{name: "nothing to switch to", wantHas: "Not offered"},
+		{name: "on stable, switchable", switchable: true, wantHas: "less testing"},
+		{name: "on testing, switchable", onTesting: true, switchable: true, wantHas: "less-tested"},
+		{name: "nothing to switch to", wantHas: "Not available"},
 	}
 
 	for _, test := range tests {
@@ -112,10 +112,10 @@ func TestDeveloperResultAlwaysAsksForALogout(t *testing.T) {
 }
 func TestGameModeConfirmation(t *testing.T) {
 	title, body := GameModeConfirmation()
-	if title != "Game Mode Requires a Reboot" {
-		t.Errorf("GameModeConfirmation() title = %q, want 'Game Mode Requires a Reboot'", title)
+	if title != "Game Mode Requires a Restart" {
+		t.Errorf("GameModeConfirmation() title = %q, want 'Game Mode Requires a Restart'", title)
 	}
-	wantBody := "This mode includes Steam and Gamescope built in with an Open Gaming Collective kernel."
+	wantBody := "Switches to the gaming system image with built-in Steam, Gamescope, and the Open Gaming Collective kernel. Requires a restart."
 	if body != wantBody {
 		t.Errorf("GameModeConfirmation() body = %q, want %q", body, wantBody)
 	}
@@ -123,7 +123,7 @@ func TestGameModeConfirmation(t *testing.T) {
 
 func TestGameModeRow(t *testing.T) {
 	on := GameModeRow(true, true)
-	if on.Title != "Game Mode" || !strings.Contains(on.Subtitle, "kernel are active") {
+	if on.Title != "Game Mode" || !strings.Contains(on.Subtitle, "Active with Steam") {
 		t.Errorf("GameModeRow(true, true) = %+v, want title Game Mode and active subtitle", on)
 	}
 	offSwitchable := GameModeRow(false, true)
@@ -131,7 +131,7 @@ func TestGameModeRow(t *testing.T) {
 		t.Errorf("GameModeRow(false, true) = %+v, want switchable subtitle", offSwitchable)
 	}
 	offUnswitchable := GameModeRow(false, false)
-	if !strings.Contains(offUnswitchable.Subtitle, "not available") {
+	if !strings.Contains(offUnswitchable.Subtitle, "Not available") {
 		t.Errorf("GameModeRow(false, false) = %+v, want unavailable subtitle", offUnswitchable)
 	}
 }
@@ -142,7 +142,7 @@ func TestGameModeResultSubtitle(t *testing.T) {
 		t.Errorf("GameModeResultSubtitle(true) = %q, want restart reminder", on)
 	}
 	off := GameModeResultSubtitle(false)
-	if !strings.Contains(off, "Restart to switch to the standard mode") {
+	if !strings.Contains(off, "Restart to return to standard mode") {
 		t.Errorf("GameModeResultSubtitle(false) = %q, want standard mode reminder", off)
 	}
 }
@@ -177,14 +177,14 @@ func TestDockerSubtitleDistinguishesSystemAndClientState(t *testing.T) {
 		err   error
 		want  string
 	}{
-		{"installable, nothing installed", devtools.DockerState{Available: true}, nil, "installs Docker from verified Homebrew packages"},
-		{"installed and stopped", devtools.DockerState{Available: true, Installed: true}, nil, "turns on system Docker for all accounts"},
-		{"ready", devtools.DockerState{Available: true, Installed: true, Active: true, Ready: true}, nil, "System Docker is ready for this account"},
+		{"installable, nothing installed", devtools.DockerState{Available: true}, nil, "Installs Docker for all accounts"},
+		{"installed and stopped", devtools.DockerState{Available: true, Installed: true}, nil, "Starts Docker for all accounts"},
+		{"ready", devtools.DockerState{Available: true, Installed: true, Active: true, Ready: true}, nil, "Ready for your account"},
 		{"new login flag before ready", devtools.DockerState{Active: true, Ready: true, NeedsLogin: true}, probeErr, "Log out and back in"},
 		{"wrapped new login", devtools.DockerState{Active: true}, errors.Join(probeErr, devtools.ErrDockerNewLogin), "Log out and back in"},
 		{"running without access", devtools.DockerState{Available: true, Installed: true, Active: true, NoAccess: true}, probeErr, "your account can't use it yet. Turn this on to get access."},
-		{"active failed ping", devtools.DockerState{Active: true}, probeErr, "running, but its socket is not responding"},
-		{"failed units read", devtools.DockerState{}, probeErr, "Couldn't check Docker's system service"},
+		{"active failed ping", devtools.DockerState{Active: true}, probeErr, "Docker is running, but isn't responding"},
+		{"failed units read", devtools.DockerState{}, probeErr, "Couldn't check Docker status"},
 		{"masked paired unit", devtools.DockerState{Active: true, Unavailable: "Repair the image units."}, probeErr, "Repair the image units."},
 		{"new login before unavailable", devtools.DockerState{Active: true, NeedsLogin: true, Unavailable: "Repair the image units."}, probeErr, "Log out and back in"},
 	} {
@@ -260,23 +260,23 @@ func TestDockerEnableRequiresABottleCapableHelperWithoutImageUnits(t *testing.T)
 			}
 		})
 	}
-	if !strings.Contains(DockerHelperOutdated, "Update this computer") {
+	if !strings.Contains(DockerHelperOutdated, "Update, restart") {
 		t.Fatalf("outdated-helper subtitle %q does not say how to fix it", DockerHelperOutdated)
 	}
 }
 
 func TestDockerDisclosureLabelsNameHomebrewScope(t *testing.T) {
-	if DockerRuntimeContents == DockerCLIContents || !strings.Contains(DockerRuntimeContents, "whole computer") || !strings.HasPrefix(DockerCLIContents, "Homebrew") {
+	if DockerRuntimeContents == DockerCLIContents || DockerRuntimeContents != "Homebrew · system service" || DockerCLIContents != "Homebrew · command-line tool" {
 		t.Fatalf("disclosure labels = %q / %q", DockerRuntimeContents, DockerCLIContents)
 	}
 }
 
 func TestDockerEditorFailureSeparatesPreviewFromLiveAccess(t *testing.T) {
 	live, preview := DockerEditorFailure(false), DockerEditorFailure(true)
-	if !strings.Contains(live, "Docker access is enabled") || !strings.Contains(live, "VS Code setup couldn't finish") {
+	if !strings.Contains(live, "Docker is on") || !strings.Contains(live, "VS Code setup failed") {
 		t.Fatalf("live failure = %q", live)
 	}
-	if !strings.Contains(preview, "[DRY-RUN]") || !strings.Contains(preview, "no Docker changes made") || strings.Contains(preview, "access is enabled") {
+	if !strings.Contains(preview, "[DRY-RUN]") || !strings.Contains(preview, "no changes made") || strings.Contains(preview, "Docker is on") {
 		t.Fatalf("preview failure = %q", preview)
 	}
 }

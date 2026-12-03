@@ -119,7 +119,7 @@ unattended-update switch is `updates_page.automatic_updates_group`.
 - `automatic_updates_group`: The automatic-background-updates switch, and nothing else — whether this system installs updates on its own schedule. Updating now is the update shell's single primary action and has no configuration key. Hidden entirely on a host with no unattended-update timer
 - `bootc_updates_group`: System-wide bootc updates
 - `flatpak_updates_group`: Available Flatpak application updates (user and system)
-- `brew_updates_group`: Homebrew package updates and outdated packages, plus the Docker engine when Enable Docker installed it from Homebrew bottles
+- `brew_updates_group`: Homebrew package updates and outdated packages, plus the Docker engine when turning on Docker installed it from Homebrew bottles
 - `brew_trust_group`: Untrusted Homebrew taps with installed packages (Homebrew 6 tap trust); only shown when there is something to trust
 - `channel_group`: Release channel and graphics-driver switching. Both replace the operating system and require a restart, so they sit with updates. Shown only when `/usr/share/ublue-os/image-info.json` is present
 - `bootc_status_group`: Compact system-version readout, with build identifiers behind a details row (when available)
@@ -185,7 +185,7 @@ off, through the existing fixed `dx-enable` helper under one shared action gate.
 Authentication failure or cancellation aborts child setup; a later child failure
 keeps granted developer access, and turning a child off never demotes it. Direct
 and implicit promotion use the same follow-on opt-ins above. Dry-run preserves
-observed switches; the shared Setup activity checklist distinguishes preview,
+observed switches; the shared Setup Activity checklist distinguishes preview,
 cancellation, failure, and completion, and failed stages remain retryable.
 nsl requires an x86-64 Linux host; Lima supports amd64 and arm64. Both require
 hardware virtualization and access to `/dev/kvm`; its fixed permission grant
@@ -205,7 +205,7 @@ ask for administrator approval separately from `dx-enable`. When Homebrew is
 available, ChairLift then installs the user-scope `docker`, `docker-buildx`,
 and `docker-compose` formulae. Once system Docker is on, enable also turns off
 a rootless Docker daemon an earlier ChairLift set up. The package disclosure labels the daemon formulae
-**Homebrew, installed for the whole computer**. Masked units or missing helper
+**Homebrew · system service**. Masked units or missing helper
 actions need an image/administrator fix.
 Readiness requires `/var/run/docker.sock` to answer HTTP 200 `OK`; installed
 CLI tools or active units alone are insufficient. Newly granted group access
@@ -242,7 +242,7 @@ Profile pictures are staged in `$XDG_CACHE_HOME`, with a face-file fallback
 in `$HOME`.
 
 - `account_group`: Profile Picture; the account's picture, chosen from Project Bluefin's dinosaur artwork. The pictures are bundled with ChairLift, so nothing is downloaded, and the picture is set only on Apply, through AccountsService (`busctl`, unprivileged) with a `~/.face.icon`/`~/.face` fallback that takes effect at the next sign-in
-- `wallpapers_group`: Wallpapers, directly below Profile Picture; default-checked More Dinosaurs setup installs Valhalla and extra Bluefin wallpapers, converts SVG/JXL/AVIF artwork to PNG, and configures its manual folders only on Install. A staged Setup activity checklist shows actual progress and outcomes. Requires Homebrew; no setup runs on page load
+- `wallpapers_group`: Wallpapers, directly below Profile Picture; default-checked More Dinosaurs setup installs Valhalla and extra Bluefin wallpapers, converts SVG/JXL/AVIF artwork to PNG, and configures its manual folders only on Install. A staged Setup Activity checklist shows actual progress and outcomes. Requires Homebrew; no setup runs on page load
 - `livery_app_grid_group`: App Launcher Icon; the Show Applications mark on GNOME or the configured Kickoff applets on KDE Plasma, fetched from simpleicons.org by brand name. Set once — there is no rotation; unavailable on Plasma if no Kickoff applet is configured
 - `livery_foundation_group`: Top Bar Icon; the GNOME top-bar menu mark, optionally advancing at each login (requires the Custom Command Menu GNOME extension; omitted on Plasma)
 - `livery_dock_group`: Files Icon; the Files application icon, set to a CNCF project's own color mark from cncf/artwork and chosen with a searchable picker, optionally advancing at each login. GNOME stores one icon per application, so this changes Files everywhere it is drawn, not only on the dock

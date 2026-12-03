@@ -161,9 +161,12 @@ func GroupDescriptionCheckFailed(totalFeatures int) string {
 	return fmt.Sprintf("%s — couldn't check for updates", available(totalFeatures))
 }
 
-// available reproduces loadFeatures' own pre-check fragment verbatim, including
-// its non-pluralized "features", so the description only ever changes in its
-// update-status tail.
+// available reproduces loadFeatures' own pre-check fragment verbatim, with
+// correct singular and plural forms, so the description only ever changes in
+// its update-status tail.
 func available(totalFeatures int) string {
+	if totalFeatures == 1 {
+		return "1 feature available"
+	}
 	return fmt.Sprintf("%d features available", totalFeatures)
 }

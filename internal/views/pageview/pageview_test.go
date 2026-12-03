@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/projectbluefin/chairlift/internal/homebrew"
 )
 
 func TestApplicationRowsCoverEveryPresentation(t *testing.T) {
@@ -23,7 +21,7 @@ func TestApplicationRowsCoverEveryPresentation(t *testing.T) {
 		{
 			name: "pinned Homebrew package",
 			got:  HomebrewPackage("ripgrep", "14.1.1", true),
-			want: Row{Title: "ripgrep", Subtitle: "14.1.1 • Pinned"},
+			want: Row{Title: "ripgrep", Subtitle: "14.1.1 · Pinned"},
 		},
 	}
 
@@ -49,7 +47,7 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 			casks:    []string{"vendor/apps/gui"},
 			want: Row{
 				Title:    "vendor/tap",
-				Subtitle: "Updates are paused for 3 programs from this source.",
+				Subtitle: "Updates paused for 3 items.",
 			},
 		},
 		{
@@ -57,12 +55,12 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 			formulae: []string{"plain"},
 			want: Row{
 				Title:    "vendor/tap",
-				Subtitle: "Updates are paused for 1 program from this source.",
+				Subtitle: "Updates paused for 1 item.",
 			},
 		},
 		{
 			name: "no programs",
-			want: Row{Title: "vendor/tap", Subtitle: "Updates are paused for software from this source."},
+			want: Row{Title: "vendor/tap", Subtitle: "Updates paused for this source."},
 		},
 	}
 	for _, tt := range tapTests {
@@ -77,42 +75,30 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 	packageTests := []struct {
 		name          string
 		qualifiedName string
-		kind          homebrew.PackageKind
 		want          Row
 	}{
 		{
-			name:          "formula",
+			name:          "qualified name shows the bare package name",
 			qualifiedName: "vendor/tap/demo",
-			kind:          homebrew.Formula,
 			want: Row{
 				Title:    "demo",
-				Subtitle: "Updates are paused for this program — Trust to update",
-			},
-		},
-		{
-			name:          "cask",
-			qualifiedName: "vendor/tap/demo",
-			kind:          homebrew.Cask,
-			want: Row{
-				Title:    "demo",
-				Subtitle: "Updates are paused for this app — Trust to update",
+				Subtitle: "Updates paused. Trust to allow updates.",
 			},
 		},
 		{
 			name:          "unqualified name passes through",
 			qualifiedName: "plain",
-			kind:          homebrew.Formula,
 			want: Row{
 				Title:    "plain",
-				Subtitle: "Updates are paused for this program — Trust to update",
+				Subtitle: "Updates paused. Trust to allow updates.",
 			},
 		},
 	}
 	for _, tt := range packageTests {
 		t.Run("untrusted tap package/"+tt.name, func(t *testing.T) {
-			got := UntrustedTapPackage(tt.qualifiedName, tt.kind)
+			got := UntrustedTapPackage(tt.qualifiedName)
 			if got != tt.want {
-				t.Fatalf("UntrustedTapPackage(%q, %v) = %#v, want %#v", tt.qualifiedName, tt.kind, got, tt.want)
+				t.Fatalf("UntrustedTapPackage(%q) = %#v, want %#v", tt.qualifiedName, got, tt.want)
 			}
 		})
 	}
@@ -127,17 +113,17 @@ func TestTapTrustConfirmationMatchesTheRemainingCount(t *testing.T) {
 		{
 			name:  "one program",
 			count: 1,
-			body:  "This will trust the 1 installed program from vendor/tap, so it can install and update. Only trust sources you recognize.",
+			body:  "Trusts 1 item from vendor/tap so it can update. Only trust sources you recognize.",
 		},
 		{
 			name:  "several programs",
 			count: 3,
-			body:  "This will trust all 3 installed programs from vendor/tap at once, so they can install and update. Only trust sources you recognize.",
+			body:  "Trusts all 3 items from vendor/tap so they can update. Only trust sources you recognize.",
 		},
 		{
 			name:  "no count",
 			count: 0,
-			body:  "This will trust software from vendor/tap, so it can install and update. Only trust sources you recognize.",
+			body:  "Trusts software from vendor/tap so it can update. Only trust sources you recognize.",
 		},
 	}
 	for _, tt := range tests {
@@ -165,7 +151,7 @@ func TestBootcUpdateSubtitlesCoverEveryState(t *testing.T) {
 	}{
 		{
 			name: "not staged",
-			want: "Downloads the newest version of the operating system. Asks for an administrator password; the new version installs when you restart",
+			want: "Downloads the latest operating system version. Installs when you restart. Requires your administrator password.",
 		},
 		{
 			name:   "staged without version",
@@ -225,7 +211,7 @@ func TestBootcUpdateSubtitlesCoverEveryState(t *testing.T) {
 
 	// The Details row is hidden while it holds no line, so a failure with
 	// no output must not send anyone to it.
-	if got := BootcStageFailureSubtitle(true); got != "The update couldn't be downloaded. Open Details to see what happened." {
+	if got := BootcStageFailureSubtitle(true); got != "Couldn't download the update. Open Details for more information." {
 		t.Fatalf("BootcStageFailureSubtitle(true) = %q", got)
 	}
 	if got := BootcStageFailureSubtitle(false); strings.Contains(got, "Details") {
@@ -262,7 +248,7 @@ func TestFeatureRowsAndDescriptions(t *testing.T) {
 		want  string
 	}{
 		{count: 0, want: "0 features available"},
-		{count: 1, want: "1 features available"},
+		{count: 1, want: "1 feature available"},
 		{count: 3, want: "3 features available"},
 	} {
 		if got := FeatureGroupDescription(tt.count); got != tt.want {
@@ -430,22 +416,22 @@ func TestStagingLogSubtitleNamesTheCapWhenOneApplied(t *testing.T) {
 		{
 			name:  "single line",
 			shown: 1, total: 1,
-			want: "1 line.",
+			want: "1 line",
 		},
 		{
 			name:  "every line retained",
 			shown: 37, total: 37,
-			want: "37 lines.",
+			want: "37 lines",
 		},
 		{
 			name:  "window over a verbose run",
 			shown: 200, total: 4321,
-			want: "Showing the last 200 of 4321 lines.",
+			want: "Showing last 200 of 4321 lines",
 		},
 		{
 			name:  "first dropped line",
 			shown: 200, total: 201,
-			want: "Showing the last 200 of 201 lines.",
+			want: "Showing last 200 of 201 lines",
 		},
 	}
 	for _, tt := range tests {
@@ -485,7 +471,7 @@ func TestFeaturesEmptyStateOnlyWhenNothingIsOffered(t *testing.T) {
 // much as an earlier export, so the row names the file and says so rather
 // than claiming only a previous export is replaced (W2-APPS-4).
 func TestPackageListExportSubtitleNamesWhatItReplaces(t *testing.T) {
-	for _, want := range []string{"Brewfile in your home folder", "Replaces any Brewfile already there."} {
+	for _, want := range []string{"~/Brewfile", "Replaces any existing Brewfile."} {
 		if !strings.Contains(PackageListExportSubtitle, want) {
 			t.Errorf("PackageListExportSubtitle = %q, want it to contain %q", PackageListExportSubtitle, want)
 		}
@@ -525,28 +511,28 @@ func TestCompassSubtitleReflectsState(t *testing.T) {
 			installed: true,
 			supported: true,
 			remote:    true,
-			want:      "Installed for everyone on this computer. Open Compass from the app grid.",
+			want:      "Installed for all accounts. Open Compass from the app launcher.",
 		},
 		{
 			name:      "installed without remote",
 			installed: true,
 			supported: false,
 			remote:    false,
-			want:      "Installed for everyone on this computer. Open Compass from the app grid.",
+			want:      "Installed for all accounts. Open Compass from the app launcher.",
 		},
 		{
 			name:      "unsupported architecture",
 			installed: false,
 			supported: false,
 			remote:    true,
-			want:      "Compass is only available for x86_64 computers.",
+			want:      "Only available on x86_64 computers.",
 		},
 		{
 			name:      "missing remote",
 			installed: false,
 			supported: true,
 			remote:    false,
-			want:      "Compass installs from FlatPark, which isn't set up on this computer.",
+			want:      "Requires the FlatPark software source.",
 		},
 		{
 			name:      "available",

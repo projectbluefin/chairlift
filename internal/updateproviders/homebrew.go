@@ -211,7 +211,7 @@ func (p *homebrewProvider) Apply(ctx context.Context, items []updateflow.Item, p
 	if progress != nil {
 		progress(updateflow.Progress{
 			Source:  updateflow.DeveloperTools,
-			Message: "Upgrading tools…",
+			Message: "Updating tools…",
 		})
 	}
 	if err := ctx.Err(); err != nil {

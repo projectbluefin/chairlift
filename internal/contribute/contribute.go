@@ -136,7 +136,7 @@ func Preflight(ctx context.Context, p Prober) Result {
 		return Result{
 			Status:   StatusMissingRunner,
 			Ready:    false,
-			Subtitle: "Contribute needs a terminal app this computer doesn't have.",
+			Subtitle: "Requires a supported terminal app.",
 		}
 	}
 
@@ -145,7 +145,7 @@ func Preflight(ctx context.Context, p Prober) Result {
 		return Result{
 			Status:   StatusMissingUjust,
 			Ready:    false,
-			Subtitle: "This computer is missing a part Contribute needs.",
+			Subtitle: "Not available on this computer.",
 		}
 	}
 
@@ -154,7 +154,7 @@ func Preflight(ctx context.Context, p Prober) Result {
 		return Result{
 			Status:   StatusMissingRecipe,
 			Ready:    false,
-			Subtitle: "This version of Bluefin can't run Contribute yet.",
+			Subtitle: "Contribute isn't available in this version of Bluefin.",
 		}
 	}
 	summary, err := p.RecipeSummary(ctx)
@@ -162,7 +162,7 @@ func Preflight(ctx context.Context, p Prober) Result {
 		return Result{
 			Status:   StatusMissingRecipe,
 			Ready:    false,
-			Subtitle: "This version of Bluefin can't run Contribute yet.",
+			Subtitle: "Contribute isn't available in this version of Bluefin.",
 		}
 	}
 
@@ -171,7 +171,7 @@ func Preflight(ctx context.Context, p Prober) Result {
 		return Result{
 			Status:   StatusMissingPodman,
 			Ready:    false,
-			Subtitle: "This computer is missing a part Contribute needs.",
+			Subtitle: "Not available on this computer.",
 		}
 	}
 

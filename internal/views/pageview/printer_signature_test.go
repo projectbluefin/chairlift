@@ -16,8 +16,8 @@ func TestPrinterSignatureFailureGivesActionableToast(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"missing verifier", fmt.Errorf("%w: %w", printerapp.ErrSignatureUnverified, exec.ErrNotFound), "Install cosign"},
-		{"rejected signature", fmt.Errorf("%w: %w", printerapp.ErrSignatureUnverified, errors.New("rejected")), "signature could not be verified"},
+		{"missing verifier", fmt.Errorf("%w: %w", printerapp.ErrSignatureUnverified, exec.ErrNotFound), "Missing cosign"},
+		{"rejected signature", fmt.Errorf("%w: %w", printerapp.ErrSignatureUnverified, errors.New("rejected")), "signature couldn't be verified"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := PrinterAppFailureToast(true, "HP Printers", tc.err)

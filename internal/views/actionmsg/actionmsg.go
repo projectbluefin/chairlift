@@ -58,7 +58,7 @@ func Uninstall(dryRun bool, name string) string {
 	if dryRun {
 		return fmt.Sprintf("[DRY-RUN] Preview: %s would be uninstalled — no changes made", name)
 	}
-	return fmt.Sprintf("%s uninstalled", name)
+	return fmt.Sprintf("%s uninstalled.", name)
 }
 
 // UninstallFailure returns the error toast for a failed Homebrew uninstall.
@@ -88,7 +88,7 @@ func Pin(dryRun bool, name string, pin bool) string {
 	if dryRun {
 		return fmt.Sprintf("[DRY-RUN] Preview: %s would be %s — no changes made", name, action)
 	}
-	return fmt.Sprintf("%s %s", name, action)
+	return fmt.Sprintf("%s %s.", name, action)
 }
 
 // Upgrade returns the toast text for a per-package Homebrew upgrade. The
@@ -99,9 +99,9 @@ func Pin(dryRun bool, name string, pin bool) string {
 // the upgrade actually ran.
 func Upgrade(dryRun bool, pkgName string) string {
 	if dryRun {
-		return fmt.Sprintf("[DRY-RUN] Preview: %s would be upgraded — no changes made", pkgName)
+		return fmt.Sprintf("[DRY-RUN] Preview: %s would be updated — no changes made", pkgName)
 	}
-	return fmt.Sprintf("%s upgraded", pkgName)
+	return fmt.Sprintf("%s updated.", pkgName)
 }
 
 // Update returns the toast text for a per-app Flatpak update. The wrapper
@@ -113,7 +113,7 @@ func Update(dryRun bool, appID string) string {
 	if dryRun {
 		return fmt.Sprintf("[DRY-RUN] Preview: %s would be updated — no changes made", appID)
 	}
-	return fmt.Sprintf("%s updated", appID)
+	return fmt.Sprintf("%s updated.", appID)
 }
 
 // SelfUpdate returns the toast text for a package manager self-update (e.g.
@@ -125,7 +125,7 @@ func SelfUpdate(dryRun bool, tool string) string {
 	if dryRun {
 		return fmt.Sprintf("[DRY-RUN] Preview: %s would be updated — no changes made", tool)
 	}
-	return fmt.Sprintf("%s updated successfully", tool)
+	return fmt.Sprintf("%s updated.", tool)
 }
 
 // SystemStage returns the completion toast for bootc staging. Staging skips
@@ -134,7 +134,7 @@ func SelfUpdate(dryRun bool, tool string) string {
 // retain the staged and current live messages.
 func SystemStage(dryRun bool, staged bool) string {
 	if dryRun {
-		return "[DRY-RUN] Preview: no changes made — system state was not checked or modified by this click"
+		return "[DRY-RUN] Preview: would check and download system update — no changes made"
 	}
 	if staged {
 		return "Update downloaded. Restart to install it."
@@ -597,7 +597,7 @@ func AutomaticUpdatesResumeOutdated(enabled, resumeOutdated bool) string {
 	if enabled || !resumeOutdated {
 		return ""
 	}
-	return "Updates still run after suspend. Re-pull this image to get the helper that silences the resume timer."
+	return "Updates may still run after sleep. Update this computer to finish turning automatic updates off."
 }
 
 // DriverSwitch decides whether the graphics-driver row should adopt its
@@ -633,7 +633,7 @@ func AgentMode(dryRun bool, enable bool) FeatureToggleDecision {
 	if enable {
 		return FeatureToggleDecision{Confirm: true, Toast: "Agent Mode is on."}
 	}
-	return FeatureToggleDecision{Confirm: true, Toast: "Agent Mode is off. Your models were kept."}
+	return FeatureToggleDecision{Confirm: true, Toast: "Agent Mode is off. Downloaded models were kept."}
 }
 
 // PrinterApp returns the decision for one printer application family's
@@ -685,9 +685,9 @@ func AskBluefinMenu(dryRun, requested, observed bool, err, readErr error) AskBlu
 	case err != nil:
 		return AskBluefinMenuDecision{Active: observed, Toast: "Couldn't update the Ask Bluefin menu entry.", Error: true}
 	case dryRun:
-		return AskBluefinMenuDecision{Active: observed, Toast: "Preview only — the menu entry was not changed."}
+		return AskBluefinMenuDecision{Active: observed, Toast: "[DRY-RUN] Preview: Ask Bluefin menu entry would change — no changes made"}
 	case observed != requested:
-		return AskBluefinMenuDecision{Active: observed, Toast: "The Ask Bluefin menu entry did not change.", Error: true}
+		return AskBluefinMenuDecision{Active: observed, Toast: "The Ask Bluefin menu entry didn't change.", Error: true}
 	}
 	return AskBluefinMenuDecision{Active: observed}
 }

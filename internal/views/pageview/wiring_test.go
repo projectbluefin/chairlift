@@ -736,7 +736,7 @@ func TestUntrustedSourceRowsStayVisibleAndDistinct(t *testing.T) {
 	}
 
 	// After a per-package trust the tap's remaining packages, not its first
-	// load, drive the expander's count, the Trust Tap dialog, and a later
+	// load, drive the expander's count, the Trust Source dialog, and a later
 	// tap-wide trust; otherwise the dialog miscounts and the handled
 	// package is trusted a second time.
 	for _, required := range []string{

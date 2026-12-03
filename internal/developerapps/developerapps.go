@@ -83,7 +83,7 @@ func Inspect(apps []App) []Status {
 				continue
 			}
 			if !strings.HasPrefix(app.Package, "ublue-os/") || strings.Count(app.Package, "/") != 2 {
-				state.Reason = "IDE packages must come from an ublue-os tap."
+				state.Reason = "Requires the ublue-os software source."
 				continue
 			}
 			state.Err = brewErr
@@ -114,7 +114,7 @@ func Inspect(apps []App) []Status {
 			state.Err = errors.Join(userErr, systemErr, remoteErr)
 			state.Available = state.Err == nil && slices.Contains(remotes, app.Remote)
 			if state.Err == nil && !state.Available {
-				state.Reason = fmt.Sprintf("Enable the %s system remote to install.", app.Remote)
+				state.Reason = fmt.Sprintf("Requires the %s software source.", app.Remote)
 			}
 		default:
 			state.Reason = "Unsupported package source."

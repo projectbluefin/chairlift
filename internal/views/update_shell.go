@@ -402,9 +402,9 @@ func (s *UpdateShell) startIndividualUpdate(source updateflow.SourceID, row *adw
 				return
 			}
 			if !outcome.Changed && !outcome.Preview {
-				row.SetSubtitle("No update was applied; the update is still available")
+				row.SetSubtitle("No update applied. The update is still available.")
 				if s.toasts != nil {
-					s.toasts.ShowToast("No update was applied")
+					s.toasts.ShowToast("No update applied.")
 				}
 				return
 			}
@@ -452,7 +452,7 @@ func (s *UpdateShell) StartRestart() {
 				s.renderSources(s.snapshot.Sources)
 				s.renderRestartGatedActions()
 				if s.toasts != nil {
-					s.toasts.ShowToast("Restart your computer to finish the update")
+					s.toasts.ShowToast("Restart this computer to finish updating.")
 				}
 			})
 			return

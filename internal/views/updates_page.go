@@ -87,7 +87,7 @@ func (uh *UserHome) buildUpdatesPage() {
 	// something a person can act on (Homebrew 6 tap trust).
 	if uh.groupEnabled("updates_page", "brew_trust_group") {
 		uh.brewTrustGroup = adw.NewPreferencesGroup()
-		uh.brewTrustGroup.SetTitle("Manage Source Trust")
+		uh.brewTrustGroup.SetTitle("Source Trust")
 		uh.brewTrustGroup.SetDescription("Some software came from a source you have not said you trust, so it stays at the version you have. Trust the source to let all its software update, or open it to trust a specific program.")
 		uh.brewTrustGroup.SetVisible(false)
 		page.Add(uh.brewTrustGroup)
@@ -170,7 +170,7 @@ func (uh *UserHome) loadUntrustedTaps() {
 			// rather trust individually. Naming it "Trust Tap" makes the
 			// wider scope visible so a click cannot read as a narrower
 			// action than it actually is.
-			trustBtn := gtk.NewButtonWithLabel("Trust Tap…")
+			trustBtn := gtk.NewButtonWithLabel("Trust Source…")
 			trustBtn.SetValign(gtk.AlignCenterValue)
 			describeFor(trustBtn, presentation.Title)
 			uh.trustButtons.connect(trustBtn, func(gtk.Button) {
@@ -243,7 +243,7 @@ func (uh *UserHome) removeTrustEntry(tapName string, entry *untrustedTapEntry) {
 // confirmation dialog names as the source the package comes from.
 func (uh *UserHome) buildUntrustedPackageRow(qualifiedName string, kind homebrew.PackageKind, tapName string) (*adw.ActionRow, *gtk.Button) {
 	row := adw.NewActionRow()
-	presentation := pageview.UntrustedTapPackage(qualifiedName, kind)
+	presentation := pageview.UntrustedTapPackage(qualifiedName)
 	row.SetTitle(presentation.Title)
 	row.SetSubtitle(presentation.Subtitle)
 
@@ -266,7 +266,7 @@ func (uh *UserHome) confirmTrustTap(entry *untrustedTapEntry, button *gtk.Button
 	title, body := pageview.TapTrustConfirmation(entry.tap.Name, entry.tap.Count())
 	dialog := adw.NewAlertDialog(title, body)
 	dialog.AddResponse("cancel", "Cancel")
-	dialog.AddResponse("trust", "Trust Tap")
+	dialog.AddResponse("trust", "Trust Source")
 	dialog.SetResponseAppearance("trust", adw.ResponseSuggestedValue)
 	// Escape and the default both cancel: nothing happens unless asked.
 	dialog.SetDefaultResponse("cancel")
@@ -295,7 +295,7 @@ func (uh *UserHome) trustTap(tap homebrew.UntrustedTap, button *gtk.Button) {
 	sgtk.RunOnMainThread(func() {
 		if err != nil {
 			button.SetSensitive(true)
-			button.SetLabel("Trust Tap…")
+			button.SetLabel("Trust Source…")
 			uh.toastAdder.ShowErrorToast(fmt.Sprintf("Couldn't trust %s", tap.Name))
 			return
 		}
@@ -319,7 +319,7 @@ func (uh *UserHome) trustTap(tap homebrew.UntrustedTap, button *gtk.Button) {
 			// disappear from the unverified-sources list. Reset the button
 			// instead of leaving it stuck on "Trusting Tap…".
 			button.SetSensitive(true)
-			button.SetLabel("Trust Tap…")
+			button.SetLabel("Trust Source…")
 			uh.toastAdder.ShowToast(decision.Toast)
 		}
 	})
@@ -334,7 +334,7 @@ func (uh *UserHome) confirmTrustPackage(qualifiedName string, kind homebrew.Pack
 	if kind == homebrew.Cask {
 		noun = "app"
 	}
-	displayName := pageview.UntrustedTapPackage(qualifiedName, kind).Title
+	displayName := pageview.UntrustedTapPackage(qualifiedName).Title
 	dialog := adw.NewAlertDialog(
 		fmt.Sprintf("Trust %s from %s?", displayName, tapName),
 		fmt.Sprintf("This trusts only this one %s from %s. Other programs from that source will still need trust before they update.", noun, tapName),

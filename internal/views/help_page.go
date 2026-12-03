@@ -12,7 +12,6 @@ import (
 
 	sgtk "github.com/frostyard/snowkit/gtk"
 	"github.com/projectbluefin/chairlift/internal/bootc"
-	"github.com/projectbluefin/chairlift/internal/branding"
 	"github.com/projectbluefin/chairlift/internal/deskenv"
 	"github.com/projectbluefin/chairlift/internal/gpu"
 	"github.com/projectbluefin/chairlift/internal/imageinfo"
@@ -36,7 +35,7 @@ func (uh *UserHome) buildHelpPage() {
 	if uh.groupEnabled("help_page", "help_resources_group") {
 		group := adw.NewPreferencesGroup()
 		group.SetTitle("Help &amp; Resources")
-		group.SetDescription("Get help and learn more about " + branding.AppName)
+		group.SetDescription("Documentation, support, and bug reports.")
 
 		groupCfg := uh.config.GetGroupConfig("help_page", "help_resources_group")
 		if groupCfg != nil {

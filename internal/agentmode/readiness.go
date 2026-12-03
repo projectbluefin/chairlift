@@ -70,11 +70,11 @@ func (s State) MissingPrerequisite() string {
 	case StateDaemonUnavailable:
 		return "Turn on Agent Mode to use Goose."
 	case StateModelUnavailable:
-		return "Pick a model in Manage Models to use Goose."
+		return "Choose a model in Manage Models to use Goose."
 	case StatePackagesMissing:
 		return "Goose isn't set up yet."
 	case StateUnsupported:
-		return "Goose isn't available for this kind of computer."
+		return "Goose is only available on x86_64 computers."
 	default:
 		return ""
 	}
@@ -88,11 +88,11 @@ func (s State) Subtitle() string {
 	case StateDaemonUnavailable:
 		return "Turn on Agent Mode to use Goose."
 	case StateModelUnavailable:
-		return "Pick a model in Manage Models to use Goose."
+		return "Choose a model in Manage Models to use Goose."
 	case StatePackagesMissing:
 		return "Set up Goose to start troubleshooting."
 	case StateUnsupported:
-		return "Goose isn't available for this kind of computer."
+		return "Goose is only available on x86_64 computers."
 	default:
 		return ""
 	}

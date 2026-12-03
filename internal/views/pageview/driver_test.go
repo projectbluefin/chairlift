@@ -23,7 +23,7 @@ func TestGraphicsDriverRowCoversEveryState(t *testing.T) {
 		{
 			name:    "a switch is offered",
 			current: "Standard", hardware: "NVIDIA + Intel", recommended: "NVIDIA (proprietary)",
-			wantHas: "Switch to the NVIDIA (proprietary) driver for your NVIDIA + Intel graphics",
+			wantHas: "Switch to the NVIDIA (proprietary) driver for NVIDIA + Intel graphics",
 		},
 		{
 			name:        "a switch is offered without detected hardware",

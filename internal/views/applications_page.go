@@ -47,7 +47,7 @@ func (uh *UserHome) buildApplicationsPage() {
 
 		// Package-list export row
 		dumpRow := adw.NewActionRow()
-		dumpRow.SetTitle("Export Package List")
+		dumpRow.SetTitle("Export App List")
 		dumpRow.SetSubtitle(pageview.PackageListExportSubtitle)
 		dumpSpinner := newActivitySpinner()
 		dumpRow.AddSuffix(&dumpSpinner.Widget)
@@ -554,10 +554,10 @@ func (uh *UserHome) confirmHomebrewPin(
 	gate *actionstate.Gate,
 ) {
 	action := "Unpin"
-	description := "It will get updates again."
+	description := "This tool will receive updates again."
 	if pin {
 		action = "Pin"
-		description = "It stays at this version until you unpin it."
+		description = "Keeps this tool at its current version until you unpin it."
 	}
 
 	dialog := adw.NewAlertDialog(fmt.Sprintf("%s %s?", action, name), description)
@@ -628,7 +628,7 @@ func (uh *UserHome) confirmHomebrewUninstall(
 ) {
 	dialog := adw.NewAlertDialog(
 		fmt.Sprintf("Uninstall %s?", name),
-		fmt.Sprintf("This removes %s from this computer. Your own files are kept.", name),
+		fmt.Sprintf("Removes %s from this computer. Your personal files stay.", name),
 	)
 	dialog.AddResponse("cancel", "Cancel")
 	dialog.AddResponse("uninstall", "Uninstall")

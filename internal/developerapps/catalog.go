@@ -18,7 +18,7 @@ func Catalog() []App {
 			Source: Homebrew, Package: "ublue-os/tap/vscodium-linux", Architectures: []string{"amd64", "arm64"},
 		},
 		{
-			ID: "cursor", Name: "Cursor", Description: "AI-assisted code editor",
+			ID: "cursor", Name: "Cursor", Description: "Agentic code editor",
 			Source: Flatpak, Package: "co.anysphere.cursor", Remote: "flatpark", Architectures: []string{"amd64", "arm64"},
 		},
 		{
@@ -26,7 +26,7 @@ func Catalog() []App {
 			Source: Homebrew, Package: "ublue-os/tap/jetbrains-toolbox-linux", Architectures: []string{"amd64"},
 		},
 		{
-			ID: "antigravity", Name: "Antigravity", Description: "Google's agent-focused development environment",
+			ID: "antigravity", Name: "Antigravity", Description: "Google's agentic development environment",
 			Source: Flatpak, Package: "com.google.Antigravity", Remote: "flatpark", Architectures: []string{"amd64"},
 		},
 		{

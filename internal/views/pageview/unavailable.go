@@ -14,7 +14,7 @@ var featureTitles = map[[2]string]string{
 	{"updates_page", "bootc_updates_group"}:     "System Updates",
 	{"updates_page", "flatpak_updates_group"}:   "App Updates",
 	{"updates_page", "brew_updates_group"}:      "Developer Tool Updates",
-	{"updates_page", "brew_trust_group"}:        "Unverified Sources",
+	{"updates_page", "brew_trust_group"}:        "Source Trust",
 	{"updates_page", "channel_group"}:           "Early Updates",
 	{"applications_page", "brew_group"}:         "Installed Apps and Tools",
 	{"applications_page", "brew_bundles_group"}: "App Collections",
@@ -37,7 +37,7 @@ var capabilityNames = map[capability.Capability]string{
 	capability.Homebrew:        "Homebrew",
 	capability.Distrobox:       "Distrobox",
 	capability.Podman:          "Podman",
-	capability.BootcStage:      "Bluefin's system updates",
+	capability.BootcStage:      "Bluefin system updates",
 	capability.ImageDescriptor: "Bluefin",
 }
 

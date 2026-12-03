@@ -331,7 +331,7 @@ func TestSourceMapsSourceState(t *testing.T) {
 				RestartRequired: true,
 			},
 			title: "Operating System",
-			sub:   "Deployment staged",
+			sub:   "Ready to install on restart",
 		},
 		{
 			name: "check error from the network",
@@ -886,7 +886,7 @@ func TestRestartFailedMessageHasNoRawError(t *testing.T) {
 	if strings.Contains(got, "%") {
 		t.Fatalf("RestartFailedMessage() = %q must not format a raw error", got)
 	}
-	want := "Couldn't restart your computer. Try again."
+	want := "Couldn't restart this computer. Try again."
 	if got != want {
 		t.Fatalf("RestartFailedMessage() = %q, want %q", got, want)
 	}
