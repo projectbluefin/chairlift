@@ -100,6 +100,13 @@ func assertAbsent(t *testing.T, path string) {
 	}
 }
 
+func assertPresent(t *testing.T, path string) {
+	t.Helper()
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("%s missing or cannot be inspected: %v", path, err)
+	}
+}
+
 func (h testHost) rc() string     { return filepath.Join(h.home, ".bashrc") }
 func (h testHost) assets() string { return filepath.Join(h.data, "chairlift", "bluefin-cli") }
 
@@ -165,7 +172,7 @@ func TestEnableInstallsManifestBeforeActivatingAndPreservesPersonalConfiguration
 		t.Fatal("grep replacement was not installed")
 	}
 	state, err := Status()
-	if err != nil || !state.Enabled || !state.Configured || !state.PackagesInstalled || state.Legacy || state.Disabled {
+	if err != nil || !state.Enabled || !state.Configured || !state.PackagesInstalled || state.Legacy {
 		t.Fatalf("unexpected enabled state: %+v, %v", state, err)
 	}
 	if out := runBash(t, h, `source "$HOME/.bashrc"; printf '%s\n' "$PERSONAL_SETTING" "$HOMEBREW_PREFIX"; command -v brew`); !strings.Contains(out, "kept\n"+h.prefix+"\n"+filepath.Join(h.prefix, "bin", "brew")) {
@@ -265,9 +272,10 @@ func TestLegacyMigrationAndReenableAreIdempotent(t *testing.T) {
 		t.Fatal("disable removed packages", err)
 	}
 	state, err = Status()
-	if err != nil || state.Enabled || state.Configured || !state.PackagesInstalled || !state.Disabled {
+	if err != nil || state.Enabled || state.Configured || !state.PackagesInstalled {
 		t.Fatalf("disabled status: %+v %v", state, err)
 	}
+	assertPresent(t, filepath.Join(h.assets(), "disabled"))
 	if err := Enable(); err == nil {
 		t.Fatal("unsupported shell enabled Bash configuration")
 	}
@@ -276,9 +284,10 @@ func TestLegacyMigrationAndReenableAreIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, err = Status()
-	if err != nil || !state.Enabled || state.Disabled {
+	if err != nil || !state.Enabled {
 		t.Fatalf("reenable status: %+v %v", state, err)
 	}
+	assertAbsent(t, filepath.Join(h.assets(), "disabled"))
 }
 
 func TestLegacyPathsPreservePersonalPrecedence(t *testing.T) {
@@ -396,17 +405,19 @@ func TestDisableRecordsOptOutWithoutExistingConfiguration(t *testing.T) {
 	}
 	assertAbsent(t, h.rc())
 	state, err := Status()
-	if err != nil || !state.Disabled || state.Enabled {
+	if err != nil || state.Enabled {
 		t.Fatalf("opt-out was forgotten: %+v %v", state, err)
 	}
+	assertPresent(t, filepath.Join(h.assets(), "disabled"))
 	t.Setenv("TEST_INSTALL_FAIL", "1")
 	if err := Enable(); err == nil {
 		t.Fatal("failed install succeeded")
 	}
 	state, err = Status()
-	if err != nil || !state.Disabled {
-		t.Fatalf("failed enable cleared explicit opt-out: %+v %v", state, err)
+	if err != nil {
+		t.Fatalf("status after failed enable: %v", err)
 	}
+	assertPresent(t, filepath.Join(h.assets(), "disabled"))
 }
 
 func TestMalformedAndAmbiguousManagedBlocksAreNeverRewritten(t *testing.T) {
