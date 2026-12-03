@@ -110,7 +110,7 @@ func (uh *UserHome) buildASUSGroups(page *adw.PreferencesPage, info hardware.Inf
 		}); err != nil {
 			uh.toastAdder.ShowErrorToast("Couldn't open ROG Control Center: " + err.Error())
 		} else if dryrun.Enabled() {
-			uh.toastAdder.ShowToast("Preview only — ROG Control Center was not launched.")
+			uh.toastAdder.ShowToast("[DRY-RUN] Preview: ROG Control Center would open — no changes made")
 		}
 	}
 	rogBtn.ConnectClicked(&rogClicked)
@@ -793,7 +793,7 @@ func (uh *UserHome) reportHardwareOutcome(label string, enabled bool, err error,
 		return
 	}
 	if dryrun.Enabled() {
-		uh.toastAdder.ShowToast("Preview only — " + label + " was not changed.")
+		uh.toastAdder.ShowToast("[DRY-RUN] Preview: " + label + " would change — no changes made")
 		return
 	}
 	toast := offToast

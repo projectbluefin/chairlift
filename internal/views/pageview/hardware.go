@@ -266,7 +266,7 @@ func FrameworkDesktopAudioRow(state hardware.FrameworkState, wizardMode, staged 
 // HardwareWizardSuccessToast returns the confirmation toast after wizard commit-on-Next.
 func HardwareWizardSuccessToast(info hardware.Info, dryRun bool) string {
 	if dryRun {
-		return "Preview only — hardware setup was not changed."
+		return "[DRY-RUN] Preview: hardware setup would change — no changes made"
 	}
 	return info.VendorTitle() + " hardware support is ready."
 }

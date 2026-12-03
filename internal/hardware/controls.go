@@ -500,8 +500,8 @@ func disableASUSControls(ctx context.Context, d oemDeps, onProgress func(string)
 		return fmt.Errorf("checking installed ASUS packages: %w", state.InventoryErr)
 	}
 	// Stopping services and removing ROG Control Center come before the askpass
-	// uninstall, which is the only step that can still refuse. Validate its two
-	// refusals first, so turning the controls off cannot stop halfway.
+	// uninstall. Validate its policy refusals first so they cannot stop the flow
+	// halfway; a cancelled password prompt can still leave asusctl installed.
 	if state.CtlInstalled && !dryrun.Enabled() {
 		if !state.AskpassAvailable {
 			return errors.New("a graphical password prompt is required to remove asusctl")

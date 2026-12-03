@@ -135,7 +135,7 @@ Feature: Explicit first-run software setup
     And the application log does not contain "[DRY-RUN] Would disable Bluefin CLI for Bash"
 
   @args.--setup @stub.bluefin-cli-legacy @env.SHELL=/bin/bash @env.CHAIRLIFT_OEM_HARDWARE=none
-  Scenario: Bash opt-out survives Back and Next without enabling the feature
+  Scenario: A legacy Bash integration is on in setup and can be turned off
     Given ChairLift is running
     When I use the setup "Next" button
     Then the setup wizard shows "Livery"
