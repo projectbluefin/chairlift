@@ -152,7 +152,7 @@ func New() *Application {
 
 	// Register command line options
 	app.registerOptions()
-	app.AddMainOption(optionFirstRun, 0, glib.GOptionFlagNoneValue, glib.GOptionArgNoneValue, "Open the first-run software wizard", "")
+	app.AddMainOption(optionFirstRun, 0, glib.GOptionFlagNoneValue, glib.GOptionArgNoneValue, "Open the Setup Assistant.", "")
 
 	return app
 }
@@ -414,7 +414,7 @@ func (a *Application) registerOptions() {
 		'd',
 		glib.GOptionFlagNoneValue,
 		glib.GOptionArgNoneValue,
-		"Don't make any changes to the system.",
+		"Preview actions without making changes.",
 		"",
 	)
 	a.AddMainOption(
@@ -422,7 +422,7 @@ func (a *Application) registerOptions() {
 		's',
 		glib.GOptionFlagNoneValue,
 		glib.GOptionArgNoneValue,
-		"Display the first-run onboarding assistant.",
+		"Open the Setup Assistant.",
 		"",
 	)
 	a.AddMainOption(
@@ -454,7 +454,7 @@ func (a *Application) registerOptions() {
 		0,
 		glib.GOptionFlagNoneValue,
 		glib.GOptionArgNoneValue,
-		"Open the Developer Mode toggle screen.",
+		"Open the Developer Mode page.",
 		"",
 	)
 }

@@ -35,12 +35,12 @@ os.environ.pop("NO_AT_BRIDGE", None)
 import chairlift_atspi as atspi  # noqa: E402
 import wayland_remote  # noqa: E402
 
-READY = "System Docker is ready for this account."
+READY = "Ready for your account."
 NEEDS_LOGIN = "Log out and back in to use Docker with your new access."
-INSTALLABLE = ("Enables Developer Mode first if needed, then installs Docker from verified Homebrew "
-               "packages for all accounts. Administrator approval is required.")
-INSTALLED_OFF = ("Enables Developer Mode first if needed, then turns on system Docker for all accounts. "
-                 "Administrator approval is required.")
+INSTALLABLE = ("Installs Docker for all accounts (turns on Developer Mode if needed). "
+               "Requires your administrator password.")
+INSTALLED_OFF = ("Starts Docker for all accounts (turns on Developer Mode if needed). "
+                 "Requires your administrator password.")
 FIXTURE_PASSWORD = b"chairlift-private-fixture-only\n"
 SOCKET = Path("/var/run/docker.sock")
 VOLUME = "chairlift-system-integration"
@@ -526,7 +526,7 @@ def main(binary, output):
         )), "Developer Mode detail never exposed its Back to Features button"
 
     def docker_row():
-        return atspi.row_containing(atspi.page_root(app), "Enable Docker", timeout=1)
+        return atspi.row_containing(atspi.page_root(app), "Docker", timeout=1)
 
     def toggle():
         return atspi.find(docker_row(), lambda node: atspi.role(node) == "switch", "Docker switch", timeout=1)
@@ -536,7 +536,7 @@ def main(binary, output):
         return atspi.find(row, lambda node: atspi.role(node) == "switch", "Developer Mode switch", timeout=1)
 
     def stage_has(title, text):
-        group = atspi.find(atspi.page_root(app), lambda node: atspi.role(node) == "grouping" and atspi.name(node) == "Setup activity", "Setup activity", timeout=1)
+        group = atspi.find(atspi.page_root(app), lambda node: atspi.role(node) == "grouping" and atspi.name(node) == "Setup Activity", "Setup Activity", timeout=1)
         row = atspi.row_containing(group, title, timeout=1)
         return text in atspi.all_text_under(row)
 
@@ -560,7 +560,7 @@ def main(binary, output):
         else:
             assert refusal.get("exit_code") == 126 or "Request dismissed" in log_path.read_text(), refusal
             expected_status = "Canceled"
-        assert atspi.poll(lambda: stage_has("Developer access", expected_status)), f"authentication refusal did not report {expected_status}"
+        assert atspi.poll(lambda: stage_has("Developer Access", expected_status)), f"authentication refusal did not report {expected_status}"
         wayland_remote.screenshot(str(output / "docker-auth-blocked.png"))
 
         with AuthenticationAgent(subject, output / "auth-enabled.txt") as agent:
@@ -570,9 +570,9 @@ def main(binary, output):
             assert agent.prompts >= 1, "enable never authenticated through the real agent"
         assert_helpers(journal, ["dx-enable", "dx-enable", "docker-enable"])
         assert atspi.poll(lambda: atspi.checked(toggle()) and atspi.sensitive(toggle()) and NEEDS_LOGIN in atspi.all_text_under(docker_row()), timeout=60), "new group grant was not shown as awaiting login"
-        assert atspi.poll(lambda: stage_has("Verify readiness", "Awaiting new login")), "verification invented readiness for the old session"
-        assert atspi.poll(lambda: stage_has("VS Code setup", "Skipped")), "missing native code was not reported as a skipped optional step"
-        assert "VS Code setup couldn't finish" not in atspi.all_text_under(atspi.main_window(app)), "a skipped editor was reported as a failure"
+        assert atspi.poll(lambda: stage_has("Verify Setup", "Awaiting new login")), "verification invented readiness for the old session"
+        assert atspi.poll(lambda: stage_has("VS Code Setup", "Skipped")), "missing native code was not reported as a skipped optional step"
+        assert "VS Code setup failed" not in atspi.all_text_under(atspi.main_window(app)), "a skipped editor was reported as a failure"
         assert_units("active")
         assert_managed_units()
         set_id, manifest, runtime = runtime_evidence()

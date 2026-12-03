@@ -163,7 +163,7 @@ func (uh *UserHome) renderChangelogSections(result sbom.Result) {
 // than the "N package(s)" shape a report generator would produce.
 func programCount(count int) string {
 	if count == 1 {
-		return "1 program"
+		return "1 package"
 	}
-	return fmt.Sprintf("%d programs", count)
+	return fmt.Sprintf("%d packages", count)
 }

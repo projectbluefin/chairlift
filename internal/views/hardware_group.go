@@ -3,6 +3,7 @@ package views
 import (
 	"context"
 	"log"
+	"path"
 	"strings"
 	"time"
 
@@ -28,8 +29,8 @@ type hardwareEnablementView struct {
 // packages or change the desktop icon; explicit initial setup owns those writes.
 func (uh *UserHome) buildHardwareGroup(page *adw.PreferencesPage) {
 	group := adw.NewPreferencesGroup()
-	group.SetTitle("Hardware Enablement")
-	group.SetDescription("Customizations and tools for your computer.")
+	group.SetTitle("Hardware Support")
+	group.SetDescription("Tools and utilities for your hardware.")
 	group.SetVisible(false)
 	row := adw.NewActionRow()
 	icon := gtk.NewImageFromIconName("computer-symbolic")
@@ -57,15 +58,23 @@ func (view *hardwareEnablementView) render(status hardware.Status, err error, pr
 	switch {
 	case err != nil:
 		log.Printf("hardware: %v", err)
-		view.row.SetSubtitle("Hardware support could not be verified. Run initial setup to try again.")
+		view.row.SetSubtitle("Couldn't check hardware support. Run Setup Assistant to try again.")
 	case status.Installed:
-		view.row.SetSubtitle("Active · " + strings.Join(status.Profile.Packages, ", "))
+		view.row.SetSubtitle("Active · " + packageBaseNames(status.Profile.Packages))
 	case preview:
-		view.row.SetSubtitle("Preview · Would install " + strings.Join(status.Missing, ", "))
+		view.row.SetSubtitle("Preview · Would install " + packageBaseNames(status.Missing))
 	default:
-		view.row.SetSubtitle("Not installed · Run initial setup to install " + strings.Join(status.Missing, ", "))
+		view.row.SetSubtitle("Not installed · Run Setup Assistant to install " + packageBaseNames(status.Missing))
 	}
 	view.group.SetVisible(true)
+}
+
+func packageBaseNames(pkgs []string) string {
+	names := make([]string, len(pkgs))
+	for i, pkg := range pkgs {
+		names[i] = path.Base(pkg)
+	}
+	return strings.Join(names, ", ")
 }
 
 // EnableHardware starts the OEM step of explicit initial setup. Reopening the
@@ -103,11 +112,12 @@ func (uh *UserHome) EnableHardware() {
 				view.render(status, err, dryrun.Enabled())
 			}
 			if err != nil {
-				uh.toastAdder.ShowErrorToast("Couldn't enable hardware support: " + err.Error())
+				log.Printf("hardware: enabling hardware support: %v", err)
+				uh.toastAdder.ShowErrorToast("Couldn't set up hardware support. Details are in the log.")
 			}
 			if iconErr != nil {
 				log.Printf("hardware: configuring OEM panel icon: %v", iconErr)
-				uh.toastAdder.ShowErrorToast("Hardware support is installed, but the OEM panel icon couldn't be configured.")
+				uh.toastAdder.ShowErrorToast("Hardware support installed, but the top bar icon couldn't be updated.")
 			}
 		})
 	}()

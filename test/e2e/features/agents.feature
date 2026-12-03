@@ -39,7 +39,7 @@ Feature: Agents page
     And the llmman node endpoint was probed
     And the "Active Model" row says "unsloth/Qwen3-8B-GGUF:Q4_K_M"
     And the model chooser is sensitive
-    And the "Manage Models" row says "Open llmman's web UI to pull, remove, or chat with models."
+    And the "Manage Models" row says "Open the local model manager to download, remove, or chat with models."
     And the "Goose" row says "Set up Goose to start troubleshooting."
     And the "Set Up" button in the "Goose" row is sensitive
 
@@ -49,7 +49,7 @@ Feature: Agents page
     When I open the "Agents" page
     # The button is announced by its visible label (WCAG 2.5.3), not by the
     # row title AdwActionRow would otherwise lend its activatable widget.
-    And I click the "Manage Models" button in the "Manage Models" row
+    And I click the "Open" button in the "Manage Models" row
     Then xdg-open was asked to open "http://127.0.0.1:17434/#/models"
     And the action journal is empty
 
@@ -58,7 +58,7 @@ Feature: Agents page
     Given ChairLift is running
     When I open the "Agents" page
     Then the "Agent Mode" row says "Ready."
-    And the "Active Model" row says "No model selected. Use Manage Models to pick one."
+    And the "Active Model" row says "No model selected. Open Manage Models to choose one."
 
   @stub.agents.llmman @stub.agents.unit
   Scenario: An installed unit whose daemon does not answer stays visibly unavailable
@@ -87,11 +87,11 @@ Feature: Agents page
   Scenario: Turning Agent Mode back on in a dry run keeps it off and keeps llmman idle
     Given ChairLift is running
     When I open the "Agents" page
-    Then the "Agent Mode" row says "Off. Your downloaded models were kept."
+    Then the "Agent Mode" row says "Off. Downloaded models are kept."
     When I toggle the switch in the "Agent Mode" row
     Then the application log shows Agent Mode would write its unit and fragment
     And the Agent Mode switch settles off and sensitive
-    And the "Agent Mode" row says "Off. Your downloaded models were kept."
+    And the "Agent Mode" row says "Off. Downloaded models are kept."
     And the Agent Mode unit does not exist
     And llmman was never asked to "serve"
     And the systemctl tool was never asked to mutate
@@ -128,10 +128,10 @@ Feature: Agents page
     When I open the "Agents" page
     Then the Agents page groups are, in order
       | group                    |
-      | Local AI                 |
+      | Local Agentic Runtime    |
       | Troubleshooting |
       | Contribute               |
-    And I see "Goose looks into problems on this computer. Knowledge searches go online."
+    And I see "Diagnose problems on this computer with Goose. Knowledge base searches go online."
 
   @config.agents-no-troubleshooting
   Scenario: Troubleshooting disabled by configuration leaves Agent Mode
@@ -205,7 +205,7 @@ Feature: Agents page
   Scenario: Agent Mode running without a model asks for one
     Given ChairLift is running
     When I open the "Agents" page
-    Then the "Goose" row says "Pick a model in Manage Models to use Goose."
+    Then the "Goose" row says "Choose a model in Manage Models to use Goose."
     And the "Launch" button in the "Goose" row is insensitive
 
   @stub.agents.llmman @stub.agents.unit @stub.agents.node @stub.agents.alias @stub.agents.goose
@@ -217,7 +217,7 @@ Feature: Agents page
     And the "Goose" row says "Ready to launch."
     And the "Launch" button in the "Goose" row is sensitive
     When I click the "Launch" button in the "Goose" row
-    Then I see "[DRY-RUN] Would launch Goose Desktop"
+    Then I see "[DRY-RUN] Preview: would launch Goose — no changes made"
     And the application log contains "[DRY-RUN] would launch Goose Desktop with model unsloth/Qwen3-8B-GGUF:Q4_K_M via llmman"
     And the Goose session previewed its profile and launch
     And llmman was never asked to "launch"
@@ -272,7 +272,7 @@ Feature: Agents page
     When I toggle the switch in the "Show Ask Bluefin in Menu" row
     Then the application log contains "[DRY-RUN] would set Custom Command Menu command11 visible=false"
     And the switch in the "Show Ask Bluefin in Menu" row is on
-    And I see "Preview only — the menu entry was not changed."
+    And I see "[DRY-RUN] Preview: Ask Bluefin menu entry would change — no changes made"
     And dconf was never asked to "write"
     And dconf was never asked to "reset"
 

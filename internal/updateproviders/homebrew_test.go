@@ -206,7 +206,7 @@ func TestHomebrewApplyReportsEachPhaseBeforeRunningIt(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
-	want := []string{"Updating software list…", "update", "Upgrading tools…", "upgrade"}
+	want := []string{"Updating software list…", "update", "Updating tools…", "upgrade"}
 	if !reflect.DeepEqual(events, want) {
 		t.Fatalf("Apply() events = %q, want %q", events, want)
 	}

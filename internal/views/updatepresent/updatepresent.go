@@ -116,7 +116,7 @@ func Source(state updateflow.SourceState) (title, subtitle string) {
 	case state.CheckErr != nil:
 		return title, gotext.Get("Couldn't check for updates. %s", FailureHint(state.CheckErr))
 	case state.RestartRequired:
-		return title, gotext.Get("Deployment staged")
+		return title, gotext.Get("Ready to install on restart")
 	case len(state.Items) > 0:
 		if item, ok := soleOSItem(state); ok {
 			return title, soleItemSubtitle(item)
@@ -388,7 +388,7 @@ func logHint() string {
 // a FailureHint: a raw %v here would reintroduce the exact failure chairlift#554
 // was filed for, so the message is deliberately not built from err.
 func RestartFailedMessage() string {
-	return gotext.Get("Couldn't restart your computer. Try again.")
+	return gotext.Get("Couldn't restart this computer. Try again.")
 }
 
 // networkPhrases are what the tools behind the update sources print when a

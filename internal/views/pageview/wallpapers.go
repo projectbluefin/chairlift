@@ -14,7 +14,7 @@ const LiveryWallpapersDescription = "Set up a slideshow with extra Bluefin backg
 func WallpaperSetupRow(installed bool, err error) Row {
 	row := Row{Title: "More Dinosaurs", Subtitle: "Valhalla slideshow and extra Bluefin wallpapers."}
 	if err != nil {
-		row.Subtitle = fmt.Sprintf("Couldn't check setup: %v", err)
+		row.Subtitle = "Couldn't check wallpaper setup."
 	} else if installed {
 		row.Subtitle += " (Installed)"
 	}
@@ -37,5 +37,5 @@ func WallpaperSetupResult(err error, preview bool) string {
 	if preview {
 		return "[DRY-RUN] Preview: More Dinosaurs would be installed and configured — no changes made"
 	}
-	return "More Dinosaurs installed and configured. Open Valhalla to use it."
+	return "More Dinosaurs is ready. Open Valhalla to start the slideshow."
 }

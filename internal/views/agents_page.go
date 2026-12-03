@@ -172,7 +172,7 @@ func (uh *UserHome) showAgentModeState(state aistack.State) {
 				log.Printf("views: read active model failed: node=%v alias=%v", errNode, errAlias)
 				uh.agentModelSuppress = true
 				uh.agentModelRow.SetSensitive(false)
-				uh.agentModelRow.SetSubtitle("Couldn't check the model. Use Manage Models to pick one.")
+				uh.agentModelRow.SetSubtitle("Couldn't check active model. Open Manage Models to choose one.")
 				uh.agentModelSuppress = false
 				return
 			}
@@ -254,7 +254,7 @@ func (uh *UserHome) onAgentModelSelected() {
 				log.Printf("views: configure active model failed: %v", err)
 				uh.toastAdder.ShowErrorToast("Couldn't select the model.")
 			} else if dryrun.Enabled() {
-				uh.toastAdder.ShowToast(fmt.Sprintf("[DRY-RUN] Would switch to %s", targetModel))
+				uh.toastAdder.ShowToast(fmt.Sprintf("[DRY-RUN] Preview: would switch to %s — no changes made", targetModel))
 			} else {
 				uh.agentModelActive = targetModel
 				uh.toastAdder.ShowToast(fmt.Sprintf("Selected %s.", targetModel))

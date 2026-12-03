@@ -13,14 +13,14 @@ const DevcontainerPackage = "devcontainer"
 type Stage string
 
 const (
-	Access       Stage = "Developer access"
+	Access       Stage = "Developer Access"
 	Devcontainer Stage = "Dev Container CLI"
-	Pulp         Stage = "Pulp reader"
-	Feeds        Stage = "Developer feeds"
-	Apps         Stage = "Developer apps"
-	Tools        Stage = "Tools and service"
-	Verify       Stage = "Verify readiness"
-	VSCode       Stage = "VS Code setup"
+	Pulp         Stage = "Pulp Feed Reader"
+	Feeds        Stage = "Developer Feeds"
+	Apps         Stage = "Developer Apps"
+	Tools        Stage = "Tools and Service"
+	Verify       Stage = "Verify Setup"
+	VSCode       Stage = "VS Code Setup"
 )
 
 var Stages = [...]Stage{Access, Tools, Verify, VSCode, Devcontainer, Pulp, Feeds, Apps}

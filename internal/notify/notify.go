@@ -56,7 +56,7 @@ type Notification struct {
 func UpdateAllComplete(succeeded, failed int, restartRequired, maintenanceFailed bool) Notification {
 	restartSuffix := ""
 	if restartRequired {
-		restartSuffix = " Restart to apply the system image."
+		restartSuffix = " Restart to finish updating."
 	}
 	switch {
 	case failed > 0 && succeeded == 0:
@@ -66,14 +66,18 @@ func UpdateAllComplete(succeeded, failed int, restartRequired, maintenanceFailed
 			Urgency: UrgencyHigh,
 		}
 	case failed > 0:
-		body := fmt.Sprintf("%d part(s) updated, %d failed.", succeeded, failed) + restartSuffix
+		sourceWord := "sources"
+		if succeeded == 1 {
+			sourceWord = "source"
+		}
+		body := fmt.Sprintf("%d %s updated, %d failed.", succeeded, sourceWord, failed) + restartSuffix
 		return Notification{Title: "Update Finished with Problems", Body: body, Urgency: UrgencyHigh}
 	case succeeded == 0 && !maintenanceFailed:
 		return Notification{Title: "Nothing to Update", Body: "No updates were installed."}
 	case maintenanceFailed:
 		return Notification{
 			Title: "Update Finished with Problems",
-			Body:  "Updates were installed, but cleaning up afterwards failed. Open the app for details." + restartSuffix,
+			Body:  "Updates installed, but cleanup failed. Open " + branding.AppName + " for details." + restartSuffix,
 		}
 	case restartRequired:
 		return Notification{Title: "Update Complete", Body: "Restart to finish updating."}

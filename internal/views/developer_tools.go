@@ -65,7 +65,7 @@ func (uh *UserHome) buildDeveloperOptions(group *adw.PreferencesGroup, status ub
 
 	for _, choice := range []struct{ kind, title string }{
 		{"wsl", "WSL Mode"},
-		{"docker", "Enable Docker"},
+		{"docker", "Docker"},
 	} {
 		item := &developerOptionRow{kind: choice.kind, row: adw.NewExpanderRow(), spinner: newActivitySpinner()}
 		item.row.SetUseMarkup(false)
@@ -114,7 +114,7 @@ func (uh *UserHome) buildDeveloperOptions(group *adw.PreferencesGroup, status ub
 			combo := adw.NewComboRow()
 			combo.SetTitle("Virtual Machine Engine")
 			combo.SetSubtitle(devtools.EngineSubtitle(""))
-			combo.SetModel(gtk.NewStringList([]string{"Built-in (recommended)", "Lima"}))
+			combo.SetModel(gtk.NewStringList([]string{"Built-in (Recommended)", "Lima"}))
 			uh.wslSuppress = true
 			if uh.wslBackend == devtools.BackendLima {
 				combo.SetSelected(1)
@@ -242,9 +242,9 @@ func (uh *UserHome) refreshDeveloperOptions(status ublue.Status) {
 						item.toggle.set(item.active)
 						item.row.SetSubtitle(pageview.WSLSubtitle(backend, wsl, wslErr))
 						if !wsl.Running && !devtools.HostSupported() {
-							item.row.SetSubtitle("WSL Mode doesn't work on this kind of computer.")
+							item.row.SetSubtitle("Not supported on this computer's architecture.")
 						} else if !wsl.Running && !brew {
-							item.row.SetSubtitle("Lima can't be installed on this computer.")
+							item.row.SetSubtitle("Requires Homebrew.")
 						} else if !wsl.Running && !kvmExists {
 							item.row.SetSubtitle(devtools.NeedsVirtualization)
 						} else if !wsl.Running && !kvmAccess {
@@ -266,12 +266,12 @@ func (uh *UserHome) refreshDeveloperOptions(status ublue.Status) {
 							item.canEnable = false
 							item.allowed = false
 							item.toggle.set(item.active)
-							item.row.SetSubtitle("The built-in engine doesn't work on this kind of computer. Try Lima.")
+							item.row.SetSubtitle("The built-in engine requires x86_64. Try Lima.")
 						} else if !brew && !nslInstalled {
 							item.canEnable = false
 							item.allowed = false
 							item.toggle.set(item.active)
-							item.row.SetSubtitle("The built-in engine can't be installed on this computer.")
+							item.row.SetSubtitle("Built-in engine requires Homebrew.")
 						} else if !kvmExists {
 							item.canEnable = false
 							item.allowed = false
@@ -320,12 +320,12 @@ func (uh *UserHome) refreshDeveloperOptions(status ublue.Status) {
 					if observed && !item.active && pageview.DockerHelperNeedsUpdate(docker, enableCmd, updateCmd) {
 						item.row.SetSubtitle(pageview.DockerHelperOutdated)
 					} else if observed && !item.allowed && docker.Unavailable == "" && !docker.NeedsLogin {
-						item.row.SetSubtitle("Docker controls aren't available on this computer.")
+						item.row.SetSubtitle("Not available on this computer.")
 					}
 				}
 				if !item.active && !uh.developerEnabled && !uh.developerCanToggle {
 					item.allowed = false
-					item.row.SetSubtitle("Developer Mode must be enabled first, but its administrator action isn't installed.")
+					item.row.SetSubtitle("Requires Developer Mode, which isn't available on this computer.")
 				}
 			}
 			uh.setDeveloperSensitive(true)

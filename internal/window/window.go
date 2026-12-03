@@ -250,11 +250,11 @@ func (w *Window) buildUI() {
 	w.bindActivity()
 	w.ui.SetupStack.AddNamed(w.buildFirstRunBookend(
 		"Welcome to",
-		"Your system is set up and ready to go. Continue through the next few pages to customize your developer tools, set up automated troubleshooting, and change other system defaults.",
+		"Your computer is ready. Continue to customize your desktop, features, apps, and agentic tools.",
 		"Be the one who moves, not the one who is moved.", "Zavala", brand), "welcome")
 	w.ui.SetupStack.AddNamed(w.buildFirstRunBookend(
 		"You Are Ready",
-		"You can return to this app at any time by choosing "+branding.AppName+" in your app menu.",
+		"Open "+branding.AppName+" anytime from your app menu.",
 		"There are two ways of spreading light: to be the candle or the mirror that reflects it.", "Edith Wharton", brand), "conclusion")
 	w.bindFirstRunFooter()
 
@@ -905,7 +905,7 @@ func (w *Window) finishFirstRun(completed bool) {
 			store := firstrun.NewGSettingsStore()
 			if err := store.SetDisposition(ctx, firstrun.DispositionCompleted); err != nil {
 				log.Printf("window: recording setup completion failed: %v", err)
-				sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save your setup progress.") })
+				sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save setup progress.") })
 			}
 		}()
 		return
@@ -923,7 +923,7 @@ func (w *Window) finishFirstRun(completed bool) {
 		_, _, err := firstrun.RecordSkip(ctx, store)
 		if err != nil {
 			log.Printf("window: recording setup disposition failed: %v", err)
-			sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save your setup progress. Setup may open again next time.") })
+			sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save setup progress.") })
 		}
 	}()
 }

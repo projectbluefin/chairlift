@@ -22,8 +22,8 @@ func TestDesktopExtensionRowNeverShowsAnUnobservedEnable(t *testing.T) {
 				name: "load error",
 				err:  errors.New("gnome-extensions: not found"),
 				want: DesktopIntegrationRow{
-					Subtitle: "Only available on the GNOME desktop.",
-					Tooltip:  "Only available on the GNOME desktop.",
+					Subtitle: "Requires GNOME.",
+					Tooltip:  "Requires GNOME.",
 				},
 			},
 			{

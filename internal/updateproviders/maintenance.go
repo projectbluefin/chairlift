@@ -171,7 +171,7 @@ func (c *Cleanup) runStep(ctx context.Context, id StepID, progress func(updatefl
 		}
 		report(progress, updateflow.Progress{
 			Source:  updateflow.DeveloperTools,
-			Message: "Removing old downloads…",
+			Message: "Removing cached downloads…",
 		})
 		output, err := c.deps.HomebrewCleanup()
 		if err != nil {
@@ -188,7 +188,7 @@ func (c *Cleanup) runStep(ctx context.Context, id StepID, progress func(updatefl
 		}
 		report(progress, updateflow.Progress{
 			Source:  updateflow.Applications,
-			Message: "Removing unused app parts…",
+			Message: "Removing unused app files…",
 		})
 		if err := c.deps.FlatpakCleanup(); err != nil {
 			return StepResult{ID: id, Outcome: classify(err), Detail: err.Error(), Err: err}

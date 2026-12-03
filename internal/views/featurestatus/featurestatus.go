@@ -165,5 +165,8 @@ func GroupDescriptionCheckFailed(totalFeatures int) string {
 // its non-pluralized "features", so the description only ever changes in its
 // update-status tail.
 func available(totalFeatures int) string {
+	if totalFeatures == 1 {
+		return "1 feature available"
+	}
 	return fmt.Sprintf("%d features available", totalFeatures)
 }

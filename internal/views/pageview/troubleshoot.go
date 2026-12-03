@@ -62,11 +62,11 @@ func GooseSetupToast(state agentmode.State) string {
 func GooseLaunchToast(result agentmode.LaunchResult) string {
 	switch result {
 	case agentmode.LaunchHandedOff:
-		return "Goose Desktop is already running; asked it to show its window"
+		return "Goose is already running."
 	case agentmode.LaunchStarting:
-		return "Goose Desktop is still starting"
+		return "Goose is starting…"
 	default:
-		return "Goose Desktop started"
+		return "Goose started."
 	}
 }
 
@@ -79,5 +79,5 @@ func TroubleshootGroupTitle() string { return "Troubleshooting" }
 // Agent Mode model and the Project Bluefin knowledge base, which is searched
 // online.
 func TroubleshootGroupDescription() string {
-	return "Goose looks into problems on this computer. Knowledge searches go online."
+	return "Diagnose problems on this computer with Goose. Knowledge base searches go online."
 }

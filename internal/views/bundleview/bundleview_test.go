@@ -85,13 +85,13 @@ func TestDescribeNamesEveryCollectionForAPerson(t *testing.T) {
 			comment:      "Generated from /usr/share/vendor/list",
 			itemCount:    2,
 			wantTitle:    "Vendor pack",
-			wantSubtitle: "A set of apps and tools put together for this computer. Includes 2 apps and tools.",
+			wantSubtitle: "Curated apps and tools for this computer. Includes 2 apps and tools.",
 		},
 		{
 			name:         "unknown collection keeps interior capitalization",
 			id:           "k9s_addons",
 			wantTitle:    "K9s addons",
-			wantSubtitle: "A set of apps and tools put together for this computer.",
+			wantSubtitle: "Curated apps and tools for this computer.",
 		},
 	}
 
@@ -350,8 +350,8 @@ func TestPresentContentsReportsOverflowWhenCapped(t *testing.T) {
 	if !got.HasRows() {
 		t.Fatalf("PresentContents() = %+v, want rows", got)
 	}
-	if got.OverflowNotice != "Showing 2 of 5 entries." {
-		t.Errorf("OverflowNotice = %q, want %q", got.OverflowNotice, "Showing 2 of 5 entries.")
+	if got.OverflowNotice != "Showing 2 of 5 items" {
+		t.Errorf("OverflowNotice = %q, want %q", got.OverflowNotice, "Showing 2 of 5 items")
 	}
 }
 

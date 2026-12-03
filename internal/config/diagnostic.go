@@ -23,7 +23,7 @@ func (e *LoadError) LogMessage() string {
 // the file path and parser detail to the log.
 func (e *LoadError) ToastMessage() string {
 	return fmt.Sprintf(
-		"%s's settings file has a mistake, so most features are off. Fix it, then restart %s.",
+		"%s couldn't read its configuration file, so most features are off. Fix the file and restart %s.",
 		branding.AppName, branding.AppName,
 	)
 }

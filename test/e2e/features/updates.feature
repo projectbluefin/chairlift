@@ -79,7 +79,7 @@ Feature: Updates
   @stub.updates-bootc-staged @stub.updates-flatpak-current @stub.updates-brew-current
   Scenario: A staged deployment keeps restart in its row and says so in one status line
     Given ChairLift is running
-    Then the "Operating System" row says "Deployment staged"
+    Then the "Operating System" row says "Ready to install on restart"
     And the "System Version" row says "Version 42.20260920.0, released 20 September 2026. Version 42.20261002.0 installs when you restart."
     And the "Restart Now" button in the "Operating System" row is sensitive
     And the Updates page offers no primary action
@@ -90,7 +90,7 @@ Feature: Updates
     And I click the "Refresh" button
     Then the Updates status reads "1 update available · restart needed"
     And the Updates page offers only the "Update All" action
-    And the "Operating System" row says "Deployment staged"
+    And the "Operating System" row says "Ready to install on restart"
     And the "Restart Now" button in the "Operating System" row is sensitive
 
   @stub.updates-flatpak-slow-check @stub.updates-brew-current
@@ -181,7 +181,7 @@ Feature: Updates
   @stub.updates-flatpak-current @stub.updates-brew-trust-check-fails
   Scenario: A failed source-trust check is not hidden as if every source were trusted
     Given ChairLift is running
-    Then I see "Manage Source Trust"
+    Then I see "Source Trust"
     And the "Couldn't Check for Paused Updates" row says "Check your internet connection and try again."
     And the "Retry" button in the "Couldn't Check for Paused Updates" row is sensitive
     And the application log contains "untrusted tap check failed"
@@ -324,7 +324,7 @@ Feature: Updates
     Given ChairLift is running
     Then the Updates status reads "Checking for updates…"
     When I toggle the switch in the "Get Updates Early" row
-    Then I see "Wait for the current update check or installation to finish"
+    Then I see "Wait for the current update to finish."
     And the switch in the "Get Updates Early" row is off
     And the action journal is empty
 
@@ -332,7 +332,7 @@ Feature: Updates
   Scenario: Switching to the recommended graphics driver in a dry run journals the driver word and restores the button
     Given ChairLift is running
     Then the Updates status starts with "Up to date · checked at"
-    And the "Graphics Driver" row says "Switch to the NVIDIA (proprietary) driver for your NVIDIA + Intel graphics"
+    And the "Graphics Driver" row says "Switch to the NVIDIA (proprietary) driver for NVIDIA + Intel graphics. Requires a restart."
     When I click the "Switch" button in the "Graphics Driver" row
     Then the action journal records "driver-switch" as dry-run
     And the journalled command is "/usr/bin/pkexec /usr/bin/chairlift-helper driver-switch nvidia --dry-run"
@@ -382,25 +382,25 @@ Feature: Updates
   @stub.updates-flatpak-current @stub.updates-brew-untrusted
   Scenario: Trust remains reachable without opening an update disclosure
     Given ChairLift is running
-    Then the "vendor/tap" row says "Updates are paused for 1 program"
-    When I click the "Trust Tap…" button in the "vendor/tap" row
+    Then the "vendor/tap" row says "Updates paused for 1 item."
+    When I click the "Trust Source…" button in the "vendor/tap" row
     Then a dialog titled "Trust Software from vendor/tap?" is shown
-    And the dialog says "This will trust the 1 installed program from vendor/tap"
-    When I choose "Trust Tap" in the dialog
+    And the dialog says "Trusts 1 item from vendor/tap"
+    When I choose "Trust Source" in the dialog
     Then the application log contains "[DRY-RUN] Would execute: brew trust --formula vendor/tap/example"
-    And the "Trust Tap…" button in the "vendor/tap" row is sensitive
-    And the "vendor/tap" row says "Updates are paused"
+    And the "Trust Source…" button in the "vendor/tap" row is sensitive
+    And the "vendor/tap" row says "Updates paused"
     And the brew tool was never asked to "trust"
 
   @stub.updates-flatpak-current @stub.updates-brew-untrusted
   Scenario: Trusting one program from a source in a dry run previews that program only
     Given ChairLift is running
-    When I expand the "vendor/tap" list under "Manage Source Trust"
-    Then the "example" row says "Updates are paused for this program — Trust to update"
+    When I expand the "vendor/tap" list under "Source Trust"
+    Then the "example" row says "Updates paused. Trust to allow updates."
     When I click the "Trust…" button in the "example" row
     Then a dialog titled "Trust example from vendor/tap?" is shown
     When I choose "Trust" in the dialog
     Then the application log contains "[DRY-RUN] Would execute: brew trust --formula vendor/tap/example"
     And the "Trust…" button in the "example" row is sensitive
-    And the "example" row says "Updates are paused for this program"
+    And the "example" row says "Updates paused."
     And the brew tool was never asked to "trust"

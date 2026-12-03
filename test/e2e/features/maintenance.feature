@@ -27,7 +27,7 @@ Feature: Maintenance and its Powerwash detail
     And the stubbed "brew" never ran "cleanup"
     And the stubbed "flatpak" answered a read-only query
     And the stubbed "flatpak" never ran "uninstall"
-    And the "Free Up Space" row says "Delete old downloads and app parts nothing uses."
+    And the "Free Up Space" row says "Remove cached downloads and unused app files."
     And I do not see "Freed"
     And I do not see "Cleanup finished."
     And the "Clean Up" button in the "Free Up Space" row is sensitive
@@ -39,7 +39,7 @@ Feature: Maintenance and its Powerwash detail
   Scenario: An administrator's maintenance task is journalled as a dry-run and its button restored
     Given ChairLift is running
     When I open the "Maintenance" page
-    Then I see "Set up by whoever set up this computer."
+    Then I see "Added by your system administrator."
     And I do not see "/usr/libexec/bls-gc"
     When I click the "Run" button in the "Clean Up Boot Old Entries" row
     Then I see "[DRY-RUN] Preview: Clean Up Boot Old Entries would run — no changes made"
@@ -54,16 +54,16 @@ Feature: Maintenance and its Powerwash detail
   Scenario: Powerwash is a detail of Maintenance and Back returns there
     Given ChairLift is running
     When I open the "Maintenance" page
-    Then the "Powerwash" row says "Roll back to the previous system version or reset this machine."
+    Then the "Powerwash" row says "Roll back to the previous system version or reset this computer."
     When I open the Powerwash detail
     Then the Powerwash detail is shown
     And I see "Go Back to the Previous Version"
-    And I see "Reset This Computer"
+    And I see "Factory Reset"
     And I do not see "Powerwash and Factory Reset are turned off"
     When I go back from the Powerwash detail
     Then the "Maintenance" page is shown
     And I see "Free Up Space"
-    And I do not see "Reset This Computer"
+    And the "Reset…" button is not shown
 
   @stub.maintenance_bootc_rollback @stub.maintenance_package_tools
   Scenario: The Powerwash back button names the page it returns to
@@ -81,7 +81,7 @@ Feature: Maintenance and its Powerwash detail
     And I open the Powerwash detail
     And I click the "Remove…" button in the "Remove Flatpak Apps and Containers" row
     Then a dialog titled "Remove Flatpak Apps and Containers?" is shown
-    And the dialog says "Every Flatpak app and Distrobox container in your account will be removed. Your files and everything on the Apps page stay. This can't be undone."
+    And the dialog says "Removes all Flatpak apps and Distrobox containers in your account. Your files and Apps page packages stay. This can't be undone."
     When I choose "Cancel" in the dialog
     Then no dialog is shown
     And the "Remove…" button in the "Remove Flatpak Apps and Containers" row is sensitive
@@ -109,7 +109,7 @@ Feature: Maintenance and its Powerwash detail
     And the application log contains "[DRY-RUN] would execute: distrobox rm --all --force"
     And the stubbed "flatpak" never ran "uninstall"
     And the stubbed "distrobox" never ran "rm"
-    And the "Remove Flatpak Apps and Containers" row says "Your files and everything on the Apps page stay."
+    And the "Remove Flatpak Apps and Containers" row says "Removes all Flatpak apps and Distrobox containers in your account. Your files and Apps page packages stay."
     And I do not see "Removed your Flatpak apps and containers."
     And the "Remove…" button in the "Remove Flatpak Apps and Containers" row is sensitive
     And the action journal is empty
@@ -141,13 +141,13 @@ Feature: Maintenance and its Powerwash detail
     Given ChairLift is running
     When I open the "Maintenance" page
     And I open the Powerwash detail
-    And I click the "Reset…" button in the "Reset This Computer" row
+    And I click the "Reset…" button in the "Factory Reset" row
     Then a dialog titled "Factory Reset This Computer?" is shown
-    And the dialog says "The operating system will be reinstalled and any changes made to it will be lost. Your files and apps stay. This uses a reset method that is still experimental, and it can't be undone. The reset happens the next time you restart."
+    And the dialog says "Reinstalls the operating system on your next restart and discards system changes. Your files and apps stay. This feature is experimental and can't be undone."
     When I choose "Cancel" in the dialog
     Then no dialog is shown
-    And the "Reset…" button in the "Reset This Computer" row is sensitive
-    When I click the "Reset…" button in the "Reset This Computer" row
+    And the "Reset…" button in the "Factory Reset" row is sensitive
+    When I click the "Reset…" button in the "Factory Reset" row
     Then a dialog titled "Factory Reset This Computer?" is shown
     When I choose "Cancel" in the dialog
     Then no dialog is shown
@@ -159,7 +159,7 @@ Feature: Maintenance and its Powerwash detail
     Given ChairLift is running
     When I open the "Maintenance" page
     And I open the Powerwash detail
-    And I click the "Reset…" button in the "Reset This Computer" row
+    And I click the "Reset…" button in the "Factory Reset" row
     And I choose "Reset" in the dialog
     Then I see "[DRY-RUN] Preview: would reset this computer — no changes made"
     And no dialog is shown
@@ -168,7 +168,7 @@ Feature: Maintenance and its Powerwash detail
     And the journalled action carries no argument
     And the action journal has no "rollback" entry
     And I do not see "Restart to finish resetting this computer."
-    And the "Reset…" button in the "Reset This Computer" row is sensitive
+    And the "Reset…" button in the "Factory Reset" row is sensitive
 
   # ------------------------------------------------------------ Roll Back
 
@@ -192,7 +192,7 @@ Feature: Maintenance and its Powerwash detail
     When I open the "Maintenance" page
     And I open the Powerwash detail
     Then I do not see "Published versions"
-    And I see "Reset This Computer"
+    And I see "Factory Reset"
     And I do not see "Go Back to the Previous Version"
     And the "Roll Back" button is not shown
   # ------------------------------------------------ configuration & capability
@@ -204,12 +204,12 @@ Feature: Maintenance and its Powerwash detail
     Then I see "Free Up Space"
     And I do not see "Maintenance Tasks"
     And the "Powerwash" row says "Roll back to the previous system version."
-    And I do not see "reset this machine"
+    And I do not see "reset this computer"
     When I open the Powerwash detail
     Then I see "Go Back to the Previous Version"
-    And I see "Powerwash and Factory Reset are turned off in this computer's configuration."
+    And I see "Powerwash and Factory Reset are disabled by your administrator."
     And I do not see "Published versions"
-    And I do not see "Reset This Computer"
+    And the "Reset…" button is not shown
     And I do not see "Remove Flatpak Apps and Containers"
     And the application log does not contain "views: reset group built"
 
@@ -220,7 +220,7 @@ Feature: Maintenance and its Powerwash detail
     When I open the "Maintenance" page
     And I open the Powerwash detail
     Then I see "Go Back to the Previous Version"
-    And I do not see "Reset This Computer"
+    And the "Reset…" button is not shown
     And I do not see "Remove Flatpak Apps and Containers"
     And the application log does not contain "views: reset group built"
 

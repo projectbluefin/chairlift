@@ -22,17 +22,17 @@ func TestRecoveryEntrySubtitleNamesOnlyWhatTheDetailOffers(t *testing.T) {
 		{
 			name:  "reset only",
 			offer: RecoveryOffer{Reset: true},
-			want:  "Reset this machine.",
+			want:  "Reset this computer.",
 		},
 		{
 			name:  "everything",
 			offer: RecoveryOffer{Rollback: true, Reset: true},
-			want:  "Roll back to the previous system version or reset this machine.",
+			want:  "Roll back to the previous system version or reset this computer.",
 		},
 		{
 			name:  "nothing built yet",
 			offer: RecoveryOffer{},
-			want:  "Nothing to roll back to or reset on this system right now.",
+			want:  "Nothing to roll back or reset right now.",
 		},
 	}
 	for _, tc := range cases {
@@ -54,7 +54,7 @@ func TestRecoveryEntrySubtitleNeverPromisesAnAbsentControl(t *testing.T) {
 			Reset:    mask&2 != 0,
 		}
 		sub := RecoveryEntrySubtitle(offer)
-		if offer.Reset != strings.Contains(sub, "eset this machine") {
+		if offer.Reset != strings.Contains(sub, "eset this computer") {
 			t.Errorf("%+v: subtitle %q disagrees with Reset", offer, sub)
 		}
 		if offer.Rollback != strings.Contains(sub, "oll back to the previous") {
@@ -94,11 +94,11 @@ func TestRecoveryPageDescriptionExplainsAMissingReset(t *testing.T) {
 		t.Errorf("RecoveryPageDescription(ResetOffered) = %q, want empty", got)
 	}
 	config := RecoveryPageDescription(ResetDisabledByConfig)
-	if !strings.Contains(config, "configuration") {
-		t.Errorf("RecoveryPageDescription(ResetDisabledByConfig) = %q, want it to name the configuration", config)
+	if !strings.Contains(config, "administrator") {
+		t.Errorf("RecoveryPageDescription(ResetDisabledByConfig) = %q, want it to name administrator", config)
 	}
 	unsupported := RecoveryPageDescription(ResetUnsupported)
-	if unsupported == "" || strings.Contains(unsupported, "configuration") {
+	if unsupported == "" || strings.Contains(unsupported, "administrator") {
 		t.Errorf("RecoveryPageDescription(ResetUnsupported) = %q, want a non-configuration explanation", unsupported)
 	}
 }

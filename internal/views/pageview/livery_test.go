@@ -79,8 +79,8 @@ func TestUnknownSelectionFallsBackToTheDefault(t *testing.T) {
 // Files mark is shared by every surface GNOME draws that application on, and
 // a subtitle mentioning only the dock would understate what the switch does.
 func TestAppGridTextCoversGNOMEAndPlasmaAvailability(t *testing.T) {
-	if got := LiveryAppGridRow().Title; got != "Customize the App Launcher Icon" {
-		t.Errorf("app-grid title = %q, want %q", got, "Customize the App Launcher Icon")
+	if got := LiveryAppGridRow().Title; got != "Custom App Launcher Icon" {
+		t.Errorf("app-grid title = %q, want %q", got, "Custom App Launcher Icon")
 	}
 	if LiveryAppGridRow().Subtitle == "" {
 		t.Error("app-grid row has no subtitle")
@@ -94,8 +94,8 @@ func TestAppGridTextCoversGNOMEAndPlasmaAvailability(t *testing.T) {
 }
 
 func TestDockRowNamesItsFullReach(t *testing.T) {
-	if got := LiveryPanelRow().Title; got != "Customize the Top Bar Icon" {
-		t.Errorf("panel title = %q, want %q", got, "Customize the Top Bar Icon")
+	if got := LiveryPanelRow().Title; got != "Custom Top Bar Icon" {
+		t.Errorf("panel title = %q, want %q", got, "Custom Top Bar Icon")
 	}
 	if strings.Contains(LiveryPanelRow().Subtitle, "colour") {
 		t.Errorf("panel subtitle contains British spelling 'colour': %q", LiveryPanelRow().Subtitle)
@@ -104,7 +104,7 @@ func TestDockRowNamesItsFullReach(t *testing.T) {
 		t.Errorf("dock subtitle contains British spelling 'colour': %q", LiveryDockRow().Subtitle)
 	}
 	subtitle := strings.ToLower(LiveryDockRow().Subtitle)
-	for _, surface := range []string{"dock", "app grid", "window switcher"} {
+	for _, surface := range []string{"dock", "app launcher", "window switcher"} {
 		if !strings.Contains(subtitle, surface) {
 			t.Errorf("dock subtitle %q does not mention %q", subtitle, surface)
 		}
@@ -150,7 +150,7 @@ func TestNoResultsRowNamesTheCatalogItSearched(t *testing.T) {
 		catalog string
 	}{
 		{livery.AppGrid, "No Matching Brand", "No brand matches"},
-		{livery.Panel, "No Matching Mark", "No mark matches"},
+		{livery.Panel, "No Matching Logo", "No logo matches"},
 		{livery.Dock, "No Matching Project", "No project matches"},
 	}
 	for _, tc := range cases {

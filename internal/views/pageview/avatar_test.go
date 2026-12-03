@@ -19,10 +19,10 @@ func TestAvatarAppliedClaimsOnlyWhatTheRouteDid(t *testing.T) {
 		want       string
 		notContain string
 	}{
-		{avatar.RouteBusctl, "is now your profile picture", "log out"},
-		{avatar.RouteFaceFile, "after you log out and back in", "is now"},
-		{avatar.RouteDryRun, "not applied", "is now"},
-		{"", "not applied", "is now"},
+		{avatar.RouteBusctl, "Profile picture set to Bob.", "Log out"},
+		{avatar.RouteFaceFile, "Log out and back in to apply.", "not changed"},
+		{avatar.RouteDryRun, "[DRY-RUN] Preview:", "Log out"},
+		{"", "[DRY-RUN] Preview:", "Log out"},
 	}
 	for _, tt := range tests {
 		got := AvatarApplied(tt.route, entry)
@@ -37,8 +37,8 @@ func TestAvatarAppliedClaimsOnlyWhatTheRouteDid(t *testing.T) {
 func TestAvatarFailuresSayThePictureWasKept(t *testing.T) {
 	entry := avatar.Avatar{CommonName: "Bob"}
 	for _, msg := range []string{AvatarPreviewFailed(entry), AvatarApplyFailed(entry)} {
-		if !strings.Contains(msg, "Bob") || !strings.Contains(msg, "not changed") {
-			t.Errorf("failure message %q must name the entry and say the picture was not changed", msg)
+		if !strings.Contains(msg, "Bob") || !strings.Contains(msg, "wasn't changed") {
+			t.Errorf("failure message %q must name the entry and say the picture wasn't changed", msg)
 		}
 	}
 }

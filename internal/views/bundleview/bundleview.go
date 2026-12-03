@@ -89,7 +89,7 @@ var catalog = map[string]catalogEntry{
 	},
 	"ai-tools": {
 		title:   "Agentic Tools",
-		summary: "AI assistants and model runners for the terminal.",
+		summary: "Agentic assistants and model runners for the terminal.",
 		curated: true,
 		order:   5,
 	},
@@ -216,7 +216,7 @@ func MergeMemberItems(items, member []homebrew.BundleItem) (merged []homebrew.Bu
 // still safe to press.
 const ContentsHiddenTitle = "No entries could be read for this collection."
 
-const fallbackSummary = "A set of apps and tools put together for this computer."
+const fallbackSummary = "Curated apps and tools for this computer."
 
 // jargonMarkers are the substrings that disqualify a collection's leading
 // comment from being shown to a person. Each one is either a packaging term,
@@ -345,7 +345,7 @@ func endSentence(text string) string {
 // ContentsHiddenSubtitle names the limit that hid them: a Brewfile too
 // large for one read. Keeping the message concrete avoids the "could not
 // load" tone that would otherwise admit a real failure has happened.
-const ContentsHiddenSubtitle = "The Brewfile is larger than the display limit."
+const ContentsHiddenSubtitle = "This collection has too many items to display."
 
 // PresentContents derives the package-list presentation one collection row
 // renders when a person opens it. The items come in the order the Brewfile
@@ -374,7 +374,7 @@ func PresentContents(items []homebrew.BundleItem, total int) ContentsPresentatio
 		}
 		return ContentsPresentation{
 			EmptyTitle:    ContentsHiddenTitle,
-			EmptySubtitle: "This collection's Brewfile has no recognized entries.",
+			EmptySubtitle: "This collection has no items to show.",
 		}
 	}
 
@@ -395,7 +395,7 @@ func PresentContents(items []homebrew.BundleItem, total int) ContentsPresentatio
 
 	var overflow string
 	if total > len(items) {
-		overflow = fmt.Sprintf("Showing %d of %d entries.", len(items), total)
+		overflow = fmt.Sprintf("Showing %d of %d items", len(items), total)
 	}
 
 	return ContentsPresentation{

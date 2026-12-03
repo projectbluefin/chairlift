@@ -99,7 +99,7 @@ func (uh *UserHome) showCompassState(state compass.State, err error, toggle *gua
 // confirmCompassDisable asks before removing Compass, because the system copy
 // is shared by every account on this computer. The caller holds compassGate.
 func (uh *UserHome) confirmCompassDisable(toggle *guardedSwitch, row *adw.ActionRow) {
-	dialog := adw.NewAlertDialog("Remove Compass?", "Compass is removed for every account on this computer. Your Compass settings are kept.")
+	dialog := adw.NewAlertDialog("Remove Compass?", "Removes Compass for all accounts on this computer. Your settings stay.")
 	dialog.AddResponse("cancel", "Cancel")
 	dialog.AddResponse("remove", "Remove")
 	dialog.SetResponseAppearance("remove", adw.ResponseDestructiveValue)

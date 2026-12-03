@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/projectbluefin/chairlift/internal/branding"
 	"github.com/projectbluefin/chairlift/internal/printerapp"
 )
 
@@ -18,7 +17,7 @@ func PrintersGroupTitle() string {
 // PrintersGroupDescription says what turning a family on does for a person:
 // extra drivers for printers that do not work on their own.
 func PrintersGroupDescription() string {
-	return "Extra drivers for near-extinct printers that don't work on their own. Let's hope this works."
+	return "Extra drivers for older printers that don't work automatically."
 }
 
 // familyRowTitles overrides the derived "<family> Printers" title where the
@@ -45,7 +44,7 @@ func PrinterAppSubtitle(s printerapp.State, port int) string {
 	case printerapp.StateStarting:
 		return "Starting… The first start can take a few minutes."
 	case printerapp.StateReady:
-		return fmt.Sprintf("Running. Add and manage its printers at http://localhost:%d/", port)
+		return fmt.Sprintf("Running at http://localhost:%d/.", port)
 	case printerapp.StateFailedDeviceAccess:
 		return "Couldn't reach the printer. Your account may not be allowed to use USB printers."
 	case printerapp.StateFailedImage:
@@ -74,9 +73,9 @@ func PrinterAdminButtonLabel() string {
 // yet: the page only exists while the application is running.
 func PrinterAdminButtonTooltip(s printerapp.State) string {
 	if s == printerapp.StateReady {
-		return "Open this printer's web page"
+		return "Open printer settings in your browser"
 	}
-	return "This printer's web page is available once it is running."
+	return "Available once this driver is running."
 }
 
 // PrinterAppUnverifiedSubtitle adds, to an installed family's subtitle, that
@@ -84,7 +83,7 @@ func PrinterAdminButtonTooltip(s printerapp.State) string {
 // to a checked driver. The row keeps its state first so "Running" or a
 // failure is still the first thing read.
 func PrinterAppUnverifiedSubtitle(subtitle string) string {
-	return subtitle + " Installed before " + branding.AppName + " checked driver signatures: turn it off and on again to use a checked driver."
+	return subtitle + " Turn off and on again to switch to a verified driver."
 }
 
 // PrinterAppWorkingSubtitle is shown while the switch is acting.
@@ -103,9 +102,9 @@ func PrinterAppWorkingSubtitle(enabling bool) string {
 func PrinterAppFailureToast(enabling bool, rowTitle string, failure ...error) string {
 	if enabling && len(failure) > 0 && errors.Is(failure[0], printerapp.ErrSignatureUnverified) {
 		if errors.Is(failure[0], exec.ErrNotFound) {
-			return "Couldn't turn on " + rowTitle + ". Install cosign and make it available on PATH."
+			return "Couldn't turn on " + rowTitle + ". Missing cosign to verify driver signatures."
 		}
-		return "Couldn't turn on " + rowTitle + ". The printer driver's signature could not be verified."
+		return "Couldn't turn on " + rowTitle + ". Driver signature couldn't be verified."
 	}
 	if enabling {
 		return "Couldn't turn on " + rowTitle + ". Try again."

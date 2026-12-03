@@ -62,10 +62,10 @@ func RecoveryEntrySubtitle(offer RecoveryOffer) string {
 		jobs = append(jobs, "roll back to the previous system version")
 	}
 	if offer.Reset {
-		jobs = append(jobs, "reset this machine")
+		jobs = append(jobs, "reset this computer")
 	}
 	if len(jobs) == 0 {
-		return "Nothing to roll back to or reset on this system right now."
+		return "Nothing to roll back or reset right now."
 	}
 	var phrase string
 	switch len(jobs) {
@@ -87,9 +87,9 @@ func RecoveryEntrySubtitle(offer RecoveryOffer) string {
 func RecoveryPageDescription(reset ResetAvailability) string {
 	switch reset {
 	case ResetDisabledByConfig:
-		return "Powerwash and Factory Reset are turned off in this computer's configuration."
+		return "Powerwash and Factory Reset are disabled by your administrator."
 	case ResetUnsupported:
-		return "Powerwash and Factory Reset are not available on this system."
+		return "Powerwash and Factory Reset aren't available on this computer."
 	default:
 		return ""
 	}

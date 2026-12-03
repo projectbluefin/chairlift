@@ -199,10 +199,10 @@ func TestAutomaticUpdatesResumeOutdatedReturnsWarningOnlyForDisableArmed(t *test
 // The warning copy names the action the user has to take (re-pull the
 // image), not a one-click fix inside the GUI, because the new helper
 // only ships through the image's next pull.
-func TestAutomaticUpdatesResumeOutdatedToastNamesRePull(t *testing.T) {
+func TestAutomaticUpdatesResumeOutdatedToastNamesUpdate(t *testing.T) {
 	toast := AutomaticUpdatesResumeOutdated(false, true)
-	if !strings.Contains(toast, "Re-pull") && !strings.Contains(toast, "re-pull") {
-		t.Errorf("warning toast = %q, want it to mention re-pulling the image", toast)
+	if !strings.Contains(toast, "Update this computer") {
+		t.Errorf("warning toast = %q, want it to mention updating this computer", toast)
 	}
 }
 

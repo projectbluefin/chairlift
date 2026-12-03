@@ -66,7 +66,7 @@ func (uh *UserHome) buildShellExtensionsGroup(page *adw.PreferencesPage) {
 					} else if readErr != nil {
 						uh.toastAdder.ShowErrorToast("Couldn't check whether the change worked.")
 					} else if dryrun.Enabled() {
-						uh.toastAdder.ShowToast("Preview only — the GNOME extension was not changed.")
+						uh.toastAdder.ShowToast("[DRY-RUN] Preview: desktop integration would change — no changes made")
 					}
 				})
 			}()
