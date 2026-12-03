@@ -55,6 +55,8 @@ const (
 	CommandDockerEnable  = "docker-enable"
 	CommandDockerDisable = "docker-disable"
 	CommandDockerUpdate  = "docker-update"
+	CommandASUSEnable    = "asus-enable"
+	CommandASUSDisable   = "asus-disable"
 )
 
 // HelperExecPrefix is the machine-readable execution prefix emitted by the
@@ -120,6 +122,8 @@ func SupportedCommands() []string {
 		CommandDockerEnable,
 		CommandDockerDisable,
 		CommandDockerUpdate,
+		CommandASUSEnable,
+		CommandASUSDisable,
 	}
 }
 
@@ -141,6 +145,8 @@ func SupportedCommands() []string {
 //	docker-enable [--dry-run]
 //	docker-disable [--dry-run]
 //	docker-update [--dry-run]
+//	asus-enable [--dry-run]
+//	asus-disable [--dry-run]
 //
 // Everything else — extra arguments, a misplaced flag, an unknown channel
 // word, an unknown command — is rejected.
@@ -210,7 +216,8 @@ func ParseInvocation(args []string) (Invocation, error) {
 
 	case CommandDXEnable, CommandDXDisable, CommandRestart, CommandRollback,
 		CommandAutoEnable, CommandAutoDisable, CommandFactoryReset, CommandUnpin,
-		CommandKVMEnable, CommandDockerEnable, CommandDockerDisable, CommandDockerUpdate:
+		CommandKVMEnable, CommandDockerEnable, CommandDockerDisable, CommandDockerUpdate,
+		CommandASUSEnable, CommandASUSDisable:
 		if len(args) > 2 || (len(args) == 2 && args[1] != "--dry-run") {
 			return Invocation{}, fmt.Errorf("usage: chairlift-helper %s [--dry-run]", args[0])
 		}

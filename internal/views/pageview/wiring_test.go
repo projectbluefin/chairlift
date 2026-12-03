@@ -797,3 +797,32 @@ func TestCompassShortcutFailureIsReported(t *testing.T) {
 		t.Error("runCompassToggle must report a failed shortcut change")
 	}
 }
+
+func TestHardwarePageUsesPurePresentations(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "hardware_page.go"))
+	if err != nil {
+		t.Fatalf("read hardware_page.go: %v", err)
+	}
+	source := string(data)
+	for _, required := range []string{
+		"pageview.HardwarePageDescription",
+		"pageview.HardwareBanner(",
+		"pageview.ASUSControlsRow(",
+		"pageview.ASUSDisableConfirmation()",
+		"pageview.OEMLogoRow(",
+		"pageview.FrameworkToolRow(",
+		"pageview.FrameworkWallpapersRow(",
+		"pageview.FrameworkNaturalScrollRow(",
+		"pageview.FrameworkTextScalingRow(",
+		"pageview.FrameworkDesktopAudioRow(",
+		"pageview.HardwareWizardSuccessToast(",
+	} {
+		if !strings.Contains(source, required) {
+			t.Errorf("hardware_page.go: missing pure presentation call %q", required)
+		}
+	}
+}

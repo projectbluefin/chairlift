@@ -63,27 +63,28 @@ type Window struct {
 	contentPage  *adw.NavigationPage // Content navigation page for dynamic title
 	toasts       *adw.ToastOverlay
 
-	pages           map[string]*adw.ToolbarView
-	pageHeaders     map[string]*adw.HeaderBar  // Each page's title bar; the Activity indicator follows the shown one
-	navRows         map[string]*gtk.ListBoxRow // Store references to nav rows for badges
-	config          *config.Config
-	capabilities    capability.Set // Resolved once; the policy floor for every entry path
-	configError     *config.LoadError
-	views           *views.UserHome
-	updateShell     *views.UpdateShell
-	updateSettings  *settings.Store // The one updates-preference store: the shell reads it, Preferences binds to it
-	firstRunSteps   []string
-	firstRunIndex   int
-	firstRunActive  bool
-	narrow          bool // The narrow breakpoint is applied; see syncCollapsed
-	firstRunContent *gtk.Stack
-	firstRunFooter  *adw.ToolbarView // Reveals the setup flow's bottom bar
-	firstRunBack    *gtk.Button
-	firstRunNext    *gtk.Button
-	updateBadge     *gtk.Label        // Noninteractive badge for the updates count
-	navItems        []navigation.Item // Visible primaries: the sidebar rows, actions, and shortcuts
-	navRoutes       []navigation.Item // navItems plus the details they offer; the Resolve inventory
-	backRoute       string            // The primary the shown detail's Back returns to; "" on a primary
+	pages              map[string]*adw.ToolbarView
+	pageHeaders        map[string]*adw.HeaderBar  // Each page's title bar; the Activity indicator follows the shown one
+	navRows            map[string]*gtk.ListBoxRow // Store references to nav rows for badges
+	config             *config.Config
+	capabilities       capability.Set // Resolved once; the policy floor for every entry path
+	configError        *config.LoadError
+	views              *views.UserHome
+	updateShell        *views.UpdateShell
+	updateSettings     *settings.Store // The one updates-preference store: the shell reads it, Preferences binds to it
+	firstRunSteps      []string
+	firstRunIndex      int
+	firstRunActive     bool
+	hardwareCommitting bool
+	narrow             bool // The narrow breakpoint is applied; see syncCollapsed
+	firstRunContent    *gtk.Stack
+	firstRunFooter     *adw.ToolbarView // Reveals the setup flow's bottom bar
+	firstRunBack       *gtk.Button
+	firstRunNext       *gtk.Button
+	updateBadge        *gtk.Label        // Noninteractive badge for the updates count
+	navItems           []navigation.Item // Visible primaries: the sidebar rows, actions, and shortcuts
+	navRoutes          []navigation.Item // navItems plus the details they offer; the Resolve inventory
+	backRoute          string            // The primary the shown detail's Back returns to; "" on a primary
 	// activities is the one inventory of long-running work every page
 	// reports to; activity draws it in the shown page's header bar and the
 	// Activity dialog. See internal/views/activity.
@@ -760,8 +761,14 @@ func (w *Window) PresentFirstRun() {
 	}
 	w.firstRunIndex = -1
 	w.firstRunActive = true
+	w.hardwareCommitting = false
+	for _, step := range w.firstRunSteps {
+		if step == "hardware" {
+			w.views.SetHardwareWizardMode(true)
+			break
+		}
+	}
 	w.views.BeginBluefinCLISetup()
-	w.views.EnableHardware()
 	w.sidebarList.SetSensitive(false)
 	// The collapsed split view's native Back goes to the sidebar, not the
 	// previous setup step. Disable that route while the wizard owns navigation.
@@ -810,17 +817,42 @@ func (w *Window) bindFirstRunFooter() {
 	w.firstRunBack = w.ui.SetupBack
 	w.firstRunNext = w.ui.SetupNext
 	back := func(gtk.Button) {
+		if w.hardwareCommitting {
+			return
+		}
 		if w.firstRunActive && w.firstRunIndex >= 0 {
 			w.firstRunIndex--
 			w.showFirstRunStep()
 		}
 	}
 	next := func(gtk.Button) {
-		if !w.firstRunActive {
+		if !w.firstRunActive || w.hardwareCommitting {
 			return
 		}
 		if w.firstRunIndex == len(w.firstRunSteps) {
 			w.finishFirstRun(true)
+			return
+		}
+		if w.firstRunIndex >= 0 && w.firstRunIndex < len(w.firstRunSteps) &&
+			w.firstRunSteps[w.firstRunIndex] == "hardware" && w.views.HardwareHasPendingWizardTasks() {
+			index := w.firstRunIndex
+			w.hardwareCommitting = true
+			w.firstRunNext.SetSensitive(false)
+			w.firstRunBack.SetSensitive(false)
+			w.firstRunNext.SetLabel("Setting Up…")
+			w.views.CommitHardwareWizardTasks(func(ok bool) {
+				w.hardwareCommitting = false
+				if !w.firstRunActive || w.firstRunIndex != index {
+					return
+				}
+				w.firstRunNext.SetLabel("Next")
+				w.firstRunNext.SetSensitive(true)
+				w.firstRunBack.SetSensitive(w.firstRunIndex >= 0)
+				if ok {
+					w.firstRunIndex++
+					w.showFirstRunStep()
+				}
+			})
 			return
 		}
 		if w.firstRunIndex >= 0 && w.firstRunIndex < len(w.firstRunSteps) && w.firstRunSteps[w.firstRunIndex] == "features" {
@@ -891,6 +923,8 @@ func (w *Window) finishFirstRun(completed bool) {
 	if !w.firstRunActive {
 		return
 	}
+	w.hardwareCommitting = false
+	w.views.SetHardwareWizardMode(false)
 	w.views.EndBluefinCLISetup()
 	if completed {
 		w.firstRunActive = false

@@ -106,6 +106,13 @@ func authorizedCommands() map[string]bool {
 	return commands
 }
 
+// ASUSServiceSupported requires both installed ASUS actions and the helper,
+// independently of the image descriptor.
+func ASUSServiceSupported() bool {
+	commands := authorizedCommands()
+	return commands[ubluehelper.CommandASUSEnable] && commands[ubluehelper.CommandASUSDisable]
+}
+
 // detectCommands is the command set Detect records. A dry-run session never
 // invokes the helper, so it offers every command the GUI knows: that is what
 // lets a dry run preview the privileged surface on a host whose image has not

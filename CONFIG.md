@@ -232,6 +232,10 @@ another. nsl creates an Ubuntu machine, but keeps using the Debian machine an
 older ChairLift created rather than adding a second one.
 
 
+### Hardware Page (`hardware_page`)
+
+- `oem_hardware_group`: Conditional OEM hardware enablement for supported ASUS laptops (`asusctl-linux` via graphical `SUDO_ASKPASS`, `rog-control-center-linux`, `asusd.service` / `asus-shutdown.service` via `asus-enable` / `asus-disable` helper actions, and the ASUS top-bar logo) and Framework hardware (`framework-tool`, `framework-wallpapers`, top-bar logo, and GNOME/WirePlumber defaults). The page is gated by the `oem-hardware` capability floor and stays hidden on all other systems (including ASUS desktop motherboards).
+
 ### Livery Page (`livery_page`)
 
 Who you are, who you stand with, and what you roll with. Each icon section

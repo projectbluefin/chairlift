@@ -34,6 +34,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -84,6 +85,8 @@ func main() {
 		runDockerRuntime(ctx, invocation)
 	case ubluehelper.CommandDockerDisable:
 		runDocker(ctx, invocation)
+	case ubluehelper.CommandASUSEnable, ubluehelper.CommandASUSDisable:
+		runASUS(ctx, invocation)
 	default:
 		// Unreachable: ParseInvocation accepts only the commands above. The
 		// arm exists so a command added to the parser without a dispatch arm
@@ -335,6 +338,29 @@ func runDocker(ctx context.Context, invocation ubluehelper.Invocation) {
 	}
 	if err := run(ctx, "systemctl", args...); err != nil {
 		fatal(fmt.Sprintf("changing Docker daemon: %v", err))
+	}
+}
+
+// runASUS enables or disables the validated ASUS laptop system services installed
+// by asusctl-linux without letting any unit name or binary path cross pkexec.
+func runASUS(ctx context.Context, invocation ubluehelper.Invocation) {
+	readExecStart := func(ctx context.Context, unit string) (string, error) {
+		output, err := exec.CommandContext(ctx, ubluehelper.ASUSSystemctlPath,
+			"show", "--property=ExecStart", "--value", unit).CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("%w: %s", err, output)
+		}
+		return string(output), nil
+	}
+	unitExists := func(ctx context.Context, unit string) bool {
+		output, err := exec.CommandContext(ctx, ubluehelper.ASUSSystemctlPath,
+			"list-unit-files", unit).CombinedOutput()
+		return err == nil && strings.Contains(string(output), unit)
+	}
+	if err := ubluehelper.ApplyASUSService(
+		ctx, invocation, readExecStart, unitExists, filepath.EvalSymlinks, os.Lstat, runCapture, os.Stdout,
+	); err != nil {
+		fatal(err.Error())
 	}
 }
 

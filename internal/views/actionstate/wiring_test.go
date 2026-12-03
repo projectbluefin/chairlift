@@ -515,6 +515,9 @@ func TestBrewInstallsShareTheUpdateShellAdmission(t *testing.T) {
 		{"troubleshoot.go", "(uh *UserHome) setUpGoose", "uh.gooseGate.TryStart()", 1},
 		{"developer_apps.go", "(uh *UserHome) installDeveloperApp", "uh.developerGate.TryStart()", 1},
 		{"wallpapers.go", "(uh *UserHome) runWallpaperInstall", "uh.wallpaperGate.TryStart()", 2},
+		{"hardware_page.go", "(uh *UserHome) CommitHardwareWizardTasks", "uh.hardwareGate.TryStart()", 1},
+		{"hardware_page.go", "(uh *UserHome) runASUSControlsMutation", "uh.hardwareGate.TryStart()", 1},
+		{"hardware_page.go", "(uh *UserHome) runHardwareBrewToggle", "uh.hardwareGate.TryStart()", 1},
 	} {
 		body = functionBody(read(site.file), site.function)
 		for _, required := range []string{
@@ -600,19 +603,26 @@ func viewsFunctionBody(t *testing.T, source, name string) string {
 	return body
 }
 
-// EnableHardware starts by itself when initial setup opens, usually while the
-// startup update check still holds the update shell. Its refusal must not show
-// the busy toast, which answers a user action and would greet the Welcome step
-// with no input (#864).
-func TestEnableHardwareRefusalIsSilentAtSetupLaunch(t *testing.T) {
-	body := viewsFunctionBody(t, readViewsFile(t, "hardware_group.go"), "(uh *UserHome) EnableHardware")
-	for _, required := range []string{"view.setup.TryStart()", "if !uh.updateShell.beginMutation(", "uh.updateShell.finishMutation()"} {
-		if !strings.Contains(body, required) {
-			t.Errorf("EnableHardware must still be admitted by the update shell: missing %q", required)
+// Hardware setup commits only on the explicit Next click in Setup Assistant or
+// via user toggles on the Hardware page, never at setup launch. Both paths share
+// the update shell's admission and display UpdateBusyToast if an update owns Brew.
+func TestHardwareHomebrewMutationsShareUpdateShellAdmission(t *testing.T) {
+	for _, fn := range []string{
+		"(uh *UserHome) CommitHardwareWizardTasks",
+		"(uh *UserHome) runASUSControlsMutation",
+		"(uh *UserHome) runHardwareBrewToggle",
+	} {
+		body := viewsFunctionBody(t, readViewsFile(t, "hardware_page.go"), fn)
+		for _, required := range []string{
+			"uh.hardwareGate.TryStart()",
+			"if !uh.updateShell.beginMutation(",
+			"pageview.UpdateBusyToast",
+			"uh.updateShell.finishMutation()",
+		} {
+			if !strings.Contains(body, required) {
+				t.Errorf("%s must be admitted by the update shell: missing %q", fn, required)
+			}
 		}
-	}
-	if strings.Contains(body, "pageview.UpdateBusyToast") {
-		t.Error("EnableHardware runs without user input at setup launch and must not show the busy toast")
 	}
 }
 

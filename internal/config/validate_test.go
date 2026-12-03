@@ -47,6 +47,7 @@ func wantNoopRawConfig(t *testing.T, path string, data []byte) {
 		"applications_page": raw.ApplicationsPage,
 		"maintenance_page":  raw.MaintenancePage,
 		"features_page":     raw.FeaturesPage,
+		"hardware_page":     raw.HardwarePage,
 		"livery_page":       raw.LiveryPage,
 		"help_page":         raw.HelpPage,
 	}

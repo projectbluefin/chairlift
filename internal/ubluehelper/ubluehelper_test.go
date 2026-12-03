@@ -247,6 +247,8 @@ func TestSupportedCommandsMatchesParser(t *testing.T) {
 		CommandDockerEnable,
 		CommandDockerDisable,
 		CommandDockerUpdate,
+		CommandASUSEnable,
+		CommandASUSDisable,
 	}
 	if !reflect.DeepEqual(commands, want) {
 		t.Fatalf("SupportedCommands() = %v, want %v", commands, want)

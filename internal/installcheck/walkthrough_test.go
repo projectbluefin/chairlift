@@ -202,6 +202,8 @@ func TestWalkthroughCoversEveryConfigurableGroup(t *testing.T) {
 		"gaming_group":               "**Gaming**",
 		"printers_group":             "**Printers**",
 		"compass_group":              "**Compass**",
+		// hardware_page
+		"oem_hardware_group": "**ASUS**",
 		// livery_page
 		"account_group":           "Profile Picture",
 		"wallpapers_group":        "**Wallpapers**",

@@ -121,7 +121,9 @@ export CHAIRLIFT_IMAGE_INFO
 export CHAIRLIFT_GPU_VENDORS
 
 export CHAIRLIFT_AUTO_UPDATES
-: "${CHAIRLIFT_CAPABILITIES:=image-descriptor,flatpak,brew,podman,bootc-stage}"
+: "${CHAIRLIFT_OEM_HARDWARE:=asus-laptop}"
+export CHAIRLIFT_OEM_HARDWARE
+: "${CHAIRLIFT_CAPABILITIES:=image-descriptor,flatpak,brew,podman,bootc-stage,oem-hardware}"
 export CHAIRLIFT_CAPABILITIES
 
 # Pin everything that would make two captures differ. The paused-updates check
