@@ -135,6 +135,27 @@ func TestSupportedUsesOnlyExplicitBashShell(t *testing.T) {
 	}
 }
 
+func TestPresentTreatsPartialAndLegacySetupAsOn(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		state State
+		want  bool
+	}{
+		{"fresh", State{}, false},
+		{"packages only", State{PackagesInstalled: true}, false},
+		{"enabled", State{Enabled: true, Configured: true, PackagesInstalled: true}, true},
+		{"configured but not enabled", State{Configured: true}, true},
+		{"legacy", State{Legacy: true}, true},
+		{"legacy with missing packages", State{Legacy: true, PackagesInstalled: false}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := test.state.Present(); got != test.want {
+				t.Fatalf("Present() = %v, want %v for %+v", got, test.want, test.state)
+			}
+		})
+	}
+}
+
 func TestEnableInstallsManifestBeforeActivatingAndPreservesPersonalConfiguration(t *testing.T) {
 	h := newHost(t)
 	personal := "# My terminal\nexport PERSONAL_SETTING=kept\nalias mine='printf personal'\n"

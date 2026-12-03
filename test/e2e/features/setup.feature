@@ -134,6 +134,23 @@ Feature: Explicit first-run software setup
     And the application log contains "[DRY-RUN] Would enable Bluefin CLI for Bash"
     And the application log does not contain "[DRY-RUN] Would disable Bluefin CLI for Bash"
 
+  @args.--setup @stub.bluefin-cli-legacy @env.SHELL=/bin/bash
+  Scenario: A legacy Bash integration is on in setup and can be turned off
+    Given ChairLift is running
+    When I use the setup "Next" button
+    Then the setup wizard shows "Livery"
+    When I use the setup "Next" button
+    Then the setup wizard shows "Features"
+    And the switch in the "Bluefin CLI" row is on
+    And the "Bluefin CLI" row says "Bash setup is incomplete. Turn off to remove it."
+    When I toggle the switch in the "Bluefin CLI" row
+    Then the switch in the "Bluefin CLI" row is off
+    And the "Bluefin CLI" row says "Selected for removal. Next removes the managed Bash setup."
+    When I use the setup "Next" button
+    Then the setup wizard shows "Apps"
+    And the application log contains "[DRY-RUN] Would disable Bluefin CLI for Bash"
+    And the application log does not contain "[DRY-RUN] Would enable Bluefin CLI for Bash"
+
   @developer-first-run @args.--first-run @stub.livery-tools @stub.features-gaming-none @stub.features-devmenu
   Scenario: First-run Features opens its Developer detail without escaping the wizard
     Given ChairLift is running
