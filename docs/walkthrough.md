@@ -24,9 +24,7 @@ running distribution's wordmark (Bazzite, Aurora, or the default Bluefin
 mark), an introduction confirming the system is ready and guiding
 developer-tool, automated-troubleshooting, and system-default customization,
 and the Zavala quote. Unavailable pages are skipped;
-the ordinary page controls perform actions. **Bluefin CLI** is selected by
-default for Bash unless previously disabled; **Next** from Features applies
-that choice and waits for completion. Failures stay on Features for retry.
+the ordinary page controls perform actions. **Bluefin CLI** defaults to off for Bash unless already enabled; **Next** from Features applies any change and waits for completion. Failures stay on Features for retry.
 **Back** only navigates and preserves the choice. Other **Next** steps only
 navigate. The matching conclusion quotes Edith Wharton. **Finish** saves
 completion and returns to Control Center; a save failure reports an
