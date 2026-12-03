@@ -53,6 +53,13 @@ func Supported() bool {
 	return filepath.Base(os.Getenv("SHELL")) == "bash"
 }
 
+// Present reports whether any Bash integration is on disk, including a partial
+// managed setup or an older bling.sh block. Callers use it to keep the switch
+// on so the user can remove that integration instead of enabling over it.
+func (s State) Present() bool {
+	return s.Enabled || s.Configured || s.Legacy
+}
+
 // Items returns the installable formulae from the embedded curated manifest.
 // A fresh slice keeps caller presentation changes out of future installs.
 func Items() []homebrew.BundleItem {
