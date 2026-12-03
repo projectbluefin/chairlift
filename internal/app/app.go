@@ -386,8 +386,9 @@ func (a *Application) onActivate() {
 //
 // g_application_quit never emits close-request, so a bare Quit skipped the
 // update-in-progress guard and Ctrl+Q killed a running update mid-flight.
-// The action asks the window's shared guard first; when no update runs it
-// quits in one press, setup included.
+// The action asks the window's guards first: it defers while an update runs
+// or while Finish is still persisting setup completion, and otherwise quits
+// in one press, setup included.
 func (a *Application) registerQuitAction() {
 	quitAction := gio.NewSimpleAction("quit", nil)
 	quitActivateCb := func(action gio.SimpleAction, param uintptr) {
