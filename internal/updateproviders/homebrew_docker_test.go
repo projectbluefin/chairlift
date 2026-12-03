@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	installedDocker = dockerbrew.Manifest{Arch: "x86_64_linux", Bottles: []dockerbrew.Bottle{
+	installedDocker = dockerbrew.Manifest{Arch: "x86_64_linux", Layout: dockerbrew.LayoutVersion, Bottles: []dockerbrew.Bottle{
 		{Name: "docker-engine", Version: "29.9.2", SHA256: "aaaa"},
 		{Name: "runc", Version: "1.5.2", SHA256: "bbbb"},
 	}}
@@ -28,6 +28,7 @@ var (
 // dockerDeps is a Homebrew provider with nothing outdated in brew and a
 // Homebrew Docker runtime that has newer bottles; tests change one fact.
 type dockerDeps struct {
+	manifest    *dockerbrew.Manifest
 	manifestErr error
 	imageUnits  bool
 	supported   bool
@@ -55,6 +56,9 @@ func (d *dockerDeps) deps() HomebrewDeps {
 			d.calls = append(d.calls, "manifest")
 			if d.manifestErr != nil {
 				return dockerbrew.Manifest{}, d.manifestErr
+			}
+			if d.manifest != nil {
+				return *d.manifest, nil
 			}
 			return installedDocker, nil
 		},
@@ -112,6 +116,36 @@ func TestHomebrewCheckOffersTheDockerRuntimeOnlyWhenTheHelperCanUpdateIt(t *test
 			}
 		})
 	}
+}
+
+// A layout-only repair keeps the engine version on both sides: the update is
+// real (the installed bytes predate the current patching), but Homebrew names
+// the same bottles.
+func TestHomebrewCheckOffersALayoutRepairAtTheSameVersion(t *testing.T) {
+	d := newDockerDeps()
+	old := installedDocker
+	old.Layout = dockerbrew.LayoutVersion - 1
+	d.manifest = &old
+	d.latest = installedDocker.Bottles
+	got, err := newHomebrew(d.deps()).Check(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := updateflow.Item{
+		ID:               DockerRuntimeItemID,
+		Name:             "Docker engine",
+		CurrentVersion:   "29.9.2",
+		AvailableVersion: "29.9.2",
+	}
+	for _, item := range got.Items {
+		if item.ID == DockerRuntimeItemID {
+			if !reflect.DeepEqual(item, want) {
+				t.Fatalf("Docker item = %#v, want %#v", item, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("Check() did not offer the layout repair: %#v", got.Items)
 }
 
 func TestHomebrewCheckSkipsTheNetworkWithoutAnUpdatableRuntime(t *testing.T) {

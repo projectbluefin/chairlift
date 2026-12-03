@@ -345,7 +345,14 @@ def runtime_evidence():
                 continue
             interp, needed, rpaths = parsed
             assert interp in (None, loader), f"{path}: PT_INTERP {interp!r}, want {loader}"
-            assert all(rpath == "$ORIGIN/../lib" for rpath in rpaths), f"{path}: RPATH/RUNPATH {rpaths}"
+            # runc's "runc init" re-execs a sealed memfd copy of itself, where
+            # $ORIGIN resolves inside procfs; only the absolute set path finds
+            # its bundled libseccomp and libpathrs. Static binaries carry no
+            # run path and are left untouched.
+            if path == tree / "bin" / "runc":
+                assert rpaths == [str(tree / "lib")], f"{path}: RPATH/RUNPATH {rpaths}"
+            elif rpaths:
+                assert rpaths == ["$ORIGIN/../lib"], f"{path}: RPATH/RUNPATH {rpaths}"
             for value in [interp or "", *needed, *rpaths]:
                 assert "linuxbrew" not in value and "@@HOMEBREW" not in value, f"{path}: loader reaches Homebrew: {value}"
             for library in needed:
@@ -395,6 +402,32 @@ def docker_request(path, payload=None):
     body, status = result.rsplit("\n", 1)
     assert status == ("201" if payload is not None else "200"), result
     return body
+
+
+def run_runc_from_memfd():
+    """Exec the installed runc from a sealed memfd, as it does for "runc init".
+
+    runc's exeseal clones itself into a memfd before starting the init process.
+    A $ORIGIN run path resolves inside procfs there and cannot find the set's
+    bundled libseccomp or libpathrs, which is the #1984 failure. Running the
+    same exec needs no container rootfs, so it also works in this nested
+    fixture, where Docker's overlay snapshotter cannot mount.
+    """
+    script = """
+import os, sys
+path = sys.argv[1]
+fd = os.memfd_create("runc-init", 0)
+with open(path, "rb") as src:
+    while chunk := src.read(1 << 16):
+        os.write(fd, chunk)
+os.lseek(fd, 0, os.SEEK_SET)
+os.execve(f"/proc/self/fd/{fd}", [path, "--version"], {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"})
+"""
+    result = subprocess.run([sys.executable, "-c", script, str(CURRENT / "bin" / "runc")],
+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    assert result.returncode == 0, result.stdout
+    assert "runc version" in result.stdout, result.stdout
+    print(f"runc init memfd: {result.stdout.strip()}", flush=True)
 
 
 def assert_socket_stopped():
@@ -599,6 +632,7 @@ def main(binary, output):
         assert re.match(rf"{re.escape(engine_version)}(\b|$)", info["ServerVersion"]), \
             f"daemon {info['ServerVersion']} is not the installed docker-engine {engine_version}"
         (output / "docker-info.json").write_text(json.dumps(info, indent=2))
+        run_runc_from_memfd()
         volume = json.loads(docker_request("/volumes/create", {"Name": VOLUME}))
         assert volume["Name"] == VOLUME and volume["Mountpoint"] == f"/var/lib/docker/volumes/{VOLUME}/_data", volume
         (output / "docker-volume.json").write_text(json.dumps(volume, indent=2))

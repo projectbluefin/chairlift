@@ -3,6 +3,7 @@ package dockerbrew
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,9 +50,10 @@ func newInstallEnv(t *testing.T) *installEnv {
 	lockPoll = 10 * time.Millisecond
 	smokeTest = func(_ context.Context, dir string) error {
 		e.smokes++
-		// The smoke test must see the set already patched.
+		// The smoke test must see the set already patched, at its final path:
+		// runc resolves its bundled libraries from the absolute set path.
 		facts := readELFFacts(t, filepath.Join(dir, "bin/runc"))
-		if facts.interp != Loader(arch) || !slices.Equal(facts.rpath, []string{originLib}) {
+		if facts.interp != Loader(arch) || !slices.Equal(facts.rpath, []string{filepath.Join(dir, "lib")}) {
 			t.Errorf("smoke test ran on an unpatched runc: %+v", facts)
 		}
 		return e.smokeErr
@@ -129,8 +131,15 @@ func TestRuntimeInstallBuildsPatchedSetAndIsIdempotent(t *testing.T) {
 	cur := filepath.Join(e.root, currentName)
 	for _, f := range []string{"bin/dockerd", "bin/docker-proxy", "bin/runc", "lib/libpathrs.so.0", "lib/libseccomp.so.2"} {
 		facts := readELFFacts(t, filepath.Join(cur, f))
-		if len(facts.rpath) != 1 || facts.rpath[0] != originLib {
-			t.Errorf("%s rpath = %q", f, facts.rpath)
+		want := originLib
+		if f == "bin/runc" {
+			// runc's "runc init" runs from a sealed memfd, where $ORIGIN is
+			// inside procfs; it must resolve libraries through the immutable
+			// set directory, not the current symlink.
+			want = filepath.Join(e.root, m.SetID(), "lib")
+		}
+		if len(facts.rpath) != 1 || facts.rpath[0] != want {
+			t.Errorf("%s rpath = %q, want %q", f, facts.rpath, want)
 		}
 		if strings.HasPrefix(f, "bin/") && facts.interp != Loader(e.arch) {
 			t.Errorf("%s interpreter = %q", f, facts.interp)
@@ -632,6 +641,41 @@ func TestRuntimeInstallRecoversADanglingCurrent(t *testing.T) {
 	}
 	if _, err := ReadManifest(e.root); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A same-id reinstall whose candidate fails smoke must put the previous set
+// back: current names that directory, and the restart marker belongs to the
+// failed run, not to an earlier install.
+func TestRuntimeInstallRestoresTheSameSetWhenSmokeFails(t *testing.T) {
+	e := newInstallEnv(t)
+	e.publish("one")
+	m, _, err := Install(t.Context(), e.client, e.root, allowInstall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ClearRestartPending(t.Context(), e.root, m.SetID()); err != nil {
+		t.Fatal(err)
+	}
+	// Damage the manifest so Install rebuilds this id instead of returning.
+	if err := os.Remove(filepath.Join(e.root, m.SetID(), manifestName)); err != nil {
+		t.Fatal(err)
+	}
+	e.smokeErr = errors.New("staged runc --version failed")
+	if _, _, err := Install(t.Context(), e.client, e.root, allowInstall); err == nil {
+		t.Fatal("Install succeeded")
+	}
+	if e.currentTarget() != m.SetID() {
+		t.Errorf("current -> %q, want %q", e.currentTarget(), m.SetID())
+	}
+	if _, err := os.Stat(filepath.Join(e.root, m.SetID(), "bin/runc")); err != nil {
+		t.Errorf("previous set was not restored: %v", err)
+	}
+	if got := e.entries(); !slices.Equal(got, sortedNames(lockName, m.SetID(), currentName)) {
+		t.Errorf("failed reinstall left %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, restartName)); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("failed reinstall left a restart marker")
 	}
 }
 

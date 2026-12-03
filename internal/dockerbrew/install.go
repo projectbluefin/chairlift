@@ -90,7 +90,7 @@ func Install(ctx context.Context, c Client, root string, admit func(context.Cont
 	if err != nil {
 		return Manifest{}, false, err
 	}
-	m = Manifest{Arch: arch, Bottles: bottles}
+	m = Manifest{Arch: arch, Layout: LayoutVersion, Bottles: bottles}
 	id := m.SetID()
 	if cur == id {
 		if installed, err := readManifestFile(filepath.Join(root, id, manifestName)); err == nil && installed.SetID() == id {
@@ -126,28 +126,26 @@ func Install(ctx context.Context, c Client, root string, admit func(context.Cont
 			return Manifest{}, false, err
 		}
 	}
-	if err := patchTree(staging, Loader(arch)); err != nil {
+	setDir := filepath.Join(root, id)
+	if err := patchTree(staging, Loader(arch), filepath.Join(setDir, "lib")); err != nil {
 		return Manifest{}, false, err
 	}
-	if err := smokeTest(ctx, staging); err != nil {
-		return Manifest{}, false, err
-	}
-	data, err := json.MarshalIndent(m, "", "  ")
+	// Move the candidate to its final path before smoke-testing it. runc
+	// re-execs itself from a sealed memfd for "runc init", where $ORIGIN
+	// resolves inside procfs; only the absolute set path finds its bundled
+	// libseccomp and libpathrs. Smoke therefore runs on exactly what will be
+	// swapped in, and an old set at "current" cannot mask the candidate.
+	markerPath := filepath.Join(root, restartName)
+	oldMarker, hadMarker, err := readMarkerBytes(markerPath)
 	if err != nil {
 		return Manifest{}, false, err
 	}
-	if err := fsutil.WriteFileAtomic(filepath.Join(staging, manifestName), append(data, '\n'), 0o644); err != nil {
-		return Manifest{}, false, err
-	}
-	if err := fsutil.WriteFileAtomic(filepath.Join(root, restartName), []byte(id+"\n"), 0o644); err != nil {
-		return Manifest{}, false, err
-	}
-	setDir := filepath.Join(root, id)
+	var aside string
 	if _, err := os.Lstat(setDir); err == nil {
 		// Reinstalling the same id: move the old copy aside for prune rather
 		// than deleting it under a live current link.
 		// Reserve a unique name (the lock is held), then free it for Rename.
-		aside, err := os.MkdirTemp(root, stagingPre)
+		aside, err = os.MkdirTemp(root, stagingPre)
 		if err != nil {
 			return Manifest{}, false, err
 		}
@@ -161,9 +159,46 @@ func Install(ctx context.Context, c Client, root string, admit func(context.Cont
 		return Manifest{}, false, err
 	}
 	if err := os.Rename(staging, setDir); err != nil {
+		if aside != "" {
+			_ = os.Rename(aside, setDir)
+		}
+		return Manifest{}, false, err
+	}
+	// Any failure before the atomic current swap puts the previous set and
+	// marker back, so a refused candidate never leaves current pointing at
+	// nothing or hides a marker naming another set.
+	restore := func() {
+		_ = os.RemoveAll(setDir)
+		if aside != "" {
+			_ = os.Rename(aside, setDir)
+		}
+		if hadMarker {
+			_ = fsutil.WriteFileAtomic(markerPath, oldMarker, 0o644)
+		} else {
+			_ = os.Remove(markerPath)
+		}
+	}
+	if err := smokeTest(ctx, setDir); err != nil {
+		restore()
+		return Manifest{}, false, err
+	}
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		restore()
+		return Manifest{}, false, err
+	}
+	if err := fsutil.WriteFileAtomic(filepath.Join(setDir, manifestName), append(data, '\n'), 0o644); err != nil {
+		restore()
+		return Manifest{}, false, err
+	}
+	if err := fsutil.WriteFileAtomic(markerPath, []byte(id+"\n"), 0o644); err != nil {
+		restore()
 		return Manifest{}, false, err
 	}
 	if err := swapCurrent(root, id); err != nil {
+		// The rename may already have happened, so do not risk deleting the
+		// set current now names. The validated candidate and restart marker
+		// stay; the next run repairs the link and prunes leftovers.
 		return Manifest{}, false, err
 	}
 	// The engine is current; leftovers are best-effort and retried next run.
@@ -219,30 +254,43 @@ func ClearRestartPending(ctx context.Context, root, id string) error {
 // readMarker returns the set id a restart marker names, "" for an empty
 // marker. Anything but a small regular file is refused.
 func readMarker(p string) (string, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	data, _, err := readMarkerBytes(p)
 	if err != nil {
 		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	fi, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	if !fi.Mode().IsRegular() {
-		return "", fmt.Errorf("dockerbrew: %s is not a regular file", p)
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxMarker+1))
-	if err != nil {
-		return "", err
-	}
-	if len(data) > maxMarker {
-		return "", fmt.Errorf("dockerbrew: %s is too large", p)
 	}
 	named := strings.TrimSpace(string(data))
 	if named != "" && !setIDPattern.MatchString(named) {
 		return "", fmt.Errorf("dockerbrew: %s names no set (%q)", p, named)
 	}
 	return named, nil
+}
+
+// readMarkerBytes returns the marker's exact bytes and whether it exists, so
+// an install that rolls back can restore a marker naming another set.
+func readMarkerBytes(p string) (data []byte, exists bool, err error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, false, fmt.Errorf("dockerbrew: %s is not a regular file", p)
+	}
+	data, err = io.ReadAll(io.LimitReader(f, maxMarker+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if len(data) > maxMarker {
+		return nil, false, fmt.Errorf("dockerbrew: %s is too large", p)
+	}
+	return data, true, nil
 }
 
 // ensureRoot creates root and its parent 0755 when missing and refuses either
@@ -366,14 +414,21 @@ func fetchAndExtract(ctx context.Context, c Client, root string, b Bottle, stagi
 	return Extract(f, b, staging)
 }
 
-func patchTree(staging, interp string) error {
+func patchTree(staging, interp, runcLib string) error {
 	for _, sub := range []string{"bin", "lib"} {
 		entries, err := os.ReadDir(filepath.Join(staging, sub))
 		if err != nil {
 			return err
 		}
 		for _, e := range entries {
-			if _, err := PatchELF(filepath.Join(staging, sub, e.Name()), interp); err != nil {
+			// runc's "runc init" runs from a sealed memfd, where $ORIGIN
+			// resolves inside procfs and cannot find the set's lib directory.
+			// Only runc self-reexecs; everything else keeps $ORIGIN.
+			rpath := originLib
+			if sub == "bin" && e.Name() == "runc" {
+				rpath = runcLib
+			}
+			if _, err := PatchELF(filepath.Join(staging, sub, e.Name()), interp, rpath); err != nil {
 				return err
 			}
 		}

@@ -10,8 +10,8 @@ import (
 	"syscall"
 )
 
-// originLib is the run path every patched file gets: the installed set's
-// own lib directory, never a Homebrew prefix.
+// originLib is the run path a patched file normally gets: the installed
+// set's own lib directory, never a Homebrew prefix.
 const originLib = "$ORIGIN/../lib"
 
 // homebrewPlaceholder starts every path Homebrew leaves for relocation.
@@ -19,11 +19,11 @@ const homebrewPlaceholder = "@@HOMEBREW"
 
 // PatchELF rewrites a bottle file in place so it loads nothing from a
 // Homebrew prefix: a PT_INTERP that is a Homebrew placeholder becomes interp,
-// and every DT_RPATH and DT_RUNPATH becomes "$ORIGIN/../lib". A replacement
-// must fit the existing slot. Files with neither (static executables) are
-// left untouched. Only little-endian ELF64 is accepted. Every check runs
-// before the first write, so a refused file is left exactly as it was.
-func PatchELF(path, interp string) (changed bool, err error) {
+// and every DT_RPATH and DT_RUNPATH becomes rpath. A replacement must fit the
+// existing slot. Files with neither (static executables) are left untouched.
+// Only little-endian ELF64 is accepted. Every check runs before the first
+// write, so a refused file is left exactly as it was.
+func PatchELF(path, interp, rpath string) (changed bool, err error) {
 	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return false, err
@@ -62,7 +62,7 @@ func PatchELF(path, interp string) (changed bool, err error) {
 			return false, fmt.Errorf("dockerbrew: %s: unexpected interpreter %q", path, cur)
 		}
 	}
-	dynWrites, err := planDynamic(f, ef, path)
+	dynWrites, err := planDynamic(f, ef, path, rpath)
 	if err != nil {
 		return false, err
 	}
@@ -82,7 +82,7 @@ type elfWrite struct {
 
 // planDynamic validates the dynamic section and returns the run-path
 // rewrites it needs.
-func planDynamic(f *os.File, ef *elf.File, path string) ([]elfWrite, error) {
+func planDynamic(f *os.File, ef *elf.File, path, rpath string) ([]elfWrite, error) {
 	var dyn *elf.Prog
 	for _, p := range ef.Progs {
 		if p.Type == elf.PT_DYNAMIC {
@@ -151,18 +151,18 @@ func planDynamic(f *os.File, ef *elf.File, path string) ([]elfWrite, error) {
 		if !ok {
 			return nil, fmt.Errorf("dockerbrew: %s: run path offset %d is outside the string table", path, off)
 		}
-		if cur == originLib {
+		if cur == rpath {
 			continue
 		}
-		if len(originLib) > len(cur) {
-			return nil, fmt.Errorf("dockerbrew: %s: run path %q is shorter than %q", path, cur, originLib)
+		if len(rpath) > len(cur) {
+			return nil, fmt.Errorf("dockerbrew: %s: run path %q is shorter than %q", path, cur, rpath)
 		}
 		for _, o := range others {
 			if o > off && o < off+uint64(len(cur)) {
 				return nil, fmt.Errorf("dockerbrew: %s: run path %q shares storage with another name", path, cur)
 			}
 		}
-		writes = append(writes, elfWrite{int64(strOff + off), padded(originLib, len(cur))})
+		writes = append(writes, elfWrite{int64(strOff + off), padded(rpath, len(cur))})
 	}
 	return writes, nil
 }
