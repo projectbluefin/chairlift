@@ -391,7 +391,7 @@ func (a *Application) onActivate() {
 func (a *Application) registerQuitAction() {
 	quitAction := gio.NewSimpleAction("quit", nil)
 	quitActivateCb := func(action gio.SimpleAction, param uintptr) {
-		if a.window != nil && a.window.RefuseCloseWhileUpdating() {
+		if a.window != nil && (a.window.RefuseCloseWhileUpdating() || a.window.SavingFirstRun()) {
 			return
 		}
 		a.Quit()

@@ -68,7 +68,7 @@ Feature: Explicit first-run software setup
     When I use the setup "Next" button
     Then the setup wizard shows "Conclusion"
     When I use the setup "Finish" button
-    Then the setup wizard is not shown
+    Then ChairLift exits
     And the setup dry run would record disposition completed
     And the setup dry run would record the completed version
     And the action journal is empty

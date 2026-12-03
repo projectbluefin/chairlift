@@ -39,6 +39,13 @@ def wizard_button(context, label):
     atspi.activate(atspi.find_button(context.app, label))
 
 
+@then("ChairLift exits")
+def chairlift_exits(context):
+    process = context.app_process
+    assert atspi.poll(lambda: process.poll() is not None), "ChairLift never exited"
+    assert process.returncode == 0, f"ChairLift exited with {process.returncode}"
+
+
 @then('the setup "{label}" button is {state:w}')
 def wizard_button_state(context, label, state):
     button = atspi.find_button(context.app, label)
