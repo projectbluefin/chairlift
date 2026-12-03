@@ -109,6 +109,7 @@ func IsSudoAuthCancelled(err error) bool {
 		"conversation failed",
 		"3 incorrect password attempts",
 		"incorrect password attempt",
+		"incorrect authentication attempts", // sudo-rs (Dakota) wording
 	} {
 		if strings.Contains(lower, marker) {
 			return true

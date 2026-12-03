@@ -92,7 +92,7 @@ func ApplyASUSService(
 			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [control --reload]\n", ASUSUdevadmPath); err != nil {
 				return err
 			}
-			_, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [trigger]\n", ASUSUdevadmPath)
+			_, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [trigger --subsystem-match=input]\n", ASUSUdevadmPath)
 			return err
 		}
 
@@ -127,7 +127,9 @@ func ApplyASUSService(
 		if err := run(ctx, nil, ASUSUdevadmPath, "control", "--reload"); err != nil {
 			return fmt.Errorf("reloading udev rules: %w", err)
 		}
-		if err := run(ctx, nil, ASUSUdevadmPath, "trigger"); err != nil {
+		// Scope the trigger to the ASUS input devices the new udev rules cover
+		// so udevadm does not re-emit events for every device on the system.
+		if err := run(ctx, nil, ASUSUdevadmPath, "trigger", "--subsystem-match=input"); err != nil {
 			return fmt.Errorf("triggering udev events: %w", err)
 		}
 		return nil

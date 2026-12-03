@@ -276,6 +276,128 @@ func TestLinkFrameworkWallpapersMultiUserRewrite(t *testing.T) {
 	}
 }
 
+// TestLinkFrameworkWallpapersRewritesDollarAndAmpersand checks that a HOME path
+// containing a regex group reference ($1) and an XML metacharacter (&) is
+// written literally and XML-escaped into the background XML.
+func TestLinkFrameworkWallpapersRewritesDollarAndAmpersand(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home", "$1&")
+	prefix := filepath.Join(root, "linuxbrew")
+
+	verDir := filepath.Join(prefix, "Caskroom", CaskFrameworkWallpapersToken, "2025-12-14")
+	if err := os.MkdirAll(filepath.Join(verDir, "images"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(verDir, "gnome-background-properties"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(verDir, "images", "framework-dark.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	xmlContent := `<wallpaper><filename>/home/bob/.local/share/backgrounds/framework/framework-dark.png</filename></wallpaper>`
+	if err := os.WriteFile(filepath.Join(verDir, "gnome-background-properties", "framework-dark.xml"), []byte(xmlContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := LinkFrameworkWallpapers(home, prefix); err != nil {
+		t.Fatalf("LinkFrameworkWallpapers: %v", err)
+	}
+
+	propBytes, err := os.ReadFile(filepath.Join(home, ".local", "share", "gnome-background-properties", "framework-dark.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(propBytes)
+	wantEscaped := strings.ReplaceAll(filepath.ToSlash(home)+"/", "&", "&amp;")
+	if !strings.Contains(got, wantEscaped) {
+		t.Fatalf("rewritten XML = %s, want escaped path %q", got, wantEscaped)
+	}
+	if !strings.Contains(got, "$1") {
+		t.Fatalf("rewritten XML dropped the literal $1 from HOME: %s", got)
+	}
+	if strings.Contains(got, "/home/$1&/") {
+		t.Fatalf("rewritten XML left a raw ampersand unescaped: %s", got)
+	}
+}
+
+func TestSetDconfToggleSavesAndRestoresPreviousValue(t *testing.T) {
+	dryrun.Set(false)
+
+	t.Run("enable stores the prior value", func(t *testing.T) {
+		var calls []string
+		d := oemDeps{
+			desktop:  deskenv.GNOME,
+			lookPath: func(string) (string, error) { return "/usr/bin/dconf", nil },
+			command: func(_ context.Context, name string, args ...string) (string, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				if name == "dconf" && len(args) >= 2 && args[0] == "read" {
+					return "1.0", nil
+				}
+				return "", nil
+			},
+		}
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", true, "text-scaling-factor"); err != nil {
+			t.Fatalf("enable: %v", err)
+		}
+		want := []string{
+			"dconf read /org/gnome/desktop/interface/text-scaling-factor",
+			"dconf write /projectbluefin/chairlift/hardware/previous-text-scaling-factor 1.0",
+			"dconf write /org/gnome/desktop/interface/text-scaling-factor 1.25",
+		}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("enable calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("disable restores the stored value", func(t *testing.T) {
+		var calls []string
+		d := oemDeps{
+			desktop:  deskenv.GNOME,
+			lookPath: func(string) (string, error) { return "/usr/bin/dconf", nil },
+			command: func(_ context.Context, name string, args ...string) (string, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				if name == "dconf" && len(args) >= 2 && args[0] == "read" && args[1] == dconfPreviousPrefix+"text-scaling-factor" {
+					return "1.0", nil
+				}
+				return "", nil
+			},
+		}
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", false, "text-scaling-factor"); err != nil {
+			t.Fatalf("disable: %v", err)
+		}
+		want := []string{
+			"dconf reset /org/gnome/desktop/interface/text-scaling-factor",
+			"dconf read /projectbluefin/chairlift/hardware/previous-text-scaling-factor",
+			"dconf write /org/gnome/desktop/interface/text-scaling-factor 1.0",
+		}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("disable calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("enable with no prior value does not store one", func(t *testing.T) {
+		var calls []string
+		d := oemDeps{
+			desktop:  deskenv.GNOME,
+			lookPath: func(string) (string, error) { return "/usr/bin/dconf", nil },
+			command: func(_ context.Context, name string, args ...string) (string, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				return "", nil
+			},
+		}
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", true, "text-scaling-factor"); err != nil {
+			t.Fatalf("enable: %v", err)
+		}
+		want := []string{
+			"dconf read /org/gnome/desktop/interface/text-scaling-factor",
+			"dconf write /org/gnome/desktop/interface/text-scaling-factor 1.25",
+		}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("enable calls = %v, want %v", calls, want)
+		}
+	})
+}
+
 func TestApplyWizardSelectionsOnlyInstallsMissingSelectedItems(t *testing.T) {
 	dryrun.Set(false)
 	info := Classify("Framework", "Framework", "10", "Laptop (13th Gen Intel Core)", "03.05")
@@ -330,6 +452,7 @@ func TestApplyWizardSelectionsOnlyInstallsMissingSelectedItems(t *testing.T) {
 		"tap:ublue-os/tap",
 		"trust:ublue-os/tap/framework-wallpapers",
 		"install:ublue-os/tap/framework-wallpapers",
+		"dconf:read /org/gnome/desktop/peripherals/mouse/natural-scroll",
 		"dconf:write /org/gnome/desktop/peripherals/mouse/natural-scroll true",
 		"logo:framework-logo-symbolic",
 	}
