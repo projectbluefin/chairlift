@@ -2,6 +2,7 @@ package ubluehelper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -18,7 +19,78 @@ const (
 
 	asusInstallRoot = "/opt/ublue-asusctl/bin"
 	asusVarRoot     = "/var/opt/ublue-asusctl/bin"
+
+	asusPrefix    = "/opt/ublue-asusctl"
+	asusVarPrefix = "/var/opt/ublue-asusctl"
 )
+
+// ValidateASUSDataDir checks the tree the root asusd service reads through
+// ASUSD_DATA_DIR (<root>/share/asusd). <root>/share, <root>/share/asusd and
+// every entry below them must be owned by uid 0 and not group- or
+// other-writable, and symlinks must stay inside <root>. A missing data
+// directory is accepted because asusd creates it itself as root. Symlinks are
+// checked but never followed while walking, so loops cannot occur.
+func ValidateASUSDataDir(
+	evalSymlinks func(string) (string, error),
+	lstat func(string) (fs.FileInfo, error),
+	readDir func(string) ([]fs.DirEntry, error),
+) error {
+	root, err := evalSymlinks(asusPrefix)
+	if err != nil {
+		return fmt.Errorf("resolving %s: %w; install asusctl-linux before enabling system services", asusPrefix, err)
+	}
+	if root != asusPrefix && root != asusVarPrefix {
+		return fmt.Errorf("unsafe asusd root %s: resolved to unexpected target %s", asusPrefix, root)
+	}
+
+	var walk func(path string) error
+	walk = func(path string) error {
+		info, err := lstat(path)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return fmt.Errorf("checking asusd data path %s: %w", path, err)
+		}
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || stat.Uid != 0 {
+			return fmt.Errorf("unsafe asusd data path %s: must be owned by root", path)
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			target, err := evalSymlinks(path)
+			if err != nil {
+				return fmt.Errorf("resolving asusd data path %s: %w", path, err)
+			}
+			if target != root && !strings.HasPrefix(target, root+"/") {
+				return fmt.Errorf("unsafe asusd data path %s: symlink leaves %s (resolved to %s)", path, root, target)
+			}
+			return nil
+		}
+		if info.Mode().Perm()&0o022 != 0 {
+			return fmt.Errorf("unsafe asusd data path %s: must not be group- or world-writable", path)
+		}
+		if !info.IsDir() {
+			return nil
+		}
+		entries, err := readDir(path)
+		if err != nil {
+			return fmt.Errorf("reading asusd data directory %s: %w", path, err)
+		}
+		for _, entry := range entries {
+			if err := walk(filepath.Join(path, entry.Name())); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	for _, path := range []string{root + "/share", root + "/share/asusd"} {
+		if err := walk(path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // ValidateASUSService checks systemctl show's single ExecStart record and the
 // installed ASUS daemon binary path. On bootc/ostree systems /opt is a symlink
@@ -80,6 +152,7 @@ func ApplyASUSService(
 	unitExists func(context.Context, string) bool,
 	evalSymlinks func(string) (string, error),
 	lstat func(string) (fs.FileInfo, error),
+	readDir func(string) ([]fs.DirEntry, error),
 	run Runner,
 	stdout io.Writer,
 ) error {
@@ -101,6 +174,10 @@ func ApplyASUSService(
 			return fmt.Errorf("reading installed asusd.service: %w", err)
 		}
 		if err := ValidateASUSService(execStart, "asusd", evalSymlinks, lstat); err != nil {
+			return err
+		}
+
+		if err := ValidateASUSDataDir(evalSymlinks, lstat, readDir); err != nil {
 			return err
 		}
 
