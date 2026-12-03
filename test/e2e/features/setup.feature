@@ -49,10 +49,11 @@ Feature: Explicit first-run software setup
     Then the setup wizard shows "Livery"
     When I use the setup "Next" button
     Then the setup wizard shows "Features"
-    And the switch in the "Bluefin CLI" row is on
+    And the switch in the "Bluefin CLI" row is off
     When I use the setup "Next" button
     Then the setup wizard shows "Apps"
-    And the application log contains "[DRY-RUN] Would enable Bluefin CLI for Bash"
+    And the application log does not contain "[DRY-RUN] Would enable Bluefin CLI for Bash"
+    And the application log does not contain "[DRY-RUN] Would disable Bluefin CLI for Bash"
     When I use the setup "Next" button
     Then the setup wizard shows "Agents"
     When I use the setup "Back" button
@@ -114,24 +115,24 @@ Feature: Explicit first-run software setup
     And the action journal is empty
 
   @args.--setup @stub.apps-brew @env.SHELL=/bin/bash
-  Scenario: Bash opt-out survives Back and Next without enabling the feature
+  Scenario: Bash opt-in survives Back and Next and applies on Next
     Given ChairLift is running
     When I use the setup "Next" button
     Then the setup wizard shows "Livery"
     When I use the setup "Next" button
     Then the setup wizard shows "Features"
-    And the switch in the "Bluefin CLI" row is on
+    And the switch in the "Bluefin CLI" row is off
     When I toggle the switch in the "Bluefin CLI" row
-    Then the switch in the "Bluefin CLI" row is off
+    Then the switch in the "Bluefin CLI" row is on
     When I use the setup "Back" button
     Then the setup wizard shows "Livery"
     When I use the setup "Next" button
     Then the setup wizard shows "Features"
-    And the switch in the "Bluefin CLI" row is off
+    And the switch in the "Bluefin CLI" row is on
     When I use the setup "Next" button
     Then the setup wizard shows "Apps"
-    And the application log contains "[DRY-RUN] Would disable Bluefin CLI for Bash"
-    And the application log does not contain "[DRY-RUN] Would enable Bluefin CLI for Bash"
+    And the application log contains "[DRY-RUN] Would enable Bluefin CLI for Bash"
+    And the application log does not contain "[DRY-RUN] Would disable Bluefin CLI for Bash"
 
   @developer-first-run @args.--first-run @stub.livery-tools @stub.features-gaming-none @stub.features-devmenu
   Scenario: First-run Features opens its Developer detail without escaping the wizard

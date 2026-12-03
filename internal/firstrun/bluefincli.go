@@ -6,27 +6,27 @@ package firstrun
 type BluefinCLISelection struct {
 	Selected bool
 	Applied  bool
+	observed bool
 	chosen   bool
 }
 
 func NewBluefinCLISelection() BluefinCLISelection {
-	return BluefinCLISelection{Selected: true}
+	return BluefinCLISelection{Applied: true}
 }
 
-func (s *BluefinCLISelection) Observe(disabled, enabled bool) {
+func (s *BluefinCLISelection) Observe(enabled bool) {
 	if s.chosen {
 		return
 	}
-	s.Selected = !disabled
-	s.Applied = disabled || enabled
+	s.observed = enabled
+	s.Selected = enabled
+	s.Applied = true
 }
 
 func (s *BluefinCLISelection) Choose(selected bool) {
 	s.chosen = true
-	if s.Selected != selected {
-		s.Selected = selected
-		s.Applied = false
-	}
+	s.Selected = selected
+	s.Applied = selected == s.observed
 }
 
 func (s *BluefinCLISelection) Apply(enable, disable func() error) error {
@@ -41,5 +41,6 @@ func (s *BluefinCLISelection) Apply(enable, disable func() error) error {
 		return err
 	}
 	s.Applied = true
+	s.observed = s.Selected
 	return nil
 }
