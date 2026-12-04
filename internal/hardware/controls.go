@@ -767,28 +767,38 @@ func setDconfToggle(ctx context.Context, d oemDeps, path, onValue string, enable
 	storagePath := dconfPreviousPrefix + label
 	if enabled {
 		// Remember the user's current value before overwriting it, so it can be
-		// restored when the toggle is turned off again.
-		prev, _ := d.command(ctx, "dconf", "read", path)
-		if cur := strings.TrimSpace(prev); cur != "" && cur != onValue {
+		// restored when the toggle is turned off again. Ignore a read error: with
+		// no session bus dconf prints an error line, which must not be stored as
+		// the user's previous value.
+		prev, readErr := d.command(ctx, "dconf", "read", path)
+		if cur := strings.TrimSpace(prev); readErr == nil && cur != "" && cur != onValue {
 			if _, err := d.command(ctx, "dconf", "write", storagePath, cur); err != nil {
 				return fmt.Errorf("storing previous %s: %w", label, err)
 			}
+		} else {
+			// Nothing worth remembering: clear any stale saved value so a later
+			// disable cannot restore something the user no longer had.
+			_, _ = d.command(ctx, "dconf", "reset", storagePath)
 		}
-		if _, err := d.command(ctx, "dconf", "write", path, onValue); err != nil {
-			return fmt.Errorf("writing %s: %w: %s", label, err, strings.TrimSpace(prev))
+		if out, err := d.command(ctx, "dconf", "write", path, onValue); err != nil {
+			return fmt.Errorf("writing %s: %w: %s", label, err, strings.TrimSpace(out))
 		}
 		return nil
 	}
-	if _, err := d.command(ctx, "dconf", "reset", path); err != nil {
-		return fmt.Errorf("resetting %s: %w: %s", label, err, "")
+	if out, err := d.command(ctx, "dconf", "reset", path); err != nil {
+		return fmt.Errorf("resetting %s: %w: %s", label, err, strings.TrimSpace(out))
 	}
-	// Restore the value the user had before this toggle, if one was saved.
-	prev, _ := d.command(ctx, "dconf", "read", storagePath)
-	if cur := strings.TrimSpace(prev); cur != "" {
-		if _, err := d.command(ctx, "dconf", "write", path, cur); err != nil {
-			return fmt.Errorf("restoring previous %s: %w: %s", label, err, strings.TrimSpace(prev))
+	// Restore the value the user had before this toggle, if one was saved. Ignore
+	// a read error for the same reason as above.
+	prev, readErr := d.command(ctx, "dconf", "read", storagePath)
+	if cur := strings.TrimSpace(prev); readErr == nil && cur != "" {
+		if out, err := d.command(ctx, "dconf", "write", path, cur); err != nil {
+			return fmt.Errorf("restoring previous %s: %w: %s", label, err, strings.TrimSpace(out))
 		}
 	}
+	// The saved value has been restored (or was never set): drop it so it cannot
+	// be applied again on a later enable/disable cycle.
+	_, _ = d.command(ctx, "dconf", "reset", storagePath)
 	return nil
 }
 

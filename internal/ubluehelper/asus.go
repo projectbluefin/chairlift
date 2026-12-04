@@ -92,7 +92,7 @@ func ApplyASUSService(
 			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [control --reload]\n", ASUSUdevadmPath); err != nil {
 				return err
 			}
-			_, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [trigger --subsystem-match=input]\n", ASUSUdevadmPath)
+			_, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [trigger --subsystem-match=platform --sysname-match=asus-nb-wmi]\n", ASUSUdevadmPath)
 			return err
 		}
 
@@ -127,9 +127,11 @@ func ApplyASUSService(
 		if err := run(ctx, nil, ASUSUdevadmPath, "control", "--reload"); err != nil {
 			return fmt.Errorf("reloading udev rules: %w", err)
 		}
-		// Scope the trigger to the ASUS input devices the new udev rules cover
-		// so udevadm does not re-emit events for every device on the system.
-		if err := run(ctx, nil, ASUSUdevadmPath, "trigger", "--subsystem-match=input"); err != nil {
+		// Replay events for the asus-nb-wmi platform device the new udev rules
+		// key on (DRIVER=="asus-nb-wmi"), without re-firing every device on the
+		// system. An input-subsystem trigger would never replay that platform
+		// device, so the rule's systemd unit would not start until the next reboot.
+		if err := run(ctx, nil, ASUSUdevadmPath, "trigger", "--subsystem-match=platform", "--sysname-match=asus-nb-wmi"); err != nil {
 			return fmt.Errorf("triggering udev events: %w", err)
 		}
 		return nil

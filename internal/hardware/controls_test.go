@@ -369,6 +369,7 @@ func TestSetDconfToggleSavesAndRestoresPreviousValue(t *testing.T) {
 			"dconf reset /org/gnome/desktop/interface/text-scaling-factor",
 			"dconf read /projectbluefin/chairlift/hardware/previous-text-scaling-factor",
 			"dconf write /org/gnome/desktop/interface/text-scaling-factor 1.0",
+			"dconf reset /projectbluefin/chairlift/hardware/previous-text-scaling-factor",
 		}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("disable calls = %v, want %v", calls, want)
@@ -390,10 +391,73 @@ func TestSetDconfToggleSavesAndRestoresPreviousValue(t *testing.T) {
 		}
 		want := []string{
 			"dconf read /org/gnome/desktop/interface/text-scaling-factor",
+			"dconf reset /projectbluefin/chairlift/hardware/previous-text-scaling-factor",
 			"dconf write /org/gnome/desktop/interface/text-scaling-factor 1.25",
 		}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("enable calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("stale saved value is cleared, never rewritten after a user reset", func(t *testing.T) {
+		var calls []string
+		realPathReads := []string{"1.1", ""} // step1 enable, step3 enable (user reset to default)
+		realIdx := 0
+		savedReads := []string{"1.1", ""} // step2 disable, step4 disable (cleared after step2)
+		savedIdx := 0
+		d := oemDeps{
+			desktop:  deskenv.GNOME,
+			lookPath: func(string) (string, error) { return "/usr/bin/dconf", nil },
+			command: func(_ context.Context, name string, args ...string) (string, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				if name == "dconf" && len(args) >= 2 && args[0] == "read" {
+					if args[1] == dconfTextScalingPath {
+						out := realPathReads[realIdx]
+						realIdx++
+						return out, nil
+					}
+					out := savedReads[savedIdx]
+					savedIdx++
+					return out, nil
+				}
+				return "", nil
+			},
+		}
+		// 1. enable: reads 1.1, saves it.
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", true, "text-scaling-factor"); err != nil {
+			t.Fatalf("enable 1: %v", err)
+		}
+		// 2. disable: restores 1.1, then clears the saved key.
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", false, "text-scaling-factor"); err != nil {
+			t.Fatalf("disable 1: %v", err)
+		}
+		// The user resets text scaling to the default in GNOME Settings. The next
+		// enable now reads an empty value.
+		// 3. enable: reads empty, saves nothing, clears the (already empty) saved key.
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", true, "text-scaling-factor"); err != nil {
+			t.Fatalf("enable 2: %v", err)
+		}
+		// 4. disable: resets the real key, reads the (now empty) saved key, so no
+		// stale value is restored.
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", false, "text-scaling-factor"); err != nil {
+			t.Fatalf("disable 2: %v", err)
+		}
+
+		// The final action must clear the saved key.
+		if got := calls[len(calls)-1]; got != "dconf reset /projectbluefin/chairlift/hardware/previous-text-scaling-factor" {
+			t.Fatalf("final call = %q, want the saved key cleared", got)
+		}
+		// The only legitimate restore of 1.1 is step 2. If the saved key were not
+		// cleared after step 2, step 4's disable would rewrite the stale 1.1 — so
+		// "1.1" must be written to the real key exactly once.
+		stale := 0
+		for _, c := range calls {
+			if strings.HasPrefix(c, "dconf write /org/gnome/desktop/interface/text-scaling-factor ") && strings.HasSuffix(c, " 1.1") {
+				stale++
+			}
+		}
+		if stale != 1 {
+			t.Fatalf("expected exactly one (legitimate) restore of 1.1, got %d: %v", stale, calls)
 		}
 	})
 }
@@ -453,6 +517,7 @@ func TestApplyWizardSelectionsOnlyInstallsMissingSelectedItems(t *testing.T) {
 		"trust:ublue-os/tap/framework-wallpapers",
 		"install:ublue-os/tap/framework-wallpapers",
 		"dconf:read /org/gnome/desktop/peripherals/mouse/natural-scroll",
+		"dconf:reset /projectbluefin/chairlift/hardware/previous-natural-scroll",
 		"dconf:write /org/gnome/desktop/peripherals/mouse/natural-scroll true",
 		"logo:framework-logo-symbolic",
 	}

@@ -188,7 +188,7 @@ func TestSudoAuthCancelledDetection(t *testing.T) {
 	if !IsSudoAuthCancelled(&Error{Message: "sudo: 3 incorrect authentication attempts"}) {
 		t.Fatal("expected sudo-rs authentication wording to match")
 	}
-	if !IsSudoAuthCancelled(&Error{Message: "sudo: incorrect authentication attempts"}) {
+	if !IsSudoAuthCancelled(&Error{Message: "sudo: incorrect authentication attempt"}) {
 		t.Fatal("expected sudo-rs singular authentication wording to match")
 	}
 }

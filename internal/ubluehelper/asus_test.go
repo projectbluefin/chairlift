@@ -148,7 +148,7 @@ func TestApplyASUSService(t *testing.T) {
 		want := []string{
 			"/usr/bin/systemctl enable --now asusd.service",
 			"/usr/bin/udevadm control --reload",
-			"/usr/bin/udevadm trigger --subsystem-match=input",
+			"/usr/bin/udevadm trigger --subsystem-match=platform --sysname-match=asus-nb-wmi",
 		}
 		if strings.Join(calls, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("calls = %v, want %v", calls, want)
@@ -212,9 +212,10 @@ func TestApplyASUSService(t *testing.T) {
 	})
 }
 
-// TestApplyASUSServiceTriggersScopedInput asserts the udevadm trigger is scoped
-// to the input subsystem and never issued unbounded (a bare `udevadm trigger`).
-func TestApplyASUSServiceTriggersScopedInput(t *testing.T) {
+// TestApplyASUSServiceTriggersScopedPlatform asserts the udevadm trigger is scoped
+// to the asus-nb-wmi platform device the udev rule targets, and never issued
+// unbounded (a bare `udevadm trigger`).
+func TestApplyASUSServiceTriggersScopedPlatform(t *testing.T) {
 	var triggerArgs []string
 	err := ApplyASUSService(
 		context.Background(),
@@ -247,7 +248,8 @@ func TestApplyASUSServiceTriggersScopedInput(t *testing.T) {
 	if triggerArgs[0] == "trigger" {
 		t.Fatalf("trigger must be scoped, got unbounded %q", triggerArgs[0])
 	}
-	if !strings.Contains(triggerArgs[0], "--subsystem-match=input") {
-		t.Fatalf("trigger %q must scope to the ASUS input subsystem", triggerArgs[0])
+	if !strings.Contains(triggerArgs[0], "--subsystem-match=platform") ||
+		!strings.Contains(triggerArgs[0], "--sysname-match=asus-nb-wmi") {
+		t.Fatalf("trigger %q must scope to the asus-nb-wmi platform device", triggerArgs[0])
 	}
 }
