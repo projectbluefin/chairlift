@@ -1,6 +1,6 @@
 # 0020 — Printer applications run loopback-only on a moving stable tag
 
-- **Status:** Moving-image and auto-update decisions superseded by [ADR-0023](0023-verify-printer-images-before-installing.md); loopback boundary remains accepted.
+- **Status:** Moving-image and auto-update decisions superseded by [ADR-0023](0023-verify-printer-images-before-installing.md); the loopback boundary remains accepted, with its mechanism amended by [ADR-0026](0026-printer-apps-host-network-loopback-listener.md).
 - **Date:** 2026-10-09
 - **Supersedes:** [ADR-0016](0016-printer-app-admin-denied-until-authenticated.md)
 

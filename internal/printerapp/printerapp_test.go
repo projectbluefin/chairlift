@@ -54,7 +54,8 @@ func TestEveryAppRendersAStartableUnit(t *testing.T) {
 			"Image=" + app.Family.Image,
 			"ContainerName=" + app.ContainerName(),
 			"WantedBy=default.target",
-			"PublishPort=127.0.0.1:" + strconv.Itoa(app.Port()) + ":" + strconv.Itoa(app.Port()),
+			"Network=host",
+			"Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost",
 			"Environment=PORT=" + strconv.Itoa(app.Port()),
 			"UserNS=keep-id:uid=65532,gid=65532",
 			// The first start pulls the image inside the start job, which is
@@ -66,15 +67,28 @@ func TestEveryAppRendersAStartableUnit(t *testing.T) {
 			}
 		}
 
-		// ADR-0020: PAPPL's web admin is unauthenticated, so the unit never
-		// joins the host network and never publishes on anything but loopback.
-		if strings.Contains(unit, "Network=host") {
-			t.Errorf("%s unit uses host networking:\n%s", app.UnitName(), unit)
+		// ADR-0026: host networking is paired with PAPPL's own loopback
+		// listener, never a published port that PAPPL rejects as non-loopback.
+		if strings.Contains(unit, "PublishPort=") {
+			t.Errorf("%s unit still publishes a port:\n%s", app.UnitName(), unit)
 		}
-		for _, line := range strings.Split(unit, "\n") {
-			if strings.HasPrefix(line, "PublishPort=") && !strings.HasPrefix(line, "PublishPort=127.0.0.1:") {
-				t.Errorf("%s unit publishes beyond loopback: %q", app.UnitName(), line)
-			}
+	}
+}
+
+// Host networking and the loopback listener are one boundary: a unit that
+// joined the host network without restricting PAPPL's listener would expose
+// unauthenticated IPP and web administration to the LAN.
+func TestHostNetworkNeverRendersWithoutTheLoopbackListener(t *testing.T) {
+	for _, f := range Families() {
+		unit := RenderUnit(Select(f))
+		hasNetwork := strings.Contains(unit, "\nNetwork=host\n")
+		hasListen := strings.Contains(unit, "\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n")
+		if hasNetwork != hasListen {
+			t.Errorf("%s: Network=host = %t, loopback listener = %t; they must ship together:\n%s",
+				f.ID, hasNetwork, hasListen, unit)
+		}
+		if !hasNetwork || !hasListen {
+			t.Errorf("%s unit does not restrict PAPPL to loopback:\n%s", f.ID, unit)
 		}
 	}
 }
@@ -641,9 +655,12 @@ func TestWebAdminURLDerivesFromAppPort(t *testing.T) {
 			t.Errorf("app %s WebAdminURL = %q, want %q", f.ID, got, want)
 		}
 		unit := RenderUnit(app)
-		wantPublish := fmt.Sprintf("PublishPort=127.0.0.1:%d:%d", app.Port(), app.Port())
-		if !strings.Contains(unit, wantPublish) {
-			t.Errorf("app %s rendered unit missing %q", f.ID, wantPublish)
+		wantListen := "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n"
+		if !strings.Contains(unit, wantListen) {
+			t.Errorf("app %s rendered unit missing %q", f.ID, wantListen)
+		}
+		if strings.Contains(unit, "PublishPort=") {
+			t.Errorf("app %s rendered unit still publishes a port:\n%s", f.ID, unit)
 		}
 	}
 }

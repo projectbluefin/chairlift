@@ -162,32 +162,42 @@ func removeLoginUnit(ctx context.Context) error {
 // current path and rewrites the AddDevice= line of every installed default
 // app whose line no longer matches: a new path, or no line at all when the
 // printer is not connected, cannot be told apart from an identical one, or is
-// no longer chosen. Changed units are reloaded and restarted without waiting,
-// so a start systemd has already queued uses the new path. An unchanged unit
-// is not rewritten and nothing is reloaded or restarted.
+// no longer chosen. It also rewrites a unit still carrying the old
+// PublishPort= loopback form into the host-network form RenderUnit writes now
+// (ADR-0026), so an update reaches printers that predate it without waiting
+// for a switch to be turned off and on. Changed units are reloaded and
+// restarted without waiting, so a start systemd has already queued uses the
+// new content. An unchanged unit is not rewritten and nothing is reloaded or
+// restarted.
 //
-// Only the AddDevice= line is touched. The rest of the unit — above all the
-// verified image digest Enable wrote — stays as it is: this pass runs at
-// login, without the signature check, and must not change what runs.
+// Only the AddDevice= line and the network form are touched. The rest of the
+// unit — above all the verified image digest Enable wrote — stays as it is:
+// this pass runs at login, without the signature check, and must not change
+// what runs.
 //
-// When the saved choices cannot be read, no unit is touched: guessing would
-// strip a printer from a family whose choice is merely unreadable right now.
-// The pass runs as the user and needs no privilege.
+// When the saved choices cannot be read, no AddDevice= line is touched:
+// guessing would strip a printer from a family whose choice is merely
+// unreadable right now. The safe network rewrite still runs, because a unit
+// left on the old form cannot serve printer setup at all. The pass runs as the
+// user and needs no privilege.
 func ResolveUSBPrintersAtLogin(ctx context.Context) error {
 	if dryrun.Enabled() {
 		log.Printf("[DRY-RUN] would find each saved USB printer again and update its family's unit")
 		return nil
 	}
 	choices, err := LoadUSBChoices(ctx)
+	choicesReadable := true
 	if errors.Is(err, ErrUSBSchemaMissing) {
-		return nil
-	}
-	if err != nil {
+		choices, choicesReadable = nil, false
+	} else if err != nil {
 		return err
 	}
-	devices, err := ScanUSBDevices()
-	if err != nil {
-		return fmt.Errorf("printerapp: scanning USB devices: %w", err)
+	var devices []USBDevice
+	if choicesReadable {
+		devices, err = ScanUSBDevices()
+		if err != nil {
+			return fmt.Errorf("printerapp: scanning USB devices: %w", err)
+		}
 	}
 
 	var changed []App
@@ -206,18 +216,25 @@ func ResolveUSBPrintersAtLogin(ctx context.Context) error {
 			errs = append(errs, err)
 			continue
 		}
-		devicePath := ""
-		if id := choices[f.ID]; !id.IsZero() {
-			if p, ok := resolveUSBIdentityIn(devices, id); ok {
-				devicePath = p
-			} else {
-				log.Printf("printerapp: USB printer %s for %s is not connected; starting without it", id, app.UnitName())
-			}
+		next := string(data)
+		if migrated, ok := migrateHostNetwork(next); ok {
+			next = migrated
 		}
-		next, ok := withDeviceLine(string(data), devicePath)
-		if !ok {
-			log.Printf("printerapp: %s has no [Container] section; leaving it alone", path)
-			continue
+		if choicesReadable {
+			devicePath := ""
+			if id := choices[f.ID]; !id.IsZero() {
+				if p, ok := resolveUSBIdentityIn(devices, id); ok {
+					devicePath = p
+				} else {
+					log.Printf("printerapp: USB printer %s for %s is not connected; starting without it", id, app.UnitName())
+				}
+			}
+			var ok bool
+			next, ok = withDeviceLine(next, devicePath)
+			if !ok {
+				log.Printf("printerapp: %s has no [Container] section; leaving it alone", path)
+				continue
+			}
 		}
 		if next == string(data) {
 			continue
@@ -244,7 +261,7 @@ func ResolveUSBPrintersAtLogin(ctx context.Context) error {
 
 // withDeviceLine returns unit with its AddDevice= lines replaced by the one
 // RenderUnit would write for devicePath, in the place RenderUnit writes it:
-// before PublishPort=, or straight after [Container] in a unit without one.
+// before Network=host, or straight after [Container] in a unit without one.
 // ok is false for a unit with neither, which is not one ChairLift wrote.
 func withDeviceLine(unit, devicePath string) (string, bool) {
 	lines := strings.SplitAfter(unit, "\n")
@@ -256,7 +273,7 @@ func withDeviceLine(unit, devicePath string) (string, bool) {
 	}
 	insertAt := -1
 	for i, line := range kept {
-		if strings.HasPrefix(line, "PublishPort=") {
+		if strings.TrimSpace(line) == "Network=host" {
 			insertAt = i
 			break
 		}
@@ -281,6 +298,91 @@ func withDeviceLine(unit, devicePath string) (string, bool) {
 	}
 	if insertAt == len(kept) {
 		b.WriteString(deviceLine(devicePath))
+	}
+	return b.String(), true
+}
+
+// migrateHostNetwork rewrites a unit written before ADR-0026 from the
+// published-port form to the host-network form RenderUnit writes now: it
+// removes PublishPort= and leaves exactly one Network=host and one
+// Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost in [Container]. Every
+// other line, above all the verified Image=, is preserved, and a second run
+// changes nothing. ok is false when the unit is already in the new form or is
+// not a host-network unit ChairLift wrote.
+func migrateHostNetwork(unit string) (string, bool) {
+	lines := strings.SplitAfter(unit, "\n")
+	inContainer := false
+	hasPublish, hasNetwork, hasListen := false, false, false
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "[") {
+			inContainer = trimmed == "[Container]"
+			continue
+		}
+		if !inContainer {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(trimmed, "PublishPort="):
+			hasPublish = true
+		case trimmed == "Network=host":
+			hasNetwork = true
+		case trimmed == "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost":
+			hasListen = true
+		}
+	}
+	// Migrate the old published-port form, and complete a unit that already
+	// joined the host network but lost its listen line. A completed unit and
+	// a unit that was never host-networked are left untouched.
+	if !hasPublish && (!hasNetwork || hasListen) {
+		return unit, false
+	}
+
+	kept := make([]string, 0, len(lines)+2)
+	insertAt := -1
+	inContainer = false
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "[") {
+			inContainer = trimmed == "[Container]"
+			kept = append(kept, line)
+			continue
+		}
+		if inContainer {
+			if strings.HasPrefix(trimmed, "PublishPort=") ||
+				trimmed == "Network=host" ||
+				trimmed == "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost" {
+				continue
+			}
+			if insertAt < 0 && strings.HasPrefix(trimmed, "Volume=") {
+				insertAt = len(kept)
+			}
+		}
+		kept = append(kept, line)
+	}
+	if insertAt < 0 {
+		for i, line := range kept {
+			if strings.TrimSpace(line) == "[Container]" {
+				insertAt = i + 1
+				break
+			}
+		}
+	}
+	if insertAt < 0 {
+		return unit, false
+	}
+
+	var b strings.Builder
+	for i, line := range kept {
+		if i == insertAt {
+			b.WriteString("Network=host\n")
+			b.WriteString("Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n")
+		}
+		b.WriteString(line)
+	}
+	if insertAt == len(kept) {
+		b.WriteString("Network=host\n")
+		b.WriteString("Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n")
 	}
 	return b.String(), true
 }
