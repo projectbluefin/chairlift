@@ -191,10 +191,7 @@ func TestLoginPassMigratesAPublishedPortUnit(t *testing.T) {
 	app := installedHPLIP(t, dir, "")
 	unitPath := filepath.Join(dir, app.UnitName())
 
-	legacy := strings.Replace(RenderUnit(app),
-		"Network=host\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n", "", 1)
-	legacy = strings.Replace(legacy, "Volume=",
-		fmt.Sprintf("PublishPort=127.0.0.1:%d:%d\nVolume=", app.Port(), app.Port()), 1)
+	legacy := legacyPublishedPortUnit(app)
 	if err := os.WriteFile(unitPath, []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -232,10 +229,7 @@ func TestLoginPassMigratesWithoutTouchingTheDeviceLineWhenChoicesAreUnreadable(t
 	t.Cleanup(func() { runGSettings = previous })
 
 	app := installedHPLIP(t, dir, "/dev/bus/usb/001/008")
-	legacy := strings.Replace(RenderUnit(app),
-		"Network=host\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n", "", 1)
-	legacy = strings.Replace(legacy, "Volume=",
-		fmt.Sprintf("PublishPort=127.0.0.1:%d:%d\nVolume=", app.Port(), app.Port()), 1)
+	legacy := legacyPublishedPortUnit(app)
 	if err := os.WriteFile(filepath.Join(dir, app.UnitName()), []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -246,11 +240,63 @@ func TestLoginPassMigratesWithoutTouchingTheDeviceLineWhenChoicesAreUnreadable(t
 	got := readUnit(t, dir, app)
 	if strings.Contains(got, "PublishPort=") ||
 		!strings.Contains(got, "Network=host\n") ||
-		!strings.Contains(got, "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n") {
+		!strings.Contains(got, "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n") ||
+		!strings.Contains(got, loopbackCheckLine(app.Port())) ||
+		!strings.Contains(got, startLimitLines) {
 		t.Errorf("unit was not migrated to the loopback listener form:\n%s", got)
 	}
 	if !strings.Contains(got, "AddDevice=-/dev/bus/usb/001/008\n") {
 		t.Errorf("migration touched the device line:\n%s", got)
+	}
+}
+
+// legacyPublishedPortUnit is app's unit as ChairLift wrote it before
+// ADR-0026: a loopback published port, and neither the start limit nor the
+// unit's own listener check.
+func legacyPublishedPortUnit(app App) string {
+	legacy := strings.Replace(RenderUnit(app),
+		"Network=host\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n", "", 1)
+	legacy = strings.Replace(legacy, "Volume=",
+		fmt.Sprintf("PublishPort=127.0.0.1:%d:%d\nVolume=", app.Port(), app.Port()), 1)
+	legacy = strings.Replace(legacy, loopbackCheckLine(app.Port()), "", 1)
+	return strings.Replace(legacy, startLimitLines, "", 1)
+}
+
+// The migrated unit keeps its old verified Image=, which may predate the
+// listen variable and bind 0.0.0.0. The restart the login pass issues must
+// therefore carry the unit's own listener check, so the start fails closed at
+// login and at boot without the printers page ever probing it.
+func TestLoginMigrationAddsTheUnitsOwnListenerCheck(t *testing.T) {
+	app := Select(Families()[0])
+	legacy := legacyPublishedPortUnit(app)
+	if strings.Contains(legacy, "ExecStartPost=") || strings.Contains(legacy, "StartLimitBurst=") {
+		t.Fatalf("legacy fixture already carries the check:\n%s", legacy)
+	}
+	got, ok := migrateHostNetwork(legacy, app.Port())
+	if !ok {
+		t.Fatalf("legacy unit was not migrated:\n%s", legacy)
+	}
+	if got != RenderUnit(app) {
+		t.Errorf("migrated unit =\n%s\nwant\n%s", got, RenderUnit(app))
+	}
+	if !strings.Contains(got, "Image="+app.Family.Image+"\n") {
+		t.Errorf("migration changed the verified image:\n%s", got)
+	}
+
+	// A host-network unit written without the check gains it too.
+	noCheck := strings.Replace(RenderUnit(app), loopbackCheckLine(app.Port()), "", 1)
+	noCheck = strings.Replace(noCheck, startLimitLines, "", 1)
+	if got, ok := migrateHostNetwork(noCheck, app.Port()); !ok || got != RenderUnit(app) {
+		t.Errorf("host-network unit without the check: ok=%t\n%s", ok, got)
+	}
+
+	// The current form and a unit ChairLift did not write are left alone.
+	if _, ok := migrateHostNetwork(RenderUnit(app), app.Port()); ok {
+		t.Error("current unit was rewritten")
+	}
+	foreign := "[Unit]\nDescription=someone else's\n\n[Container]\nImage=x\n"
+	if got, ok := migrateHostNetwork(foreign, app.Port()); ok || got != foreign {
+		t.Errorf("foreign unit was rewritten:\n%s", got)
 	}
 }
 

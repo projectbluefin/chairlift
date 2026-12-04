@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -72,6 +73,88 @@ func TestEveryAppRendersAStartableUnit(t *testing.T) {
 		if strings.Contains(unit, "PublishPort=") {
 			t.Errorf("%s unit still publishes a port:\n%s", app.UnitName(), unit)
 		}
+	}
+}
+
+// Every start must prove the boundary from inside the unit, so a login or
+// boot start of an image that ignores the listen variable fails instead of
+// serving the LAN until the printers page probes it; the start limit stops a
+// failing unit from rebinding every RestartSec forever.
+func TestEveryUnitChecksItsOwnListenerOnStart(t *testing.T) {
+	for _, f := range Families() {
+		app := Select(f)
+		unit := RenderUnit(app)
+		check := loopbackCheckLine(app.Port())
+		if !strings.Contains(unit, "\n[Service]\n") || !strings.Contains(unit, check) ||
+			strings.Index(unit, check) < strings.Index(unit, "\n[Service]\n") {
+			t.Errorf("%s unit has no ExecStartPost listener check in [Service]:\n%s", f.ID, unit)
+		}
+		if strings.Count(unit, "ExecStartPost=") != 1 {
+			t.Errorf("%s unit has more than one ExecStartPost=:\n%s", f.ID, unit)
+		}
+		if !strings.Contains(unit, "\nStartLimitIntervalSec=600\nStartLimitBurst=3\n") ||
+			strings.Index(unit, "StartLimitBurst=") > strings.Index(unit, "[Container]") {
+			t.Errorf("%s unit has no start limit in [Unit]:\n%s", f.ID, unit)
+		}
+		// systemd expands % specifiers and C escapes in Exec lines; the
+		// script must contain neither, and every $ must be escaped as $$.
+		script := strings.TrimSuffix(strings.TrimPrefix(check, "ExecStartPost=/bin/sh -c '"), "'\n")
+		if strings.ContainsAny(script, "%\\'") {
+			t.Errorf("%s check contains a systemd-significant character: %s", f.ID, check)
+		}
+		if strings.Count(strings.ReplaceAll(script, "$$", ""), "$") != 0 {
+			t.Errorf("%s check has an unescaped $: %s", f.ID, check)
+		}
+	}
+}
+
+// The unit's listener check, run as systemd would after unescaping $$, passes
+// only when every listener on the port is loopback and fails closed when ss
+// reports another address, nothing, or an error.
+func TestUnitListenerCheckFailsClosed(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("no /bin/sh")
+	}
+	const port = 18010
+	check := loopbackCheckLine(port)
+	script := strings.TrimSuffix(strings.TrimPrefix(check, "ExecStartPost=/bin/sh -c '"), "'\n")
+	script = strings.ReplaceAll(script, "$$", "$")
+	// Keep the no-listener case short.
+	script = strings.Replace(script, "-lt "+strconv.Itoa(loopbackGraceTicks), "-lt 2", 1)
+
+	bin := t.TempDir()
+	fake := `#!/bin/sh
+[ "$2" = "sport = :18010" ] || exit 2
+case "$SS_MODE" in
+fail) exit 1 ;;
+empty) ;;
+*) printf '%s\n' "$SS_OUT" ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "ss"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, mode, out string
+		ok              bool
+	}{
+		{"loopback v4 and v6", "out", "LISTEN 0 4096 127.0.0.1:18010 0.0.0.0:*\nLISTEN 0 4096 [::1]:18010 [::]:*", true},
+		{"wildcard v4", "out", "LISTEN 0 4096 127.0.0.1:18010 0.0.0.0:*\nLISTEN 0 4096 0.0.0.0:18010 0.0.0.0:*", false},
+		{"wildcard star", "out", "LISTEN 0 4096 *:18010 *:*", false},
+		{"wildcard v6", "out", "LISTEN 0 4096 [::]:18010 [::]:*", false},
+		{"lan address", "out", "LISTEN 0 4096 192.168.1.5:18010 0.0.0.0:*", false},
+		{"nothing listens", "empty", "", false},
+		{"ss fails", "fail", "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cmd := exec.Command("/bin/sh", "-c", script)
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "SS_MODE="+c.mode, "SS_OUT="+c.out)
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != c.ok {
+				t.Errorf("check passed = %t, want %t; output: %s", err == nil, c.ok, out)
+			}
+		})
 	}
 }
 

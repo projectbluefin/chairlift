@@ -164,13 +164,16 @@ func removeLoginUnit(ctx context.Context) error {
 // printer is not connected, cannot be told apart from an identical one, or is
 // no longer chosen. It also rewrites a unit still carrying the old
 // PublishPort= loopback form into the host-network form RenderUnit writes now
-// (ADR-0026), so an update reaches printers that predate it without waiting
-// for a switch to be turned off and on. Changed units are reloaded and
+// (ADR-0026), together with the unit's own loopback listener check, so an
+// update reaches printers that predate it without waiting for a switch to be
+// turned off and on, and the restart below fails closed on an image that
+// still binds the LAN. Changed units are reloaded and
 // restarted without waiting, so a start systemd has already queued uses the
 // new content. An unchanged unit is not rewritten and nothing is reloaded or
 // restarted.
 //
-// Only the AddDevice= line and the network form are touched. The rest of the
+// Only the AddDevice= line, the network form and its boundary check are
+// touched. The rest of the
 // unit — above all the verified image digest Enable wrote — stays as it is:
 // this pass runs at login, without the signature check, and must not change
 // what runs.
@@ -217,7 +220,7 @@ func ResolveUSBPrintersAtLogin(ctx context.Context) error {
 			continue
 		}
 		next := string(data)
-		if migrated, ok := migrateHostNetwork(next); ok {
+		if migrated, ok := migrateHostNetwork(next, app.Port()); ok {
 			next = migrated
 		}
 		if choicesReadable {
@@ -302,87 +305,122 @@ func withDeviceLine(unit, devicePath string) (string, bool) {
 	return b.String(), true
 }
 
-// migrateHostNetwork rewrites a unit written before ADR-0026 from the
-// published-port form to the host-network form RenderUnit writes now: it
-// removes PublishPort= and leaves exactly one Network=host and one
-// Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost in [Container]. Every
-// other line, above all the verified Image=, is preserved, and a second run
-// changes nothing. ok is false when the unit is already in the new form or is
-// not a host-network unit ChairLift wrote.
-func migrateHostNetwork(unit string) (string, bool) {
+// migrateHostNetwork rewrites a unit ChairLift wrote — the published-port
+// form from before ADR-0026, or a host-network unit — into the network and
+// boundary-check form RenderUnit writes now: no PublishPort=, exactly one
+// Network=host and Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost in
+// [Container], the start limit in [Unit], and the loopback listener check
+// (loopbackCheckLine) as the only ExecStartPost= in [Service]. The check is
+// what keeps the migration safe: the unit keeps its verified Image=, which
+// may predate the listen variable and bind 0.0.0.0, and the restart that
+// follows this pass must fail rather than serve the LAN. Every other line is
+// preserved, and a second run changes nothing. ok is false when nothing
+// changed or the unit has neither PublishPort= nor Network=host, which is not
+// a unit ChairLift wrote.
+func migrateHostNetwork(unit string, port int) (string, bool) {
 	lines := strings.SplitAfter(unit, "\n")
-	inContainer := false
-	hasPublish, hasNetwork, hasListen := false, false, false
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
+	if !strings.HasSuffix(unit, "\n") && len(lines) > 0 {
+		lines[len(lines)-1] += "\n"
+	}
+	section := ""
+	ours := false
+	kept := make([]string, 0, len(lines)+6)
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "[") {
-			inContainer = trimmed == "[Container]"
-			continue
-		}
-		if !inContainer {
-			continue
-		}
-		switch {
-		case strings.HasPrefix(trimmed, "PublishPort="):
-			hasPublish = true
-		case trimmed == "Network=host":
-			hasNetwork = true
-		case trimmed == "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost":
-			hasListen = true
-		}
-	}
-	// Migrate the old published-port form, and complete a unit that already
-	// joined the host network but lost its listen line. A completed unit and
-	// a unit that was never host-networked are left untouched.
-	if !hasPublish && (!hasNetwork || hasListen) {
-		return unit, false
-	}
-
-	kept := make([]string, 0, len(lines)+2)
-	insertAt := -1
-	inContainer = false
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "[") {
-			inContainer = trimmed == "[Container]"
+			section = trimmed
 			kept = append(kept, line)
 			continue
 		}
-		if inContainer {
-			if strings.HasPrefix(trimmed, "PublishPort=") ||
-				trimmed == "Network=host" ||
-				trimmed == "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost" {
-				continue
-			}
-			if insertAt < 0 && strings.HasPrefix(trimmed, "Volume=") {
-				insertAt = len(kept)
-			}
+		switch {
+		case section == "[Container]" && (strings.HasPrefix(trimmed, "PublishPort=") || trimmed == "Network=host"):
+			ours = true
+			continue
+		case section == "[Container]" && trimmed == "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost",
+			section == "[Unit]" && (strings.HasPrefix(trimmed, "StartLimitIntervalSec=") || strings.HasPrefix(trimmed, "StartLimitBurst=")),
+			section == "[Service]" && strings.HasPrefix(trimmed, "ExecStartPost="):
+			continue
 		}
 		kept = append(kept, line)
 	}
-	if insertAt < 0 {
-		for i, line := range kept {
-			if strings.TrimSpace(line) == "[Container]" {
-				insertAt = i + 1
-				break
-			}
-		}
-	}
-	if insertAt < 0 {
+	if !ours {
 		return unit, false
 	}
 
-	var b strings.Builder
-	for i, line := range kept {
-		if i == insertAt {
-			b.WriteString("Network=host\n")
-			b.WriteString("Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n")
+	netLines := "Network=host\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n"
+	var ok bool
+	if kept, ok = insertInContainer(kept, netLines); !ok {
+		return unit, false
+	}
+	kept = appendToSection(kept, "[Unit]", startLimitLines)
+	kept = appendToSection(kept, "[Service]", loopbackCheckLine(port))
+
+	next := strings.Join(kept, "")
+	if next == unit {
+		return unit, false
+	}
+	return next, true
+}
+
+// insertInContainer inserts text where RenderUnit writes the network lines:
+// before the first Volume= of [Container], or at the end of the section's
+// lines when it has none. ok is false for a unit without [Container].
+func insertInContainer(lines []string, text string) ([]string, bool) {
+	start := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "[Container]" {
+			start = i
+			break
 		}
-		b.WriteString(line)
 	}
-	if insertAt == len(kept) {
-		b.WriteString("Network=host\n")
-		b.WriteString("Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n")
+	if start < 0 {
+		return lines, false
 	}
-	return b.String(), true
+	for i := start + 1; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(trimmed, "[") {
+			break
+		}
+		if strings.HasPrefix(trimmed, "Volume=") {
+			return insertAt(lines, i, text), true
+		}
+	}
+	return insertAt(lines, sectionEnd(lines, start), text), true
+}
+
+// appendToSection adds text after the last non-blank line of section,
+// creating the section at the end of the unit when it is missing.
+func appendToSection(lines []string, section, text string) []string {
+	for i, line := range lines {
+		if strings.TrimSpace(line) == section {
+			return insertAt(lines, sectionEnd(lines, i), text)
+		}
+	}
+	return append(lines, "\n"+section+"\n"+text)
+}
+
+// sectionEnd is the index just after the last non-blank line of the section
+// whose header is at lines[header].
+func sectionEnd(lines []string, header int) int {
+	end := header + 1
+	for i := header + 1; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(trimmed, "[") {
+			break
+		}
+		if trimmed != "" {
+			end = i + 1
+		}
+	}
+	return end
+}
+
+func insertAt(lines []string, at int, text string) []string {
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[:at]...)
+	out = append(out, text)
+	return append(out, lines[at:]...)
 }

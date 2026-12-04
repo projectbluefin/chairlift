@@ -16,10 +16,14 @@ with PAPPL itself bound to loopback:
 PAPPL 1.4.13 answered setup with 400 and administration with 403; the
 application's own listener now enforces the boundary. IPP and web
 administration are available only on this computer; no LAN address is served.
-Readiness reads the host's listening sockets for the app's port and stops a
-unit if anything other than `127.0.0.1` or `::1` is bound, which fails closed
-on an image that ignores the variable. Existing `PublishPort=` units are
-rewritten by the USB-printer login pass after a ChairLift update. The network
+Every start runs the unit's own `ExecStartPost=` check, which reads the host's
+listening sockets for the app's port and fails the start if anything other
+than `127.0.0.1` or `::1` is bound, or nothing binds within 30 seconds; a start
+limit leaves the unit failed after three attempts. That fails closed on an
+image that ignores the variable whether Enable, Refresh, the login pass or the
+boot started it, and readiness repeats the check when the page probes.
+Existing `PublishPort=` units are rewritten by the USB-printer login pass
+after a ChairLift update, check and start limit included. The network
 trade-off is recorded in
 [ADR-0026](../adr/0026-printer-apps-host-network-loopback-listener.md), which
 amends [ADR-0020](../adr/0020-printer-apps-loopback-only-on-moving-stable-tag.md).
