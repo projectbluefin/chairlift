@@ -43,18 +43,26 @@ Keep the boundary, change the mechanism.
    `Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost`. It no longer emits
    `PublishPort=`. `Environment=PORT=`, `UserNS=`, `AddDevice=` and the state
    `Volume=` are unchanged.
-2. Readiness fails closed. When the service is active, `ProbeActive` reads the
-   host's listening sockets for the application's port with
+2. Every start fails closed. `RenderUnit` adds an `ExecStartPost=` check to
+   `[Service]` that waits up to 30 seconds for the application to bind, then
+   reads the host's listening sockets for its port with
    `ss -Hltn "sport = :<port>"`. Every listener must be `127.0.0.1` or `::1`.
-   Any other address, or a check that cannot be made, stops the unit and
-   reports a failed state instead of ready. This runs on every start — Enable,
-   Refresh, the USB-printer login restart, and an ordinary page probe — not
-   only the first enable.
+   Any other address, nothing listening, or a check that cannot be made exits
+   non-zero, so systemd fails the start and stops the container. Because the
+   check lives in the unit, it runs on every start — Enable, Refresh, the
+   USB-printer login restart and the boot start from `default.target` — not
+   only when the printers page looks. `StartLimitIntervalSec=600` and
+   `StartLimitBurst=3` in `[Unit]` stop `Restart=on-failure` from rebinding a
+   LAN listener every ten seconds; after three failed starts the unit stays
+   failed. `ProbeActive` repeats the same check whenever the printers page
+   probes a unit and reports a failed state instead of ready.
 3. Existing units are migrated where the login pass already rewrites units.
    `ResolveUSBPrintersAtLogin` replaces a `PublishPort=` line with the
-   `Network=host` and listen pairs, preserving everything else, above all the
-   verified `Image=`. The rewrite is idempotent; a unit already in the new
-   form is not touched.
+   `Network=host` and listen pairs and adds the start check and start limit,
+   preserving everything else, above all the verified `Image=`. That image
+   may predate the listen variable, so the migration never writes the
+   host-network form without the check that fails its start. The rewrite is
+   idempotent; a unit already in the new form is not touched.
 
 The image contract this relies on is
 `PRINTER_APP_LISTEN_HOSTNAME=localhost` in the shared printing entrypoint, as
@@ -67,8 +75,11 @@ published by the four `*-printer-app:stable` images.
 - IPP and web administration remain this computer only. Nothing listens on a
   LAN address.
 - An image that predates the entrypoint change ignores the variable and binds
-  `0.0.0.0`. The readiness check now stops that unit and shows a failure
-  instead of silently exposing unauthenticated printing to the LAN. Users on
+  `0.0.0.0`. The unit's start check fails that start, at login and boot as
+  well as from the UI, and the page shows a failure instead of silently
+  exposing unauthenticated printing to the LAN. The application is reachable
+  on the LAN only between binding and the check's next poll (at most about
+  half a second) for each of at most three starts. Users on
   such an image lose printing until the image updates, which is the intended
   fail-closed trade.
 - The application now shares the host network namespace. A container-side
@@ -76,8 +87,9 @@ published by the four `*-printer-app:stable` images.
   LAN, but the address it advertises serves nothing remote; ChairLift makes no
   LAN-printing claim. Host and container mDNS behavior remains unverified
   without a physical host.
-- `ss` (iproute2) becomes part of the readiness path. Its absence fails the
-  check and the unit is stopped, rather than reporting ready without evidence.
+- `ss` (iproute2) and `/bin/sh` become part of every start. The absence of
+  `ss` fails the check and the unit is stopped, rather than running without
+  evidence.
 - Units already installed on a machine are repaired by the next login after
   the ChairLift update; turning a family off and on also writes the new form.
 
@@ -90,6 +102,9 @@ published by the four `*-printer-app:stable` images.
 - **Trust the image variable without a readiness check:** rejected; an old or
   mirrored image would silently expose the LAN, and the failure would be
   invisible in the UI.
+- **Check only when the printers page probes:** rejected; the login restart
+  and the boot start would run an old image on the LAN until someone opened
+  the page.
 - **Migrate only in Enable:** rejected; users who never toggle the switch
   stay broken after updating ChairLift.
 

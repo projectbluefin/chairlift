@@ -102,9 +102,11 @@ func InstalledBeforeVerification(app App) bool {
 // on host networking, an image that ignores PRINTER_APP_LISTEN_HOSTNAME would
 // serve unauthenticated IPP and web administration to the LAN. Any listener
 // on the app's port that is not 127.0.0.1 or ::1 stops the unit and answers
-// "failed"; a check that cannot be made fails closed the same way. This runs
-// on every probe, so it guards starts by Enable, Refresh and the login pass,
-// not only a first enable.
+// "failed"; a check that cannot be made fails closed the same way. This is
+// the page's second look, not the guard on starts: the unit's own
+// ExecStartPost= check (loopbackCheckLine) runs on every start, whoever
+// issues it — Enable, Refresh, the login pass or the boot — and this probe
+// re-checks a unit the printers page asks about.
 func ProbeActive(ctx context.Context, app App) (string, error) {
 	output, err := runSystemctlOutput(ctx, "is-active", app.ServiceName())
 	word := strings.TrimSpace(output)
