@@ -6,7 +6,7 @@ require (
 	codeberg.org/puregotk/puregotk v0.0.0-20261003054014-d92056b0aa41
 	github.com/frostyard/snowkit v0.1.2
 	github.com/frostyard/std v0.5.1
-	github.com/frostyard/updex/v2 v2.4.0
+	github.com/frostyard/updex/v2 v2.4.1
 	github.com/leonelquinteros/gotext v1.8.0
 	golang.org/x/image v0.48.0
 	golang.org/x/sys v0.50.0
