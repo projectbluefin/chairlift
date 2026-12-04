@@ -460,6 +460,61 @@ func TestSetDconfToggleSavesAndRestoresPreviousValue(t *testing.T) {
 			t.Fatalf("expected exactly one (legitimate) restore of 1.1, got %d: %v", stale, calls)
 		}
 	})
+
+	t.Run("enable ignores a dconf read error and never stores the error text", func(t *testing.T) {
+		var calls []string
+		d := oemDeps{
+			desktop:  deskenv.GNOME,
+			lookPath: func(string) (string, error) { return "/usr/bin/dconf", nil },
+			command: func(_ context.Context, name string, args ...string) (string, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				if name == "dconf" && len(args) >= 2 && args[0] == "read" {
+					// No session bus: dconf prints an error line and exits non-zero.
+					// The guard at controls.go:774 must keep that text out of the
+					// saved previous-value key.
+					return "dconf: Failed to connect to session bus\n", errors.New("dconf: failed to connect")
+				}
+				return "", nil
+			},
+		}
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", true, "text-scaling-factor"); err != nil {
+			t.Fatalf("enable: %v", err)
+		}
+		want := []string{
+			"dconf read /org/gnome/desktop/interface/text-scaling-factor",
+			"dconf reset /projectbluefin/chairlift/hardware/previous-text-scaling-factor",
+			"dconf write /org/gnome/desktop/interface/text-scaling-factor 1.25",
+		}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("enable calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("disable ignores a dconf read error for the saved value", func(t *testing.T) {
+		var calls []string
+		d := oemDeps{
+			desktop:  deskenv.GNOME,
+			lookPath: func(string) (string, error) { return "/usr/bin/dconf", nil },
+			command: func(_ context.Context, name string, args ...string) (string, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				if name == "dconf" && len(args) >= 2 && args[0] == "read" && args[1] == dconfPreviousPrefix+"text-scaling-factor" {
+					return "dconf: Failed to connect to session bus\n", errors.New("dconf: failed to connect")
+				}
+				return "", nil
+			},
+		}
+		if err := setDconfToggle(context.Background(), d, dconfTextScalingPath, "1.25", false, "text-scaling-factor"); err != nil {
+			t.Fatalf("disable: %v", err)
+		}
+		want := []string{
+			"dconf reset /org/gnome/desktop/interface/text-scaling-factor",
+			"dconf read /projectbluefin/chairlift/hardware/previous-text-scaling-factor",
+			"dconf reset /projectbluefin/chairlift/hardware/previous-text-scaling-factor",
+		}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("disable calls = %v, want %v", calls, want)
+		}
+	})
 }
 
 func TestApplyWizardSelectionsOnlyInstallsMissingSelectedItems(t *testing.T) {

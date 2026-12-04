@@ -192,3 +192,29 @@ func TestSudoAuthCancelledDetection(t *testing.T) {
 		t.Fatal("expected sudo-rs singular authentication wording to match")
 	}
 }
+
+// TestSudoAuthCancelledCapturedSudoRsOutput pins the exact text sudo-rs
+// (Dakota) prints to a command's stderr tail on a dismissed graphical prompt,
+// so the wording cannot silently drift. It mirrors how runBrewCommandAtWithEnv
+// captures the failed command's output and wraps it in an *Error before
+// IsSudoAuthCancelled sees it.
+func TestSudoAuthCancelledCapturedSudoRsOutput(t *testing.T) {
+	// The captured sudo-rs stderr tail when the user cancels the askpass: the
+	// Dakota wording differs from classic sudo ("incorrect password"). Both the
+	// plural ("maximum N … attempts") and singular forms must match.
+	captured := []string{
+		"sudo: 3 incorrect authentication attempts",
+		"sudo: 1 incorrect authentication attempt",
+	}
+	for _, out := range captured {
+		if !IsSudoAuthCancelled(&Error{Message: out}) {
+			t.Fatalf("expected captured sudo-rs output to match: %q", out)
+		}
+	}
+	// A non-cancellation sudo-rs message must not be mistaken for a dismissed
+	// prompt.
+	notCancelled := "sudo: a password is required"
+	if IsSudoAuthCancelled(&Error{Message: notCancelled}) {
+		t.Fatalf("non-cancellation output should not match: %q", notCancelled)
+	}
+}
