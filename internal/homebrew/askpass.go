@@ -109,7 +109,8 @@ func IsSudoAuthCancelled(err error) bool {
 		"conversation failed",
 		"3 incorrect password attempts",
 		"incorrect password attempt",
-		"incorrect authentication attempt", // sudo-rs (Dakota) wording; matches singular and "maximum N ... attempts"
+		"incorrect authentication attempt",          // sudo-rs (Dakota): "Incorrect authentication attempt" / "maximum N incorrect authentication attempts"
+		"authentication required but not attempted", // sudo-rs (Dakota): NoPasswordProvided when the askpass prompt is dismissed
 	} {
 		if strings.Contains(lower, marker) {
 			return true
