@@ -249,8 +249,11 @@ func ApplyOverrides(images map[string]string) error {
 // address enforces that boundary, not a published port — PAPPL 1.4.13 rejects
 // a request whose peer is not loopback whatever address the port was published
 // on, so a rootless PublishPort= unit answered setup with 400 and admin with
-// 403 (issue #965). ProbeActive checks the host's listeners for this port on
-// every start and stops a unit whose image ignored the variable.
+// 403 (issue #965). The unit itself checks the host's listeners for this
+// port after every start (loopbackCheckLine), whoever started it — Enable,
+// Refresh, the login pass or the boot — and fails the start of an image that
+// ignored the variable; the start limit then leaves it failed instead of
+// restarting it forever.
 //
 // The caller supplies a signature-verified digest. No registry auto-update
 // label is emitted. The state volume is bind-mounted read-write so the
@@ -258,8 +261,8 @@ func ApplyOverrides(images map[string]string) error {
 func RenderUnit(app App) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "[Unit]\nDescription=Printer Application (%s — %s)\nAfter=network-online.target\n\n",
-		app.Family.DisplayName, app.Name)
+	fmt.Fprintf(&b, "[Unit]\nDescription=Printer Application (%s — %s)\nAfter=network-online.target\n%s\n",
+		app.Family.DisplayName, app.Name, startLimitLines)
 
 	b.WriteString("[Container]\n")
 	fmt.Fprintf(&b, "ContainerName=%s\n", app.ContainerName())
@@ -282,10 +285,52 @@ func RenderUnit(app App) string {
 	// systemd's default start limit (90 seconds upstream, 45 on Fedora) is
 	// shorter than a first pull on an ordinary connection. Allow as long as
 	// ChairLift itself waits for `systemctl start` (commandTimeout).
-	fmt.Fprintf(&b, "[Service]\nRestart=on-failure\nRestartSec=10\nTimeoutStartSec=%d\n\n", int(commandTimeout/time.Second))
+	fmt.Fprintf(&b, "[Service]\nRestart=on-failure\nRestartSec=10\nTimeoutStartSec=%d\n%s\n",
+		int(commandTimeout/time.Second), loopbackCheckLine(app.Port()))
 	b.WriteString("[Install]\nWantedBy=default.target\n")
 
 	return b.String()
+}
+
+// startLimitLines bound Restart=on-failure (ADR-0026): a unit whose start
+// keeps failing its loopback check is left failed after three attempts in ten
+// minutes, instead of rebinding a LAN listener every RestartSec forever. Both
+// RenderUnit and the login pass (migrateHostNetwork) write them.
+const startLimitLines = "StartLimitIntervalSec=600\nStartLimitBurst=3\n"
+
+// loopbackGraceTicks is how many half-second polls the unit's own listener
+// check waits for the application to bind its port: thirty seconds.
+const loopbackGraceTicks = 60
+
+// loopbackCheckLine is the ExecStartPost= line that makes every start of the
+// unit prove its network boundary (ADR-0026). On host networking an image
+// that ignores PRINTER_APP_LISTEN_HOSTNAME binds 0.0.0.0 and serves
+// unauthenticated IPP and web administration to the LAN, so the check must
+// run whoever starts the unit — Enable, Refresh, the login pass, the boot —
+// not only when the printers page probes it. Systemd runs it after the
+// container starts; a non-zero exit fails the start and stops the container.
+//
+// It waits up to loopbackGraceTicks half-seconds for a listener on the port,
+// then requires every listener to be 127.0.0.1 or [::1]. A listener anywhere
+// else, nothing listening, or ss failing all exit 1: the check fails closed.
+// The local address is the first field ending in ":<port>", as in
+// listenerHostsFromSS. "$$" is systemd's escape for a literal "$"; the script
+// contains no "%" specifier and no backslash. Both RenderUnit and the login
+// pass write it.
+func loopbackCheckLine(port int) string {
+	p := strconv.Itoa(port)
+	script := "set -f; i=0; " +
+		"while [ $$i -lt " + strconv.Itoa(loopbackGraceTicks) + " ]; do " +
+		"out=$$(ss -Hltn \"sport = :" + p + "\") || exit 1; " +
+		"if [ -n \"$$out\" ]; then " +
+		"echo \"$$out\" | while read -r line; do " +
+		"addr=; for f in $$line; do case \"$$f\" in *:" + p + ") addr=$$f; break;; esac; done; " +
+		"case \"$$addr\" in \"127.0.0.1:" + p + "\"|\"[::1]:" + p + "\") ;; " +
+		"*) echo \"printer application port " + p + " listens on $$addr, not loopback only\" >&2; exit 1;; esac; " +
+		"done || exit 1; exit 0; fi; " +
+		"sleep 0.5; i=$$((i+1)); done; " +
+		"echo \"nothing listens on printer application port " + p + "\" >&2; exit 1"
+	return "ExecStartPost=/bin/sh -c '" + script + "'\n"
 }
 
 // deviceLine is the AddDevice= line for a passthrough device path, or "" for
