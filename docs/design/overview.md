@@ -199,6 +199,20 @@ parent grant; failed authentication starts no child work, and later optional
 failure never reverses granted access. Retries retain completed stages. Group
 access awaiting a new login is not Ready and is not an installation failure.
 
+A confirmed promotion also provisions Virtual Machine Manager.
+[`internal/vmm`](../../internal/vmm/) installs the Flathub app (system scope
+unless a user-scope copy already exists), its QEMU runtime extension for the
+application's own scope, architecture, and branch, and the default
+`qemu:///system` and `qemu:///session` connections inside its sandbox when the
+connection list is still empty. The privileged half belongs to
+`chairlift-helper dx-enable`: [`internal/ubluehelper`](../../internal/ubluehelper/)
+enables the modular local libvirt units and binds the default NAT bridge to the
+`libvirt` firewalld zone, refusing a host whose units are missing, masked, or
+superseded by a legacy or third-party libvirt deployment. It adds no
+passwordless PolicyKit rule. A failed virtualization step is reported on the
+helper's stderr and never reverses the granted group access, and turning
+Developer Mode off removes neither VMM nor libvirt.
+
 WSL inventory and shell readiness are separate observations in
 [`internal/devtools`](../../internal/devtools/): a failed live shell probe stays
 in `WSLState.Diagnostic` without erasing `Running`. The Developer Mode detail's

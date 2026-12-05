@@ -276,6 +276,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the Developer Mode preview toast is shown
     And the Developer Mode switch returns to its restored state
     And the Dev Container CLI install is previewed only when enabling
+    And the Virtual Machine Manager setup is previewed only when enabling
     And Setup activity is the first Developer preference group
     And the direct Developer activity matches the previewed action
     And Setup activity has no running progress or fabricated percentage
@@ -312,6 +313,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the Developer Mode preview toast is shown
     And the Developer Mode switch returns to its restored state
     And the Dev Container CLI install is previewed only when enabling
+    And the Virtual Machine Manager setup is previewed only when enabling
     And the direct Developer activity matches the previewed action
     And the Developer feed onboarding never starts
     And the Features CLI fixtures received no mutation commands

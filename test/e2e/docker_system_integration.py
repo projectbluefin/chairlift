@@ -172,6 +172,19 @@ def expected_executed(action, account):
     raise AssertionError(f"unexpected helper action {action}")
 
 
+# dx-enable reports the group-promotion commands it attempts and, after them,
+# the virtualization commands it runs. Which of the latter run depends on the
+# host's libvirt units and firewalld state, so only the promotion half of the
+# list is exact here; the virtualization half must merely be present.
+VIRTUALIZATION_COMMANDS = {"systemctl", "virsh", "firewall-cmd"}
+
+
+def split_virtualization(executed):
+    promotion = [cmd for cmd in executed if not (cmd and cmd[0] in VIRTUALIZATION_COMMANDS)]
+    virtualization = [cmd for cmd in executed if cmd and cmd[0] in VIRTUALIZATION_COMMANDS]
+    return promotion, virtualization
+
+
 def assert_helpers(journal, actions):
     records = helper_records(journal)
     attempts = [record for record in records if "would_run" in record]
@@ -188,7 +201,12 @@ def assert_helpers(journal, actions):
     # The helper's reported execution is evidence, not independent process proof.
     for record in results:
         expected = expected_executed(record["action"], account) if record["outcome"] == "succeeded" else []
-        assert record.get("executed", []) == expected, record
+        executed = record.get("executed", [])
+        if record["outcome"] == "succeeded" and record["action"] == "dx-enable":
+            executed, virtualization = split_virtualization(executed)
+            assert virtualization, record
+            assert all(all(word for word in cmd) for cmd in virtualization), record
+        assert executed == expected, record
 
 
 def run(*args, check=True):

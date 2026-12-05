@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/homebrew"
 	"github.com/projectbluefin/chairlift/internal/views/bundleview"
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
+	"github.com/projectbluefin/chairlift/internal/vmm"
 )
 
 func addSetupContents(row *adw.ExpanderRow, title, subtitle string) *adw.ActionRow {
@@ -123,7 +125,11 @@ func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
 // developerPostTasks snapshots config on the GTK thread. These run in the
 // original worker, so its gate and activity stay busy until all opt-ins settle.
 func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task {
-	options := devsetup.PostOptions{Homebrew: uh.capabilities[capability.Homebrew], Collections: uh.collectionsAvailable()}
+	options := devsetup.PostOptions{
+		Homebrew:    uh.capabilities[capability.Homebrew],
+		Flatpak:     uh.capabilities[capability.Flatpak],
+		Collections: uh.collectionsAvailable(),
+	}
 	if group := uh.config.GetGroupConfig("features_page", "dx_group"); group != nil {
 		options.InstallPulp, options.StageFeeds, options.InstallApps = group.InstallPulp, group.StageFeeds, group.InstallDevApps
 	}
@@ -134,6 +140,12 @@ func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task 
 		case devsetup.Devcontainer:
 			task.Run = uh.withUpdateShellAdmission("Installing the Dev Container CLI", func() error {
 				return homebrew.Install(devsetup.DevcontainerPackage, false)
+			})
+		case devsetup.VMM:
+			task.Run = uh.withUpdateShellAdmission("Setting up Virtual Machine Manager", func() error {
+				ctx, cancel := context.WithTimeout(context.Background(), vmm.SetupTimeout)
+				defer cancel()
+				return vmm.Provision(ctx)
 			})
 		case devsetup.Pulp:
 			task.Run = developerfeeds.Provision
@@ -155,12 +167,12 @@ func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task 
 	return tasks
 }
 
-// errHomebrewBusy reports a setup step that did not start because the update
+// errSetupBusy reports a setup step that did not start because the update
 // shell already owns the machine. Its task stays retryable, like every other
 // optional setup failure.
-var errHomebrewBusy = errors.New("homebrew is busy; try again after the current update or cleanup finishes")
+var errSetupBusy = errors.New("another update or cleanup is running; try again when it finishes")
 
-// withUpdateShellAdmission admits one Homebrew install into the same mutation
+// withUpdateShellAdmission admits one package mutation into the same mutation
 // admission Free Up Space and the update run use, so `brew cleanup` cannot
 // start beside it (#817). The task runs in a worker and the admission lives
 // on the GTK main thread, so the worker hands both transitions there and
@@ -172,7 +184,7 @@ func (uh *UserHome) withUpdateShellAdmission(title string, run func() error) fun
 		admitted := make(chan bool, 1)
 		sgtk.RunOnMainThread(func() { admitted <- uh.updateShell.beginMutation(title) })
 		if !<-admitted {
-			return errHomebrewBusy
+			return errSetupBusy
 		}
 		defer func() {
 			released := make(chan struct{})

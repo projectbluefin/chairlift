@@ -165,6 +165,11 @@ backend and the forwarding side effect.
 - Optional VS Code setup does not install the editor or overwrite existing
   settings. Failure does not revoke Developer Mode; retry optional work rather
   than replaying a completed privileged enable.
+- Developer Mode enable also provisions Virtual Machine Manager and the local
+  modular libvirt daemon. A host whose libvirt units are missing, masked, or
+  replaced by a legacy or third-party deployment refuses the virtualization
+  step, which is reported on the helper's stderr and never reverses the granted
+  access. Turning Developer Mode off removes neither VMM nor libvirt.
 - Agent Mode requires observed loopback health and a selected model. Goose uses
   ChairLift's isolated profile; knowledge searches go online. Package presence
   does not prove a window opened.

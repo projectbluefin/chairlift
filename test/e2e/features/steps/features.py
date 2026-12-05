@@ -67,6 +67,11 @@ def _calls(context):
         return []
 
 
+def _flatpak_capability(context):
+    caps = getattr(context, "launch_env", {}).get("CHAIRLIFT_CAPABILITIES", "")
+    return "flatpak" in caps.split(",")
+
+
 @step("I capture the Developer Mode detail evidence")
 def step_capture_developer_detail(context):
     from wayland_remote import screenshot
@@ -407,11 +412,18 @@ def step_direct_developer_activity(context):
     want = ["Developer Access"]
     if not _developer_initial(context):
         want.append("Dev Container CLI")
-    group = _groups(context, "Setup Activity")[0]
-    rows = atspi.find_all(group, lambda node: atspi.role(node) in atspi.ROW_ROLES
-                         and atspi.name(node) and atspi.name(node) != "Setup Progress")
-    assert [atspi.name(row) for row in rows] == want, atspi.describe(rows)
-    for row in rows:
+        if _flatpak_capability(context):
+            want.append("Virtual Machine Manager")
+
+    def rows():
+        group = _groups(context, "Setup Activity")[0]
+        return atspi.find_all(group, lambda node: atspi.role(node) in atspi.ROW_ROLES
+                              and atspi.name(node) and atspi.name(node) != "Setup Progress")
+
+    # A later stage row appears when its worker starts, after the one before
+    # it settled; poll so the inventory is not read mid-dispatch.
+    assert atspi.poll(lambda: [atspi.name(row) for row in rows()] == want), atspi.describe(rows())
+    for row in rows():
         assert "Preview" in atspi.all_text_under(row), f"{atspi.name(row)!r} was not marked Preview"
 
 
@@ -420,6 +432,8 @@ def step_docker_stage_inventory(context):
     want = ["Tools and Service", "Verify Setup", "VS Code Setup"]
     if not _developer_initial(context):
         want = ["Developer Access", *want, "Dev Container CLI"]
+        if _flatpak_capability(context):
+            want.append("Virtual Machine Manager")
 
     def titles():
         group = _groups(context, "Setup Activity")[0]
@@ -475,6 +489,18 @@ def step_devcontainer_preview(context):
     except FileNotFoundError:
         brew_calls = []
     assert not [c for c in brew_calls if c[:1] == ["install"]], "a dry run executed brew install"
+
+
+@then("the Virtual Machine Manager setup is previewed only when enabling")
+def step_vmm_preview(context):
+    if not _flatpak_capability(context):
+        return
+    line = "[DRY-RUN] Would set up Virtual Machine Manager"
+    if _developer_initial(context):
+        assert not atspi.poll(lambda: line in _log(context), timeout=2), \
+            "disabling Developer Mode previewed Virtual Machine Manager setup"
+    else:
+        assert atspi.poll(lambda: line in _log(context)), f"chairlift.log never contained {line!r}"
 
 
 @then("the Developer Mode switch returns to its restored state")

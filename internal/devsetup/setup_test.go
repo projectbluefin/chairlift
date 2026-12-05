@@ -146,18 +146,19 @@ func TestCanceledContextDoesNotDispatchGrant(t *testing.T) {
 }
 
 func TestPostStagesRespectsPromotionPreviewAndOptIns(t *testing.T) {
-	all := PostOptions{Homebrew: true, InstallPulp: true, StageFeeds: true, InstallApps: true, Collections: true}
+	all := PostOptions{Homebrew: true, Flatpak: true, InstallPulp: true, StageFeeds: true, InstallApps: true, Collections: true}
 	for _, tc := range []struct {
 		name               string
 		preview, promotion bool
 		options            PostOptions
 		want               []Stage
 	}{
-		{"confirmed promotion", false, true, all, []Stage{Devcontainer, Pulp, Feeds, Apps}},
+		{"confirmed promotion", false, true, all, []Stage{Devcontainer, VMM, Pulp, Feeds, Apps}},
 		{"no promotion", false, false, all, nil},
-		{"preview", true, true, all, []Stage{Devcontainer}},
-		{"defaults", false, true, PostOptions{Homebrew: true, Collections: true}, []Stage{Devcontainer}},
+		{"preview", true, true, all, []Stage{Devcontainer, VMM}},
+		{"defaults", false, true, PostOptions{Homebrew: true, Flatpak: true, Collections: true}, []Stage{Devcontainer, VMM}},
 		{"no tools", false, true, PostOptions{}, nil},
+		{"VMM only", false, true, PostOptions{Flatpak: true}, []Stage{VMM}},
 		{"Pulp only", false, true, PostOptions{InstallPulp: true}, []Stage{Pulp}},
 		{"feeds only", false, true, PostOptions{StageFeeds: true}, []Stage{Feeds}},
 		{"apps unavailable", false, true, PostOptions{InstallApps: true}, nil},
@@ -174,12 +175,12 @@ func TestPostStagesRespectsPromotionPreviewAndOptIns(t *testing.T) {
 }
 
 func TestOptionalFailuresNeverUndoGrantedAccess(t *testing.T) {
-	for _, failed := range []Stage{Devcontainer, Pulp, Feeds, Apps} {
+	for _, failed := range []Stage{Devcontainer, VMM, Pulp, Feeds, Apps} {
 		t.Run(string(failed), func(t *testing.T) {
 			var grants int
 			failure := errors.New("optional install failed")
 			var tasks []Task
-			for _, stage := range PostStages(false, true, PostOptions{Homebrew: true, InstallPulp: true, StageFeeds: true, InstallApps: true, Collections: true}) {
+			for _, stage := range PostStages(false, true, PostOptions{Homebrew: true, Flatpak: true, InstallPulp: true, StageFeeds: true, InstallApps: true, Collections: true}) {
 				tasks = append(tasks, Task{Stage: stage, Optional: true, Run: func() error {
 					if stage == failed {
 						return failure
@@ -188,7 +189,7 @@ func TestOptionalFailuresNeverUndoGrantedAccess(t *testing.T) {
 				}})
 			}
 			result := Run(context.Background(), Request{ChangeDeveloper: true, EnableDeveloper: true}, func() error { grants++; return nil }, tasks, nil, func(Stage, Status) {})
-			if grants != 1 || !result.Developer || !result.Promoted || !errors.Is(result.Err, failure) || len(result.Completed) != 4 || result.Completed[failed] {
+			if grants != 1 || !result.Developer || !result.Promoted || !errors.Is(result.Err, failure) || len(result.Completed) != 5 || result.Completed[failed] {
 				t.Fatalf("grants=%d result=%+v", grants, result)
 			}
 		})

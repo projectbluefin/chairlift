@@ -253,8 +253,12 @@ leaves GNOME preferences unchanged.
 and virtual machines, and use USB and serial hardware, without being asked for permission each time. It needs
 your administrator password, and takes effect after you log out and back in.
 Switching it on also installs the Dev Container CLI (`devcontainer`) when
-Homebrew is available; if that install fails you are told, and developer access
-stays on.
+Homebrew is available and, on Flatpak-capable machines, sets up Virtual Machine
+Manager with its QEMU add-on and default connections (only when it has none
+yet). It also prepares the local modular libvirt daemon where those units are
+installed. A failed install appears in the setup activity; a libvirt problem
+never undoes the access you were granted, and neither is removed when Developer
+Mode is turned off.
 A distribution may also configure it to install the Pulp feed reader and stage
 a curated list of developer feeds in your home folder once you switch it on —
 both are off by default, and turning Developer Mode back off never removes the
