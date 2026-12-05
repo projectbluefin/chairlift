@@ -471,6 +471,30 @@ func RefBranch(ref string) (string, error) {
 	return parts[len(parts)-1], nil
 }
 
+// AppRefAndOrigin returns the installed ref ("app/ID/ARCH/BRANCH") and remote
+// origin for appID in the requested installation scope.
+func AppRefAndOrigin(appID string, user bool) (ref, origin string, err error) {
+	flag := installationFlag(user)
+	refOut, err := runFlatpakCommand("info", flag, "--show-ref", appID)
+	if err != nil {
+		return "", "", err
+	}
+	originOut, err := runFlatpakCommand("info", flag, "--show-origin", appID)
+	if err != nil {
+		return "", "", err
+	}
+	return strings.TrimSpace(refOut), strings.TrimSpace(originOut), nil
+}
+
+// RunCommand executes a command inside an installed Flatpak's sandbox:
+// `flatpak run --command=<command> <appID> [args...]`.
+func RunCommand(ctx context.Context, appID, command string, args ...string) (string, error) {
+	cmdArgs := make([]string, 0, 3+len(args))
+	cmdArgs = append(cmdArgs, "run", "--command="+command, appID)
+	cmdArgs = append(cmdArgs, args...)
+	return runFlatpakCommandCtx(ctx, cmdArgs...)
+}
+
 // Update updates a Flatpak application, or all applications when appID is
 // empty. It runs under ctx so a caller that started the command as one phase
 // of a larger run — Update All, for example — can cancel the whole run and

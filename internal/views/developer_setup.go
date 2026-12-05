@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/homebrew"
 	"github.com/projectbluefin/chairlift/internal/views/bundleview"
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
+	"github.com/projectbluefin/chairlift/internal/vmm"
 )
 
 func addSetupContents(row *adw.ExpanderRow, title, subtitle string) *adw.ActionRow {
@@ -123,7 +125,11 @@ func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
 // developerPostTasks snapshots config on the GTK thread. These run in the
 // original worker, so its gate and activity stay busy until all opt-ins settle.
 func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task {
-	options := devsetup.PostOptions{Homebrew: uh.capabilities[capability.Homebrew], Collections: uh.collectionsAvailable()}
+	options := devsetup.PostOptions{
+		Homebrew:    uh.capabilities[capability.Homebrew],
+		Flatpak:     uh.capabilities[capability.Flatpak],
+		Collections: uh.collectionsAvailable(),
+	}
 	if group := uh.config.GetGroupConfig("features_page", "dx_group"); group != nil {
 		options.InstallPulp, options.StageFeeds, options.InstallApps = group.InstallPulp, group.StageFeeds, group.InstallDevApps
 	}
@@ -135,6 +141,12 @@ func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task 
 			task.Run = uh.withUpdateShellAdmission("Installing the Dev Container CLI", func() error {
 				return homebrew.Install(devsetup.DevcontainerPackage, false)
 			})
+		case devsetup.VMM:
+			task.Run = func() error {
+				ctx, cancel := context.WithTimeout(context.Background(), vmm.SetupTimeout)
+				defer cancel()
+				return vmm.Provision(ctx)
+			}
 		case devsetup.Pulp:
 			task.Run = developerfeeds.Provision
 		case devsetup.Feeds:

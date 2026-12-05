@@ -231,7 +231,26 @@ func runDevGroups(ctx context.Context, invocation ubluehelper.Invocation) {
 	if err != nil {
 		fatal(err.Error())
 	}
+	if invocation.Command == ubluehelper.CommandDXEnable {
+		if err := ubluehelper.ApplyVirtualization(ctx, runVirtCapture, invocation.DryRun, os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "virtualization: %v\n", err)
+		}
+	}
 	fmt.Println(ubluehelper.DevGroupsAppliedLine(invocation.Command, applied, account.Username))
+}
+
+func runVirtCapture(ctx context.Context, name string, args ...string) (string, error) {
+	if name == "virsh" || name == "firewall-cmd" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return string(out), nil
 }
 
 // runRestart restarts the machine. It is the last thing this process does on
