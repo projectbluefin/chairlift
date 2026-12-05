@@ -240,7 +240,7 @@ func TestApplyASUSService(t *testing.T) {
 		want := []string{
 			"/usr/bin/systemctl enable --now asusd.service",
 			"/usr/bin/udevadm control --reload",
-			"/usr/bin/udevadm trigger",
+			"/usr/bin/udevadm trigger --subsystem-match=platform --sysname-match=asus-nb-wmi",
 		}
 		if strings.Join(calls, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("calls = %v, want %v", calls, want)
@@ -335,4 +335,46 @@ func TestApplyASUSService(t *testing.T) {
 			t.Fatalf("calls = %v, want %v", calls, want)
 		}
 	})
+}
+
+// TestApplyASUSServiceTriggersScopedPlatform asserts the udevadm trigger is scoped
+// to the asus-nb-wmi platform device the udev rule targets, and never issued
+// unbounded (a bare `udevadm trigger`).
+func TestApplyASUSServiceTriggersScopedPlatform(t *testing.T) {
+	var triggerArgs []string
+	err := ApplyASUSService(
+		context.Background(),
+		Invocation{Command: CommandASUSEnable},
+		func(_ context.Context, unit string) (string, error) {
+			if unit == "asusd.service" {
+				return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
+			}
+			return "", errors.New("missing")
+		},
+		func(_ context.Context, unit string) bool {
+			return unit == "asusd.service"
+		},
+		func(p string) (string, error) { return p, nil },
+		validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
+		func(_ context.Context, _ io.Writer, name string, args ...string) error {
+			if name == ASUSUdevadmPath && len(args) > 0 && args[0] == "trigger" {
+				triggerArgs = append(triggerArgs, strings.Join(args, " "))
+			}
+			return nil
+		},
+		&bytes.Buffer{},
+	)
+	if err != nil {
+		t.Fatalf("ApplyASUSService enable error = %v", err)
+	}
+	if len(triggerArgs) != 1 {
+		t.Fatalf("expected exactly one trigger call, got %v", triggerArgs)
+	}
+	if triggerArgs[0] == "trigger" {
+		t.Fatalf("trigger must be scoped, got unbounded %q", triggerArgs[0])
+	}
+	if !strings.Contains(triggerArgs[0], "--subsystem-match=platform") ||
+		!strings.Contains(triggerArgs[0], "--sysname-match=asus-nb-wmi") {
+		t.Fatalf("trigger %q must scope to the asus-nb-wmi platform device", triggerArgs[0])
+	}
 }

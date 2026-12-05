@@ -1,7 +1,9 @@
 package hardware
 
 import (
+	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"log"
@@ -48,6 +50,11 @@ const (
 
 	dconfNaturalScrollPath = "/org/gnome/desktop/peripherals/mouse/natural-scroll"
 	dconfTextScalingPath   = "/org/gnome/desktop/interface/text-scaling-factor"
+
+	// dconfPreviousPrefix stores the user's prior value under a chairlift
+	// namespace so a toggle can restore it when turned off instead of leaving
+	// the key empty.
+	dconfPreviousPrefix = "/projectbluefin/chairlift/hardware/previous-"
 )
 
 // ASUSState describes the observed ASUS laptop enablement state.
@@ -648,7 +655,13 @@ func LinkFrameworkWallpapers(homeDir, brewPrefix string) error {
 	}
 
 	bgRewriteRe := regexp.MustCompile(`/[^<"]*/\.local/share/backgrounds/framework/`)
-	replacement := filepath.ToSlash(bgDest) + "/"
+	// Escape the replacement as XML (it is written into <filename> elements) so
+	// a path containing &, < or > does not corrupt the document, and feed it to
+	// ReplaceAllLiteralString so a $ in the path (e.g. $HOME) is treated literally
+	// rather than as a regex group reference.
+	var esc bytes.Buffer
+	xml.Escape(&esc, []byte(filepath.ToSlash(bgDest)+"/"))
+	replacement := esc.String()
 	if props, err := os.ReadDir(filepath.Join(latestDir, "gnome-background-properties")); err == nil {
 		for _, prop := range props {
 			if prop.IsDir() || !strings.HasSuffix(prop.Name(), ".xml") {
@@ -659,7 +672,7 @@ func LinkFrameworkWallpapers(homeDir, brewPrefix string) error {
 			if err != nil {
 				return err
 			}
-			updated := bgRewriteRe.ReplaceAllString(string(raw), replacement)
+			updated := bgRewriteRe.ReplaceAllLiteralString(string(raw), replacement)
 			dest := filepath.Join(propsDest, prop.Name())
 			tmp := fmt.Sprintf("%s.tmp.%d", dest, os.Getpid())
 			if err := os.WriteFile(tmp, []byte(updated), 0o644); err != nil {
@@ -751,17 +764,41 @@ func setDconfToggle(ctx context.Context, d oemDeps, path, onValue string, enable
 		}
 		return nil
 	}
+	storagePath := dconfPreviousPrefix + label
 	if enabled {
-		out, err := d.command(ctx, "dconf", "write", path, onValue)
-		if err != nil {
+		// Remember the user's current value before overwriting it, so it can be
+		// restored when the toggle is turned off again. Ignore a read error: with
+		// no session bus dconf prints an error line, which must not be stored as
+		// the user's previous value.
+		prev, readErr := d.command(ctx, "dconf", "read", path)
+		if cur := strings.TrimSpace(prev); readErr == nil && cur != "" && cur != onValue {
+			if _, err := d.command(ctx, "dconf", "write", storagePath, cur); err != nil {
+				return fmt.Errorf("storing previous %s: %w", label, err)
+			}
+		} else {
+			// Nothing worth remembering: clear any stale saved value so a later
+			// disable cannot restore something the user no longer had.
+			_, _ = d.command(ctx, "dconf", "reset", storagePath)
+		}
+		if out, err := d.command(ctx, "dconf", "write", path, onValue); err != nil {
 			return fmt.Errorf("writing %s: %w: %s", label, err, strings.TrimSpace(out))
 		}
 		return nil
 	}
-	out, err := d.command(ctx, "dconf", "reset", path)
-	if err != nil {
+	if out, err := d.command(ctx, "dconf", "reset", path); err != nil {
 		return fmt.Errorf("resetting %s: %w: %s", label, err, strings.TrimSpace(out))
 	}
+	// Restore the value the user had before this toggle, if one was saved. Ignore
+	// a read error for the same reason as above.
+	prev, readErr := d.command(ctx, "dconf", "read", storagePath)
+	if cur := strings.TrimSpace(prev); readErr == nil && cur != "" {
+		if out, err := d.command(ctx, "dconf", "write", path, cur); err != nil {
+			return fmt.Errorf("restoring previous %s: %w: %s", label, err, strings.TrimSpace(out))
+		}
+	}
+	// The saved value has been restored (or was never set): drop it so it cannot
+	// be applied again on a later enable/disable cycle.
+	_, _ = d.command(ctx, "dconf", "reset", storagePath)
 	return nil
 }
 
