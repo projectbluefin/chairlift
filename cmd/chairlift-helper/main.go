@@ -392,7 +392,7 @@ func runASUS(ctx context.Context, invocation ubluehelper.Invocation) {
 		return err == nil && strings.Contains(string(output), unit)
 	}
 	if err := ubluehelper.ApplyASUSService(
-		ctx, invocation, readExecStart, unitExists, filepath.EvalSymlinks, os.Lstat, runCapture, os.Stdout,
+		ctx, invocation, readExecStart, unitExists, filepath.EvalSymlinks, os.Lstat, os.ReadDir, runCapture, os.Stdout,
 	); err != nil {
 		fatal(err.Error())
 	}
