@@ -218,6 +218,42 @@ func TestValidateASUSDataDirChecksSymlinkTargetTree(t *testing.T) {
 		}
 	})
 
+	t.Run("rejects a user-owned or writable ancestor of the symlink target", func(t *testing.T) {
+		deep := root + "/lib/sub/profiles"
+		resolve := func(p string) (string, error) {
+			if p == link {
+				return deep, nil
+			}
+			return p, nil
+		}
+		lstatAncestor := func(ancestor string, info fakeASUSFileInfo) func(string) (fs.FileInfo, error) {
+			return func(path string) (fs.FileInfo, error) {
+				switch path {
+				case link:
+					return fakeASUSFileInfo{mode: os.ModeSymlink | 0o777, uid: 0}, nil
+				case ancestor:
+					return info, nil
+				}
+				return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 0}, nil
+			}
+		}
+		for name, tc := range map[string]struct {
+			ancestor string
+			info     fakeASUSFileInfo
+			wantErr  bool
+		}{
+			"user-owned direct parent":  {root + "/lib/sub", fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 1000}, true},
+			"user-owned distant parent": {root + "/lib", fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 1000}, true},
+			"group-writable parent":     {root + "/lib", fakeASUSFileInfo{mode: os.ModeDir | 0o775, uid: 0}, true},
+			"root-owned parents":        {root + "/lib", fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 0}, false},
+		} {
+			err := ValidateASUSDataDir(resolve, lstatAncestor(tc.ancestor, tc.info), readDir)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("%s: error = %v, wantErr %v", name, err, tc.wantErr)
+			}
+		}
+	})
+
 	t.Run("validates a symlink that redirects at share", func(t *testing.T) {
 		redirect := data + "/redirect"
 		readDir := func(path string) ([]fs.DirEntry, error) {

@@ -27,8 +27,8 @@ const (
 // ValidateASUSDataDir checks the tree the root asusd service reads through
 // ASUSD_DATA_DIR (<root>/share/asusd). <root>/share, <root>/share/asusd and
 // every entry below asusd must be owned by uid 0 and not group- or
-// other-writable. Symlinks must stay inside <root>, and their resolved target
-// and target subtree are checked as if they lived at the link's path, so a
+// other-writable. Symlinks must stay inside <root>, and their resolved target,
+// the target's ancestors up to <root>, and the target subtree are checked as if they lived at the link's path, so a
 // symlinked directory cannot smuggle in a writable entry; an expanded set
 // bounds symlink cycles. A missing data directory is accepted because asusd creates
 // it itself as root. The rest of <root>/share is not walked, because asusd
@@ -80,6 +80,18 @@ func ValidateASUSDataDir(
 			}
 			if targetStat, ok := targetInfo.Sys().(*syscall.Stat_t); !ok || targetStat.Uid != 0 || targetInfo.Mode().Perm()&0o022 != 0 {
 				return fmt.Errorf("unsafe asusd data path %s: symlink target %s must be root-owned and not group- or world-writable", path, target)
+			}
+			// The target's parents decide who can swap the target out, so every
+			// directory between <root> and the target is held to the same rules.
+			// <root> itself is checked by ValidateASUSService.
+			for dir := filepath.Dir(target); dir != root && strings.HasPrefix(dir, root+"/"); dir = filepath.Dir(dir) {
+				dirInfo, err := lstat(dir)
+				if err != nil {
+					return fmt.Errorf("checking asusd data path %s target ancestor %s: %w", path, dir, err)
+				}
+				if dirStat, ok := dirInfo.Sys().(*syscall.Stat_t); !ok || dirStat.Uid != 0 || dirInfo.Mode().Perm()&0o022 != 0 {
+					return fmt.Errorf("unsafe asusd data path %s: symlink target ancestor %s must be root-owned and not group- or world-writable", path, dir)
+				}
 			}
 			// asusd reads whatever the link resolves to, so the target's own
 			// subtree is held to the same rules.
