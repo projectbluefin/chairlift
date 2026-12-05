@@ -33,26 +33,24 @@ const (
 )
 
 type deps struct {
-	dryRun             bool
-	listUserApps       func() ([]flatpak.Application, error)
-	listSystemApps     func() ([]flatpak.Application, error)
-	listUserRuntimes   func() ([]flatpak.Application, error)
-	listSystemRuntimes func() ([]flatpak.Application, error)
-	appRefAndOrigin    func(appID string, user bool) (ref, origin string, err error)
-	installFromRemote  func(appID, remote string, user bool) error
-	runCommand         func(ctx context.Context, appID, command string, args ...string) (string, error)
+	dryRun            bool
+	listUserApps      func() ([]flatpak.Application, error)
+	listSystemApps    func() ([]flatpak.Application, error)
+	appRefAndOrigin   func(appID string, user bool) (ref, origin string, err error)
+	refInstalled      func(ctx context.Context, appID, arch, branch string, user bool) (bool, error)
+	installFromRemote func(appID, remote string, user bool) error
+	runCommand        func(ctx context.Context, appID, command string, user bool, args ...string) (string, error)
 }
 
 func defaultDeps() deps {
 	return deps{
-		dryRun:             dryrun.Enabled(),
-		listUserApps:       flatpak.ListUserApplications,
-		listSystemApps:     flatpak.ListSystemApplications,
-		listUserRuntimes:   flatpak.ListUserRuntimes,
-		listSystemRuntimes: flatpak.ListSystemRuntimes,
-		appRefAndOrigin:    flatpak.AppRefAndOrigin,
-		installFromRemote:  flatpak.InstallFromRemote,
-		runCommand:         flatpak.RunCommand,
+		dryRun:            dryrun.Enabled(),
+		listUserApps:      flatpak.ListUserApplications,
+		listSystemApps:    flatpak.ListSystemApplications,
+		appRefAndOrigin:   flatpak.AppRefAndOrigin,
+		refInstalled:      flatpak.RefInstalled,
+		installFromRemote: flatpak.InstallFromRemote,
+		runCommand:        flatpak.RunCommand,
 	}
 }
 
@@ -161,6 +159,9 @@ func provisionWith(ctx context.Context, d deps) error {
 	if err != nil {
 		return fmt.Errorf("listing user flatpaks: %w", err)
 	}
+	// An existing user-scope copy wins over a system one: its settings and
+	// sandbox belong to this account, and installing a system copy beside it
+	// would leave two applications that disagree.
 	userScope := hasID(userApps, AppID)
 
 	if !userScope {
@@ -175,32 +176,30 @@ func provisionWith(ctx context.Context, d deps) error {
 		}
 	}
 
-	var runtimes []flatpak.Application
-	if userScope {
-		runtimes, err = d.listUserRuntimes()
-	} else {
-		runtimes, err = d.listSystemRuntimes()
-	}
+	ref, origin, err := d.appRefAndOrigin(AppID, userScope)
 	if err != nil {
-		return fmt.Errorf("listing runtimes: %w", err)
+		return fmt.Errorf("inspecting %s: %w", AppID, err)
+	}
+	parts := strings.Split(ref, "/")
+	if len(parts) != 4 || parts[0] != "app" || parts[1] != AppID || parts[2] == "" || parts[3] == "" || origin == "" {
+		return fmt.Errorf("could not identify installed Virtual Machine Manager (ref=%q, origin=%q)", ref, origin)
 	}
 
-	if !hasID(runtimes, QEMUAddonID) {
-		ref, origin, err := d.appRefAndOrigin(AppID, userScope)
-		if err != nil {
-			return fmt.Errorf("inspecting %s: %w", AppID, err)
-		}
-		parts := strings.Split(ref, "/")
-		if len(parts) != 4 || parts[0] != "app" || parts[1] != AppID || parts[2] == "" || parts[3] == "" || origin == "" {
-			return fmt.Errorf("could not identify installed Virtual Machine Manager (ref=%q, origin=%q)", ref, origin)
-		}
-		addonRef := fmt.Sprintf("runtime/%s/%s/%s", QEMUAddonID, parts[2], parts[3])
+	// The add-on must match the application's architecture and branch: a QEMU
+	// extension from another branch or architecture shares its ID but is not
+	// the runtime this VMM build will use.
+	addonRef := fmt.Sprintf("runtime/%s/%s/%s", QEMUAddonID, parts[2], parts[3])
+	installed, err := d.refInstalled(ctx, QEMUAddonID, parts[2], parts[3], userScope)
+	if err != nil {
+		return fmt.Errorf("listing installed runtimes: %w", err)
+	}
+	if !installed {
 		if err := d.installFromRemote(addonRef, origin, userScope); err != nil {
 			return fmt.Errorf("installing %s: %w", QEMUAddonID, err)
 		}
 	}
 
-	existingOut, err := d.runCommand(ctx, AppID, "gsettings", "get", ConnectionsSchema, "uris")
+	existingOut, err := d.runCommand(ctx, AppID, "gsettings", userScope, "get", ConnectionsSchema, "uris")
 	if err != nil {
 		return fmt.Errorf("reading VMM connections: %w", err)
 	}
@@ -216,14 +215,14 @@ func provisionWith(ctx context.Context, d deps) error {
 	uris := []string{SystemURI, SessionURI}
 	autoconnect := []string{SystemURI}
 
-	if _, err := d.runCommand(ctx, AppID, "gsettings", "set", ConnectionsSchema, "uris", FormatGVariantStringList(uris)); err != nil {
+	if _, err := d.runCommand(ctx, AppID, "gsettings", userScope, "set", ConnectionsSchema, "uris", FormatGVariantStringList(uris)); err != nil {
 		return fmt.Errorf("setting VMM uris: %w", err)
 	}
-	if _, err := d.runCommand(ctx, AppID, "gsettings", "set", ConnectionsSchema, "autoconnect", FormatGVariantStringList(autoconnect)); err != nil {
+	if _, err := d.runCommand(ctx, AppID, "gsettings", userScope, "set", ConnectionsSchema, "autoconnect", FormatGVariantStringList(autoconnect)); err != nil {
 		return fmt.Errorf("setting VMM autoconnect: %w", err)
 	}
 
-	gotURIsOut, err := d.runCommand(ctx, AppID, "gsettings", "get", ConnectionsSchema, "uris")
+	gotURIsOut, err := d.runCommand(ctx, AppID, "gsettings", userScope, "get", ConnectionsSchema, "uris")
 	if err != nil {
 		return fmt.Errorf("verifying VMM uris: %w", err)
 	}
@@ -232,7 +231,7 @@ func provisionWith(ctx context.Context, d deps) error {
 		return fmt.Errorf("verifying VMM uris: %w", err)
 	}
 
-	gotAutoOut, err := d.runCommand(ctx, AppID, "gsettings", "get", ConnectionsSchema, "autoconnect")
+	gotAutoOut, err := d.runCommand(ctx, AppID, "gsettings", userScope, "get", ConnectionsSchema, "autoconnect")
 	if err != nil {
 		return fmt.Errorf("verifying VMM autoconnect: %w", err)
 	}

@@ -486,11 +486,13 @@ func AppRefAndOrigin(appID string, user bool) (ref, origin string, err error) {
 	return strings.TrimSpace(refOut), strings.TrimSpace(originOut), nil
 }
 
-// RunCommand executes a command inside an installed Flatpak's sandbox:
-// `flatpak run --command=<command> <appID> [args...]`.
-func RunCommand(ctx context.Context, appID, command string, args ...string) (string, error) {
-	cmdArgs := make([]string, 0, 3+len(args))
-	cmdArgs = append(cmdArgs, "run", "--command="+command, appID)
+// RunCommand executes a command inside an installed Flatpak in the requested
+// installation scope: `flatpak run [--user|--system] --command=<command>
+// <appID> [args...]`. The scope is explicit because an app installed in both
+// installations leaves `flatpak run` with two candidates.
+func RunCommand(ctx context.Context, appID, command string, user bool, args ...string) (string, error) {
+	cmdArgs := make([]string, 0, 4+len(args))
+	cmdArgs = append(cmdArgs, "run", installationFlag(user), "--command="+command, appID)
 	cmdArgs = append(cmdArgs, args...)
 	return runFlatpakCommandCtx(ctx, cmdArgs...)
 }
@@ -849,6 +851,19 @@ func installedRefs(ctx context.Context, user bool) (map[string]installedRef, err
 		refs[refKey(appID, strings.TrimSpace(fields[1]), strings.TrimSpace(fields[2]))] = ref
 	}
 	return refs, nil
+}
+
+// RefInstalled reports whether the exact ID/ARCH/BRANCH ref is installed in
+// the requested scope. It reads the same `--all` inventory the update check
+// uses, so a runtime extension the default listing hides still counts, and an
+// extension from another branch or architecture does not.
+func RefInstalled(ctx context.Context, applicationID, arch, branch string, user bool) (bool, error) {
+	refs, err := installedRefs(ctx, user)
+	if err != nil {
+		return false, err
+	}
+	_, ok := refs[refKey(applicationID, arch, branch)]
+	return ok, nil
 }
 
 // parseAltID pulls the OCI alternative image digest out of the `options`

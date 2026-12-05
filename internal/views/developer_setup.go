@@ -142,11 +142,11 @@ func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task 
 				return homebrew.Install(devsetup.DevcontainerPackage, false)
 			})
 		case devsetup.VMM:
-			task.Run = func() error {
+			task.Run = uh.withUpdateShellAdmission("Setting up Virtual Machine Manager", func() error {
 				ctx, cancel := context.WithTimeout(context.Background(), vmm.SetupTimeout)
 				defer cancel()
 				return vmm.Provision(ctx)
-			}
+			})
 		case devsetup.Pulp:
 			task.Run = developerfeeds.Provision
 		case devsetup.Feeds:
@@ -167,12 +167,12 @@ func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task 
 	return tasks
 }
 
-// errHomebrewBusy reports a setup step that did not start because the update
+// errSetupBusy reports a setup step that did not start because the update
 // shell already owns the machine. Its task stays retryable, like every other
 // optional setup failure.
-var errHomebrewBusy = errors.New("homebrew is busy; try again after the current update or cleanup finishes")
+var errSetupBusy = errors.New("another update or cleanup is running; try again when it finishes")
 
-// withUpdateShellAdmission admits one Homebrew install into the same mutation
+// withUpdateShellAdmission admits one package mutation into the same mutation
 // admission Free Up Space and the update run use, so `brew cleanup` cannot
 // start beside it (#817). The task runs in a worker and the admission lives
 // on the GTK main thread, so the worker hands both transitions there and
@@ -184,7 +184,7 @@ func (uh *UserHome) withUpdateShellAdmission(title string, run func() error) fun
 		admitted := make(chan bool, 1)
 		sgtk.RunOnMainThread(func() { admitted <- uh.updateShell.beginMutation(title) })
 		if !<-admitted {
-			return errHomebrewBusy
+			return errSetupBusy
 		}
 		defer func() {
 			released := make(chan struct{})

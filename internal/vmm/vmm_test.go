@@ -49,20 +49,21 @@ func TestFormatGVariantStringList(t *testing.T) {
 }
 
 type fakeVMMHost struct {
-	userApps       []flatpak.Application
-	systemApps     []flatpak.Application
-	userRuntimes   []flatpak.Application
-	systemRuntimes []flatpak.Application
-	appRef         string
-	appOrigin      string
-	uris           string
-	autoconnect    string
-	ignoreSets     bool
-	installs       []string
+	userApps      []flatpak.Application
+	systemApps    []flatpak.Application
+	installed     map[string]bool // "user:" or "system:" + ID/ARCH/BRANCH
+	appRef        string
+	appOrigin     string
+	uris          string
+	autoconnect   string
+	ignoreSets    bool
+	installs      []string
+	commandScopes []bool
 }
 
 func newFakeVMMHost() *fakeVMMHost {
 	return &fakeVMMHost{
+		installed:   map[string]bool{},
 		appRef:      "app/org.virt_manager.virt-manager/x86_64/stable",
 		appOrigin:   "flathub",
 		uris:        "@as []",
@@ -72,13 +73,18 @@ func newFakeVMMHost() *fakeVMMHost {
 
 func (f *fakeVMMHost) deps(dryRun bool) deps {
 	return deps{
-		dryRun:             dryRun,
-		listUserApps:       func() ([]flatpak.Application, error) { return f.userApps, nil },
-		listSystemApps:     func() ([]flatpak.Application, error) { return f.systemApps, nil },
-		listUserRuntimes:   func() ([]flatpak.Application, error) { return f.userRuntimes, nil },
-		listSystemRuntimes: func() ([]flatpak.Application, error) { return f.systemRuntimes, nil },
+		dryRun:         dryRun,
+		listUserApps:   func() ([]flatpak.Application, error) { return f.userApps, nil },
+		listSystemApps: func() ([]flatpak.Application, error) { return f.systemApps, nil },
 		appRefAndOrigin: func(appID string, user bool) (string, string, error) {
 			return f.appRef, f.appOrigin, nil
+		},
+		refInstalled: func(_ context.Context, appID, arch, branch string, user bool) (bool, error) {
+			scope := "system"
+			if user {
+				scope = "user"
+			}
+			return f.installed[scope+":"+appID+"/"+arch+"/"+branch], nil
 		},
 		installFromRemote: func(appID, remote string, user bool) error {
 			scope := "system"
@@ -88,7 +94,8 @@ func (f *fakeVMMHost) deps(dryRun bool) deps {
 			f.installs = append(f.installs, scope+":"+remote+":"+appID)
 			return nil
 		},
-		runCommand: func(_ context.Context, appID, command string, args ...string) (string, error) {
+		runCommand: func(_ context.Context, appID, command string, user bool, args ...string) (string, error) {
+			f.commandScopes = append(f.commandScopes, user)
 			if appID != AppID || command != "gsettings" {
 				return "", fmt.Errorf("unexpected sandbox command: %s %s %v", appID, command, args)
 			}
@@ -116,6 +123,18 @@ func (f *fakeVMMHost) deps(dryRun bool) deps {
 	}
 }
 
+func assertCommandScopes(t *testing.T, host *fakeVMMHost, want bool) {
+	t.Helper()
+	if len(host.commandScopes) == 0 {
+		t.Fatal("no sandbox command ran")
+	}
+	for i, scope := range host.commandScopes {
+		if scope != want {
+			t.Fatalf("sandbox command %d used user=%v, want user=%v", i, scope, want)
+		}
+	}
+}
+
 func TestProvisionFreshInstall(t *testing.T) {
 	host := newFakeVMMHost()
 	if err := provisionWith(context.Background(), host.deps(false)); err != nil {
@@ -134,6 +153,7 @@ func TestProvisionFreshInstall(t *testing.T) {
 	if host.autoconnect != "['qemu:///system']" {
 		t.Errorf("autoconnect = %q, want system", host.autoconnect)
 	}
+	assertCommandScopes(t, host, false)
 }
 
 func TestProvisionUserScopeVMM(t *testing.T) {
@@ -151,12 +171,17 @@ func TestProvisionUserScopeVMM(t *testing.T) {
 	if !slices.Equal(host.installs, wantInstalls) {
 		t.Errorf("installs = %v, want %v", host.installs, wantInstalls)
 	}
+	assertCommandScopes(t, host, true)
+}
+
+func addonKey(scope, arch, branch string) string {
+	return scope + ":" + QEMUAddonID + "/" + arch + "/" + branch
 }
 
 func TestProvisionAddonAlreadyInstalled(t *testing.T) {
 	host := newFakeVMMHost()
 	host.systemApps = []flatpak.Application{{ApplicationID: AppID}}
-	host.systemRuntimes = []flatpak.Application{{ApplicationID: QEMUAddonID}}
+	host.installed[addonKey("system", "x86_64", "stable")] = true
 
 	if err := provisionWith(context.Background(), host.deps(false)); err != nil {
 		t.Fatalf("provisionWith failed: %v", err)
@@ -166,10 +191,38 @@ func TestProvisionAddonAlreadyInstalled(t *testing.T) {
 	}
 }
 
+func TestProvisionAddonOnAnotherBranchIsNotTheAddon(t *testing.T) {
+	host := newFakeVMMHost()
+	host.systemApps = []flatpak.Application{{ApplicationID: AppID}}
+	host.installed[addonKey("system", "x86_64", "beta")] = true
+
+	if err := provisionWith(context.Background(), host.deps(false)); err != nil {
+		t.Fatalf("provisionWith failed: %v", err)
+	}
+	want := []string{"system:flathub:runtime/" + QEMUAddonID + "/x86_64/stable"}
+	if !slices.Equal(host.installs, want) {
+		t.Errorf("installs = %v, want %v", host.installs, want)
+	}
+}
+
+func TestProvisionAddonInAnotherScopeIsNotTheAddon(t *testing.T) {
+	host := newFakeVMMHost()
+	host.systemApps = []flatpak.Application{{ApplicationID: AppID}}
+	host.installed[addonKey("user", "x86_64", "stable")] = true
+
+	if err := provisionWith(context.Background(), host.deps(false)); err != nil {
+		t.Fatalf("provisionWith failed: %v", err)
+	}
+	want := []string{"system:flathub:runtime/" + QEMUAddonID + "/x86_64/stable"}
+	if !slices.Equal(host.installs, want) {
+		t.Errorf("installs = %v, want %v", host.installs, want)
+	}
+}
+
 func TestProvisionExistingConnectionsPreserved(t *testing.T) {
 	host := newFakeVMMHost()
 	host.systemApps = []flatpak.Application{{ApplicationID: AppID}}
-	host.systemRuntimes = []flatpak.Application{{ApplicationID: QEMUAddonID}}
+	host.installed[addonKey("system", "x86_64", "stable")] = true
 	host.uris = "['qemu+ssh://example.com/system']"
 	host.autoconnect = "['qemu+ssh://example.com/system']"
 
@@ -187,7 +240,7 @@ func TestProvisionExistingConnectionsPreserved(t *testing.T) {
 func TestProvisionPersistenceVerificationFailed(t *testing.T) {
 	host := newFakeVMMHost()
 	host.systemApps = []flatpak.Application{{ApplicationID: AppID}}
-	host.systemRuntimes = []flatpak.Application{{ApplicationID: QEMUAddonID}}
+	host.installed[addonKey("system", "x86_64", "stable")] = true
 	host.ignoreSets = true
 
 	err := provisionWith(context.Background(), host.deps(false))
