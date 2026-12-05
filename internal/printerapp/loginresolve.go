@@ -244,7 +244,7 @@ func ResolveUSBPrintersAtLogin(ctx context.Context) error {
 
 // withDeviceLine returns unit with its AddDevice= lines replaced by the one
 // RenderUnit would write for devicePath, in the place RenderUnit writes it:
-// before PublishPort=, or straight after [Container] in a unit without one.
+// before Network=host, or straight after [Container] in a unit without one.
 // ok is false for a unit with neither, which is not one ChairLift wrote.
 func withDeviceLine(unit, devicePath string) (string, bool) {
 	lines := strings.SplitAfter(unit, "\n")
@@ -256,7 +256,7 @@ func withDeviceLine(unit, devicePath string) (string, bool) {
 	}
 	insertAt := -1
 	for i, line := range kept {
-		if strings.HasPrefix(line, "PublishPort=") {
+		if strings.TrimSpace(line) == "Network=host" {
 			insertAt = i
 			break
 		}

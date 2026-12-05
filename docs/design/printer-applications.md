@@ -9,16 +9,28 @@ anything.
 
 ## Network boundary
 
-PAPPL's web administration is unauthenticated. Units publish only
-`127.0.0.1:<port>:<port>`, never host networking or a LAN address. IPP and web
-administration are available only on this computer; DNS-SD inside the container
-does not advertise a usable LAN printer. There is no pkexec route, privileged
-container or image layering.
+PAPPL's web administration is unauthenticated. Units run on host networking
+with PAPPL itself bound to loopback:
+`Network=host` plus `Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost`, never
+`PublishPort=`. Publishing a loopback port did not make the peer loopback, so
+PAPPL 1.4.13 answered setup with 400 and administration with 403; the
+application's own listener now enforces the boundary. IPP and web
+administration are available only on this computer; no LAN address is served.
+Readiness reads the host's listening sockets for the app's port and stops a
+unit if anything other than `127.0.0.1` or `::1` is bound, which fails closed
+on an image that ignores the variable. Existing `PublishPort=` units are not
+rewritten in the background: the row flags the old form, and turning the family
+off and on — or a driver update from the unified update run — rewrites the unit
+through the verified install path, which also moves it to a freshly
+signature-verified image; a failed verification or loopback check puts the
+previous unit back and starts it again, or removes a fresh one. The network
+trade-off is recorded in
+[ADR-0026](../adr/0026-printer-apps-host-network-loopback-listener.md), which
+amends [ADR-0020](../adr/0020-printer-apps-loopback-only-on-moving-stable-tag.md).
 
 Physical printing is not established by service readiness. HPLIP plugin
 consent remains an interactive image-side web flow, not a headless ChairLift
-action. The network trade-off is recorded in
-[ADR-0020](../adr/0020-printer-apps-loopback-only-on-moving-stable-tag.md).
+action.
 
 ## USB printer passthrough
 
@@ -117,7 +129,9 @@ Dry-run logs intended mutations without verification, writes or service commands
 
 A unit's presence means configured, not ready. The row separately observes
 systemd and classifies failures using service properties, journal output and the
-installed image. A failed configured service stays switchable off. Systemd
+installed image. An active service must also prove its network boundary: the
+host's listeners on the app's port are loopback-only, or the unit is stopped and
+reported failed. A failed configured service stays switchable off. Systemd
 active is not proof of working hardware, IPP health or successful printing.
 
 [`printers_page.go`](../../internal/views/printers_page.go) owns GTK wiring;

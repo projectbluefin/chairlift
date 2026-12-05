@@ -26,8 +26,9 @@ def printers(context):
 
 @stub("printers-running")
 def printers_running(context):
-    """Ghostscript enabled and running: its quadlet exists and systemctl
-    answers the service active, so the row offers its working Manage button
+    """Ghostscript enabled and running: its quadlet exists, systemctl answers
+    the service active, and ss reports the loopback listener the readiness
+    check requires (ADR-0026), so the row offers its working Manage button
     while the other families stay off (#671)."""
     directory = quadlet_dir(context)
     os.makedirs(directory, exist_ok=True)
@@ -36,6 +37,8 @@ def printers_running(context):
         handle.write(
             "[Container]\n"
             "Image=ghcr.io/projectbluefin/ghostscript-printer-app:stable\n"
-            "PublishPort=127.0.0.1:18010:18010\n"
+            "Network=host\n"
+            "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n"
         )
     recorder(context, "systemctl", body='case "$2" in is-active) echo active ;; esac\nexit 0\n')
+    recorder(context, "ss", body='echo "LISTEN 0 4096 127.0.0.1:18010 0.0.0.0:*"\n')

@@ -54,7 +54,8 @@ func TestEveryAppRendersAStartableUnit(t *testing.T) {
 			"Image=" + app.Family.Image,
 			"ContainerName=" + app.ContainerName(),
 			"WantedBy=default.target",
-			"PublishPort=127.0.0.1:" + strconv.Itoa(app.Port()) + ":" + strconv.Itoa(app.Port()),
+			"Network=host",
+			"Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost",
 			"Environment=PORT=" + strconv.Itoa(app.Port()),
 			"UserNS=keep-id:uid=65532,gid=65532",
 			// The first start pulls the image inside the start job, which is
@@ -66,15 +67,28 @@ func TestEveryAppRendersAStartableUnit(t *testing.T) {
 			}
 		}
 
-		// ADR-0020: PAPPL's web admin is unauthenticated, so the unit never
-		// joins the host network and never publishes on anything but loopback.
-		if strings.Contains(unit, "Network=host") {
-			t.Errorf("%s unit uses host networking:\n%s", app.UnitName(), unit)
+		// ADR-0026: host networking is paired with PAPPL's own loopback
+		// listener, never a published port that PAPPL rejects as non-loopback.
+		if strings.Contains(unit, "PublishPort=") {
+			t.Errorf("%s unit still publishes a port:\n%s", app.UnitName(), unit)
 		}
-		for _, line := range strings.Split(unit, "\n") {
-			if strings.HasPrefix(line, "PublishPort=") && !strings.HasPrefix(line, "PublishPort=127.0.0.1:") {
-				t.Errorf("%s unit publishes beyond loopback: %q", app.UnitName(), line)
-			}
+	}
+}
+
+// Host networking and the loopback listener are one boundary: a unit that
+// joined the host network without restricting PAPPL's listener would expose
+// unauthenticated IPP and web administration to the LAN.
+func TestHostNetworkNeverRendersWithoutTheLoopbackListener(t *testing.T) {
+	for _, f := range Families() {
+		unit := RenderUnit(Select(f))
+		hasNetwork := strings.Contains(unit, "\nNetwork=host\n")
+		hasListen := strings.Contains(unit, "\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n")
+		if hasNetwork != hasListen {
+			t.Errorf("%s: Network=host = %t, loopback listener = %t; they must ship together:\n%s",
+				f.ID, hasNetwork, hasListen, unit)
+		}
+		if !hasNetwork || !hasListen {
+			t.Errorf("%s unit does not restrict PAPPL to loopback:\n%s", f.ID, unit)
 		}
 	}
 }
@@ -267,10 +281,20 @@ func stubUnitDir(t *testing.T) (dir string, calls *[]string) {
 		recorded = append(recorded, strings.Join(args, " "))
 		return nil
 	}
+	// installVerified proves the listener after every start, so the stub host
+	// answers active on loopback. The probe's query is not a mutation and is
+	// not recorded; tests that care override this.
 	runSystemctlOutput = func(_ context.Context, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "is-active" {
+			return "active", nil
+		}
 		recorded = append(recorded, strings.Join(args, " "))
 		return "", nil
 	}
+	previousHosts, previousGrace := listenerHosts, listenerGrace
+	listenerHosts = func(context.Context, int) ([]string, error) { return []string{"127.0.0.1"}, nil }
+	listenerGrace = 0
+	t.Cleanup(func() { listenerHosts, listenerGrace = previousHosts, previousGrace })
 	return tmp, &recorded
 }
 
@@ -304,30 +328,37 @@ func TestEnableWritesVerifiedDigestAndStartsWithoutAutoUpdate(t *testing.T) {
 	}
 }
 
-// A failed reload or start rolls a fresh install back.
+// A failed reload or start rolls a fresh install back. A reload that failed
+// never started anything, so the rollback stops no service; a failed start
+// does, because its container may be running.
 func TestEnableRollsBackAFreshUnitOnFailure(t *testing.T) {
-	for _, failing := range []string{"start", "daemon-reload"} {
-		t.Run(failing, func(t *testing.T) {
+	app := Select(Families()[0])
+	for _, tc := range []struct {
+		failing string
+		want    []string
+	}{
+		{"daemon-reload", []string{"daemon-reload", "daemon-reload"}},
+		{"start", []string{"daemon-reload", "start " + app.ServiceName(), "stop " + app.ServiceName(), "daemon-reload"}},
+	} {
+		t.Run(tc.failing, func(t *testing.T) {
 			dir, calls := stubUnitDir(t)
 			runSystemctl = func(_ context.Context, args ...string) error {
 				*calls = append(*calls, strings.Join(args, " "))
-				if args[0] == failing {
+				if args[0] == tc.failing {
 					return errors.New("refused")
 				}
 				return nil
 			}
 
-			app := Select(Families()[0])
 			if err := Enable(context.Background(), app); err == nil {
-				t.Fatalf("Enable returned no error when %s failed", failing)
+				t.Fatalf("Enable returned no error when %s failed", tc.failing)
 			}
 
 			if _, err := os.Stat(filepath.Join(dir, app.UnitName())); !os.IsNotExist(err) {
 				t.Error("a failed Enable left its quadlet on disk")
 			}
-			n := len(*calls)
-			if n < 2 || (*calls)[n-2] != "stop "+app.ServiceName() || (*calls)[n-1] != "daemon-reload" {
-				t.Errorf("systemctl calls = %v, want a stop then daemon-reload rollback", *calls)
+			if got := strings.Join(*calls, "|"); got != strings.Join(tc.want, "|") {
+				t.Errorf("systemctl calls = %q, want %q", got, strings.Join(tc.want, "|"))
 			}
 		})
 	}
@@ -641,9 +672,12 @@ func TestWebAdminURLDerivesFromAppPort(t *testing.T) {
 			t.Errorf("app %s WebAdminURL = %q, want %q", f.ID, got, want)
 		}
 		unit := RenderUnit(app)
-		wantPublish := fmt.Sprintf("PublishPort=127.0.0.1:%d:%d", app.Port(), app.Port())
-		if !strings.Contains(unit, wantPublish) {
-			t.Errorf("app %s rendered unit missing %q", f.ID, wantPublish)
+		wantListen := "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n"
+		if !strings.Contains(unit, wantListen) {
+			t.Errorf("app %s rendered unit missing %q", f.ID, wantListen)
+		}
+		if strings.Contains(unit, "PublishPort=") {
+			t.Errorf("app %s rendered unit still publishes a port:\n%s", f.ID, unit)
 		}
 	}
 }

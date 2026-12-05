@@ -35,8 +35,21 @@ func TestObserveReadsTheUnit(t *testing.T) {
 	}
 }
 
+// stubListeners makes the readiness check see exactly these local addresses
+// and removes its wait for a just-started application to bind.
+func stubListeners(t *testing.T, hosts ...string) {
+	t.Helper()
+	previousHosts, previousGrace, previousPoll := listenerHosts, listenerGrace, listenerPoll
+	listenerHosts = func(context.Context, int) ([]string, error) { return hosts, nil }
+	listenerGrace, listenerPoll = 0, 0
+	t.Cleanup(func() {
+		listenerHosts, listenerGrace, listenerPoll = previousHosts, previousGrace, previousPoll
+	})
+}
+
 func TestProbeActiveReturnsTheStateWordNotTheExitStatus(t *testing.T) {
 	_, _ = stubUnitDir(t)
+	stubListeners(t, "127.0.0.1")
 	app := Select(Families()[1])
 
 	cases := []struct {
@@ -83,8 +96,88 @@ func TestProbeActiveReturnsTheStateWordNotTheExitStatus(t *testing.T) {
 	}
 }
 
+// An old image on host networking binds 0.0.0.0 and unauthenticated IPP would
+// be on the LAN: readiness stops the unit and never reports it ready.
+func TestProbeActiveStopsAUnitListeningBeyondLoopback(t *testing.T) {
+	_, calls := stubUnitDir(t)
+	stubListeners(t, "0.0.0.0")
+	app := Select(Families()[1])
+	runSystemctlOutput = func(context.Context, ...string) (string, error) { return "active", nil }
+
+	word, err := ProbeActive(context.Background(), app)
+	if word != "failed" {
+		t.Errorf("ProbeActive = %q, want failed for a non-loopback listener", word)
+	}
+	if err == nil {
+		t.Error("ProbeActive returned no error for a non-loopback listener")
+	}
+	if got, want := strings.Join(*calls, "|"), "stop "+app.ServiceName(); got != want {
+		t.Errorf("systemctl calls = %q, want %q", got, want)
+	}
+	if state := Resolve(Facts{Capable: true, UnitPresent: true, Checked: true, Active: word}); state != StateFailed {
+		t.Errorf("Resolve after the check = %v, want %v", state, StateFailed)
+	}
+}
+
+// PAPPL bound to localhost may have one listener per address family; either
+// loopback is acceptable, and both together are ready.
+func TestProbeActiveAcceptsLoopbackListeners(t *testing.T) {
+	_, calls := stubUnitDir(t)
+	stubListeners(t, "127.0.0.1", "::1")
+	app := Select(Families()[1])
+	runSystemctlOutput = func(context.Context, ...string) (string, error) { return "active", nil }
+
+	word, err := ProbeActive(context.Background(), app)
+	if err != nil || word != "active" {
+		t.Fatalf("ProbeActive = %q, %v; want active on loopback", word, err)
+	}
+	if len(*calls) != 0 {
+		t.Errorf("a loopback-only unit was stopped: %v", *calls)
+	}
+}
+
+// The listener question is the safety boundary: a check that cannot be made
+// must not leave the unit running unverified.
+func TestProbeActiveStopsWhenListenersCannotBeChecked(t *testing.T) {
+	_, calls := stubUnitDir(t)
+	previous := listenerHosts
+	listenerHosts = func(context.Context, int) ([]string, error) { return nil, errors.New("ss missing") }
+	listenerGrace = 0
+	t.Cleanup(func() { listenerHosts = previous; listenerGrace = 5 * time.Second })
+	app := Select(Families()[1])
+	runSystemctlOutput = func(context.Context, ...string) (string, error) { return "active", nil }
+
+	word, err := ProbeActive(context.Background(), app)
+	if word != "failed" || err == nil {
+		t.Errorf("ProbeActive = %q, %v; want failed when listeners cannot be read", word, err)
+	}
+	if got, want := strings.Join(*calls, "|"), "stop "+app.ServiceName(); got != want {
+		t.Errorf("systemctl calls = %q, want %q", got, want)
+	}
+}
+
+func TestListenerHostsFromSSKeepsOnlyTheAppPort(t *testing.T) {
+	output := strings.Join([]string{
+		"LISTEN 0 4096 127.0.0.1:18030 0.0.0.0:*",
+		"LISTEN 0 4096 [::1]:18030 [::]:*",
+		"LISTEN 0 4096 0.0.0.0:180300 0.0.0.0:*",
+		"LISTEN 0 4096 *:631 0.0.0.0:*",
+	}, "\n")
+	got := listenerHostsFromSS(output, 18030)
+	want := []string{"127.0.0.1", "::1"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("listenerHostsFromSS = %v, want %v", got, want)
+	}
+
+	wildcard := listenerHostsFromSS("LISTEN 0 4096 *:18030 *:*\nLISTEN 0 4096 [::]:18030 [::]:*", 18030)
+	if strings.Join(wildcard, ",") != "*,::" {
+		t.Errorf("listenerHostsFromSS wildcards = %v, want the wildcard addresses", wildcard)
+	}
+}
+
 func TestWaitSettledLeavesTransitionalStatesAndStopsAtTheLimit(t *testing.T) {
 	_, _ = stubUnitDir(t)
+	stubListeners(t, "127.0.0.1")
 	app := Select(Families()[2])
 	previousPoll := settlePoll
 	settlePoll = 0
@@ -185,5 +278,30 @@ func TestLegacyUnitRecognisesOnlyAutoUpdatingUnits(t *testing.T) {
 	}
 	if InstalledBeforeVerification(app) {
 		t.Fatal("turning the family off and on again did not replace the auto-updating unit")
+	}
+}
+
+// A unit that still publishes its port serves a broken setup page, so the row
+// needs to say so; the current form does not.
+func TestPublishedPortDetectionReadsTheUnitForm(t *testing.T) {
+	dir, _ := stubUnitDir(t)
+	app := Select(Families()[2])
+	if InstalledWithPublishedPort(app) {
+		t.Fatal("a missing unit reported a published port")
+	}
+	if err := os.WriteFile(filepath.Join(dir, app.UnitName()), []byte(RenderUnit(app)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if InstalledWithPublishedPort(app) {
+		t.Error("the current host-network unit reported a published port")
+	}
+	legacy := strings.Replace(RenderUnit(app),
+		"Network=host\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n",
+		"PublishPort=127.0.0.1:18040:18040\n", 1)
+	if err := os.WriteFile(filepath.Join(dir, app.UnitName()), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !InstalledWithPublishedPort(app) {
+		t.Error("a published-port unit was not reported")
 	}
 }

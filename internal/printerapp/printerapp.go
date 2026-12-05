@@ -116,12 +116,13 @@ func (a App) Port() int {
 }
 
 // WebAdminURL is where the running application's own web page answers: the
-// page a person adds printers on and manages them from. It is the app's
-// published port on localhost, so it exists on this computer only — the unit
-// publishes that port on 127.0.0.1 (ADR-0020), and PAPPL's web administration
-// is unauthenticated, so there is deliberately no other address for it.
-// It is the one owner of this address: the row's subtitle names the same page
-// (pageview.PrinterAppSubtitle) and a gate holds the two together.
+// page a person adds printers on and manages them from. It is the app's port
+// on localhost, so it exists on this computer only — the application runs on
+// host networking with PAPPL bound to loopback (ADR-0026), and PAPPL's web
+// administration is unauthenticated, so there is deliberately no other
+// address for it. It is the one owner of this address: the row's subtitle
+// names the same page (pageview.PrinterAppSubtitle) and a gate holds the two
+// together.
 func (a App) WebAdminURL() string {
 	return fmt.Sprintf("http://localhost:%d/", a.Port())
 }
@@ -242,10 +243,15 @@ func ApplyOverrides(images map[string]string) error {
 
 // RenderUnit returns the quadlet .container file for one printer application.
 //
-// The container's IPP and web-admin port is published on 127.0.0.1 only
-// (ADR-0020): PAPPL's web administration is unauthenticated, so it must never
-// be reachable from the LAN. The trade-off is that only this computer can
-// print to it and its DNS-SD advertisement stays inside the container.
+// The application runs on host networking with PAPPL itself bound to localhost
+// (ADR-0026, amending ADR-0020): IPP and the web administration are reachable
+// only from this computer, and nothing listens on the LAN. PAPPL's listen
+// address enforces that boundary, not a published port — PAPPL 1.4.13 rejects
+// a request whose peer is not loopback whatever address the port was published
+// on, so a rootless PublishPort= unit answered setup with 400 and admin with
+// 403 (issue #965). installVerified checks the host's listeners for this port
+// after every start and stops a unit whose image ignored the variable.
+//
 // The caller supplies a signature-verified digest. No registry auto-update
 // label is emitted. The state volume is bind-mounted read-write so the
 // printer's cached driver state persists across enable/disable.
@@ -261,7 +267,11 @@ func RenderUnit(app App) string {
 	fmt.Fprintf(&b, "Environment=PORT=%d\n", app.Port())
 	b.WriteString("UserNS=keep-id:uid=65532,gid=65532\n")
 	b.WriteString(deviceLine(app.DevicePath))
-	fmt.Fprintf(&b, "PublishPort=127.0.0.1:%d:%d\n", app.Port(), app.Port())
+	// Host networking for the host's IPP/DNS-SD stack, with the application's
+	// own listener restricted to loopback: the pair is the boundary, so never
+	// emit one without the other.
+	b.WriteString("Network=host\n")
+	b.WriteString("Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n")
 	// Quadlet's Volume= key passes its value through verbatim; podman 6 does
 	// not unwrap the quotes a %q directive would add, so the mount options end
 	// up as `z"` and podman rejects them (issue #814). Write it unquoted —
@@ -604,27 +614,67 @@ func installVerified(ctx context.Context, app App, action string) error {
 		return err
 	}
 
-	_, statErr := os.Stat(path)
-	existed := statErr == nil
-	// rollback undoes a fresh install. The stop matters once start has
-	// succeeded: without it a removed unit would leave its container running.
-	rollback := func() error {
-		if existed {
-			return nil
+	prior, readErr := os.ReadFile(path)
+	existed := true
+	if readErr != nil {
+		// An unreadable existing unit cannot be snapshotted for rollback, and
+		// treating it as a fresh install would let the rollback delete it.
+		if !errors.Is(readErr, os.ErrNotExist) {
+			return readErr
 		}
-		// A cancelled start may still have queued a systemd job. Give cleanup
-		// its own bounded lifetime and retain the unit until stopping is proven.
+		existed = false
+	}
+	// rollback undoes this call and returns cause joined with whatever went
+	// wrong while trying. serviceTouched says whether the action that may have
+	// started a container was reached; a failed reload never was, so the
+	// running service is left alone. Rollback runs on its own bounded
+	// lifetime, because the caller's context may already be cancelled and a
+	// cancelled start may still have queued a systemd job.
+	rollback := func(cause error, serviceTouched bool) error {
 		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
 		defer cancel()
-		if err := runSystemctl(rollbackCtx, "stop", app.ServiceName()); err != nil {
-			if verifyErr := verifyStopped(rollbackCtx, app.ServiceName(), err); verifyErr != nil {
-				return fmt.Errorf("printerapp: rollback: %w", verifyErr)
+		errs := []error{cause}
+		stopped := true
+		if serviceTouched {
+			if err := runSystemctl(rollbackCtx, "stop", app.ServiceName()); err != nil {
+				if verifyErr := verifyStopped(rollbackCtx, app.ServiceName(), err); verifyErr != nil {
+					errs = append(errs, fmt.Errorf("printerapp: rollback: %w", verifyErr))
+					stopped = false
+				}
 			}
 		}
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("printerapp: rollback: remove unit: %w", err)
+		if !existed {
+			// A fresh install keeps its unit until stopping is proven: it is
+			// the only handle on a container that may still be running.
+			if serviceTouched && !stopped {
+				return errors.Join(errs...)
+			}
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				return errors.Join(append(errs, fmt.Errorf("printerapp: rollback: remove unit: %w", err))...)
+			}
+			return errors.Join(append(errs, runSystemctl(rollbackCtx, "daemon-reload"))...)
 		}
-		return runSystemctl(rollbackCtx, "daemon-reload")
+		// A pre-existing unit is restored even when stopping could not be
+		// proven, so the next start cannot pick up a unit this call wrote and
+		// never proved safe.
+		if err := writeAtomic(path, prior); err != nil {
+			return errors.Join(append(errs, fmt.Errorf("printerapp: rollback: restore unit: %w", err))...)
+		}
+		if err := runSystemctl(rollbackCtx, "daemon-reload"); err != nil {
+			return errors.Join(append(errs, fmt.Errorf("printerapp: rollback: reload restored unit: %w", err))...)
+		}
+		if !serviceTouched || !stopped {
+			return errors.Join(errs...)
+		}
+		if err := runSystemctl(rollbackCtx, "start", app.ServiceName()); err != nil {
+			return errors.Join(append(errs, fmt.Errorf("printerapp: rollback: start the restored unit: %w", err))...)
+		}
+		// The restored unit was never proven safe either; the probe stops it
+		// when it cannot show a loopback listener.
+		if _, err := ProbeActive(rollbackCtx, app); err != nil {
+			errs = append(errs, fmt.Errorf("printerapp: rollback: restored unit: %w", err))
+		}
+		return errors.Join(errs...)
 	}
 
 	if err := writeAtomic(path, []byte(RenderUnit(app))); err != nil {
@@ -632,10 +682,22 @@ func installVerified(ctx context.Context, app App, action string) error {
 	}
 
 	if err := runSystemctl(ctx, "daemon-reload"); err != nil {
-		return errors.Join(err, rollback())
+		return rollback(err, false)
 	}
 	if err := runSystemctl(ctx, action, app.ServiceName()); err != nil {
-		return errors.Join(err, rollback())
+		return rollback(err, true)
+	}
+	// An active unit is still only safe when PAPPL listens on loopback: on
+	// host networking an image that ignored PRINTER_APP_LISTEN_HOSTNAME serves
+	// unauthenticated IPP and administration to the LAN. Prove it here, where
+	// every interactive start path passes, rather than leaving it to whoever
+	// looks next.
+	word, err := WaitSettled(ctx, app, listenerGrace)
+	if err == nil && word != "active" {
+		err = fmt.Errorf("printerapp: %s is %q after %s", app.ServiceName(), word, action)
+	}
+	if err != nil {
+		return rollback(err, true)
 	}
 	// The family already runs; a login unit that could not be written
 	// costs only the lookup at the next login, so it is logged rather than

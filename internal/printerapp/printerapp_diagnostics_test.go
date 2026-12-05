@@ -241,6 +241,7 @@ func TestPrinterAppDiagnoseCoversEveryFailureClass(t *testing.T) {
 
 func TestPrinterAppProbeDiagnosticsWithStubbedCommands(t *testing.T) {
 	_, _ = stubUnitDir(t)
+	stubListeners(t, "127.0.0.1")
 	app := Select(Families()[0])
 	if err := Enable(context.Background(), app); err != nil {
 		t.Fatalf("Enable: %v", err)

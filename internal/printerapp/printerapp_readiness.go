@@ -3,7 +3,11 @@ package printerapp
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
+	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -87,22 +91,155 @@ func InstalledBeforeVerification(app App) bool {
 	return false
 }
 
+// InstalledWithPublishedPort reports whether the installed unit still
+// publishes its port, the form ADR-0026 replaced. PAPPL 1.4.13 answers such a
+// unit's setup page with 400 and its administration with 403, so the row says
+// how to rewrite it: turning the family off and on writes the current form, and
+// a driver update does the same. It reads one small file and is safe on the GTK
+// main thread.
+func InstalledWithPublishedPort(app App) bool {
+	path, err := UnitPath(app)
+	if err != nil {
+		return false
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	inContainer := false
+	for _, line := range strings.Split(string(content), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			inContainer = line == "[Container]"
+			continue
+		}
+		if inContainer && strings.HasPrefix(line, "PublishPort=") {
+			return true
+		}
+	}
+	return false
+}
+
 // ProbeActive asks systemd whether the app's service is running and returns
 // its is-active word: "active", "activating", "inactive", "failed", and so
 // on. systemctl exits non-zero for anything but active, so the exit status
 // is not the answer; the word is. Output that is not a single word is not a
 // state — it is systemctl explaining why it could not answer (no user
 // manager, no bus) — and is returned as the error instead.
+//
+// An active service is also checked against the host's listening sockets:
+// on host networking, an image that ignores PRINTER_APP_LISTEN_HOSTNAME would
+// serve unauthenticated IPP and web administration to the LAN. Any listener
+// on the app's port that is not 127.0.0.1 or ::1 stops the unit and answers
+// "failed"; a check that cannot be made fails closed the same way. installVerified
+// makes the same check after every start it performs, and every page probe
+// applies it to whatever systemd already runs.
 func ProbeActive(ctx context.Context, app App) (string, error) {
 	output, err := runSystemctlOutput(ctx, "is-active", app.ServiceName())
 	word := strings.TrimSpace(output)
-	if word != "" && !strings.ContainsAny(word, " \t\r\n") {
+	if word == "" || strings.ContainsAny(word, " \t\r\n") {
+		if err != nil {
+			return "", err
+		}
+		return "", errors.New("systemctl is-active gave no answer")
+	}
+	if word != "active" {
 		return word, nil
 	}
-	if err != nil {
-		return "", err
+	if err := requireLoopbackOnly(ctx, app); err != nil {
+		log.Printf("printerapp: %s failed its loopback-only check: %v", app.ServiceName(), err)
+		return "failed", err
 	}
-	return "", errors.New("systemctl is-active gave no answer")
+	return word, nil
+}
+
+// listenerHosts is a seam for the host's listening sockets on one port. Each
+// entry is the local address exactly as ss reports it: "127.0.0.1", "::1",
+// "0.0.0.0", "::" or "*".
+var listenerHosts = ssListenerHosts
+
+// listenerGrace bounds how long ProbeActive waits for a just-active service
+// to bind its port before treating the unit as unusable. An active container
+// whose application has not opened its listener is not ready either.
+var listenerGrace = 5 * time.Second
+
+// listenerPoll is how often the listeners are re-read during listenerGrace.
+var listenerPoll = 250 * time.Millisecond
+
+// ssListenerHosts asks ss which local addresses are listening on port.
+// -H drops the header and -l/-t/-n limit the answer to TCP listening sockets
+// with numeric addresses. The "sport = :<port>" filter is ss's own expression,
+// so an unrelated port cannot be mistaken for this application's.
+func ssListenerHosts(ctx context.Context, port int) ([]string, error) {
+	output, err := runCommand(ctx, "ss", "-Hltn", fmt.Sprintf("sport = :%d", port))
+	if err != nil {
+		return nil, fmt.Errorf("ss: %s: %w", strings.TrimSpace(output), err)
+	}
+	return listenerHostsFromSS(output, port), nil
+}
+
+// listenerHostsFromSS parses one ss output line per listening socket and
+// returns the local host of every socket bound to port. The local address is
+// the first field that ends in ":<port>"; the peer address follows it and a
+// token such as ":180300" does not match ":18030".
+func listenerHostsFromSS(output string, port int) []string {
+	suffix := ":" + strconv.Itoa(port)
+	var hosts []string
+	for _, line := range strings.Split(output, "\n") {
+		for _, field := range strings.Fields(line) {
+			if !strings.HasSuffix(field, suffix) {
+				continue
+			}
+			host, parsedPort, err := net.SplitHostPort(field)
+			if err != nil || parsedPort != strconv.Itoa(port) {
+				continue
+			}
+			hosts = append(hosts, host)
+			break
+		}
+	}
+	return hosts
+}
+
+// requireLoopbackOnly verifies that every socket listening on the app's port
+// is loopback, waiting briefly for a just-started application to bind. A
+// listener anywhere else means the image does not honour
+// PRINTER_APP_LISTEN_HOSTNAME=localhost; on host networking that exposes
+// unauthenticated IPP printing and web administration to the LAN, so the unit
+// is stopped. The same failure closes a check that cannot be made at all.
+func requireLoopbackOnly(ctx context.Context, app App) error {
+	deadline := time.Now().Add(listenerGrace)
+	for {
+		hosts, err := listenerHosts(ctx, app.Port())
+		if err != nil {
+			return stopUnsafeUnit(ctx, app, fmt.Errorf("checking listeners on port %d: %w", app.Port(), err))
+		}
+		if len(hosts) > 0 {
+			for _, host := range hosts {
+				if host != "127.0.0.1" && host != "::1" {
+					return stopUnsafeUnit(ctx, app, fmt.Errorf("port %d listens on %q, which is not loopback", app.Port(), host))
+				}
+			}
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return stopUnsafeUnit(ctx, app, fmt.Errorf("nothing listens on port %d", app.Port()))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(listenerPoll):
+		}
+	}
+}
+
+// stopUnsafeUnit stops a service whose network boundary could not be proven
+// and returns cause so the readiness answer is a failure, never ready.
+func stopUnsafeUnit(ctx context.Context, app App, cause error) error {
+	if err := runSystemctl(ctx, "stop", app.ServiceName()); err != nil {
+		return fmt.Errorf("%w; stopping the unit also failed: %v", cause, err)
+	}
+	return fmt.Errorf("%w; unit stopped", cause)
 }
 
 // settlePoll is how often WaitSettled re-asks while the service is still
