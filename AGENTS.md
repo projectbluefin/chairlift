@@ -43,6 +43,9 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
   image references or usernames in helper argv. Extend the existing helper's
   closed command vocabulary, validate all argv, and cover accepted and rejected
   installed dispatch in E2E. Helpers derive targets and the invoking account.
+  `asus-enable` fails closed unless the installed `/opt/ublue-asusctl` binaries
+  and the `<root>/share/asusd` tree the root daemon loads are root-owned, not
+  group- or world-writable, and free of symlinks that leave that root.
 - `internal/pkexec` owns escalation naming and dismissed-auth classification;
   `internal/helperexec` owns invocation journaling. OS staging goes through
   `internal/bootc` and `internal/stageexec`, never a second upgrade route.

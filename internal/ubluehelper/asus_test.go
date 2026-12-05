@@ -105,6 +105,25 @@ func TestValidateASUSDataDir(t *testing.T) {
 			false,
 		},
 		{
+			"symlink inside root pointing at a user-owned target",
+			func(path string) (fs.FileInfo, error) {
+				switch path {
+				case file:
+					return fakeASUSFileInfo{mode: os.ModeSymlink | 0o777, uid: 0}, nil
+				case "/opt/ublue-asusctl/lib/x":
+					return fakeASUSFileInfo{mode: 0o644, uid: 1000}, nil
+				}
+				return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 0}, nil
+			},
+			func(p string) (string, error) {
+				if p == file {
+					return "/opt/ublue-asusctl/lib/x", nil
+				}
+				return p, nil
+			},
+			true,
+		},
+		{
 			"missing data directory",
 			func(path string) (fs.FileInfo, error) {
 				if path == data {
@@ -123,6 +142,137 @@ func TestValidateASUSDataDir(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestValidateASUSDataDirIgnoresUnrelatedShareEntries pins that only the tree
+// asusd reads is validated: a user-owned file elsewhere under <root>/share
+// must not block enabling the service.
+func TestValidateASUSDataDirIgnoresUnrelatedShareEntries(t *testing.T) {
+	lstat := func(path string) (fs.FileInfo, error) {
+		if path == "/opt/ublue-asusctl/share/doc" {
+			return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 1000}, nil
+		}
+		return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 0}, nil
+	}
+	readDir := func(path string) ([]fs.DirEntry, error) {
+		if path == "/opt/ublue-asusctl/share" {
+			return []fs.DirEntry{fakeASUSDirEntry{"doc"}}, nil
+		}
+		return nil, nil
+	}
+	err := ValidateASUSDataDir(
+		func(p string) (string, error) { return p, nil },
+		lstat,
+		readDir,
+	)
+	if err != nil {
+		t.Fatalf("ValidateASUSDataDir error = %v, want nil", err)
+	}
+}
+
+// TestValidateASUSDataDirChecksSymlinkTargetTree pins that a symlink cannot
+// redirect asusd at a subtree that is not itself validated.
+func TestValidateASUSDataDirChecksSymlinkTargetTree(t *testing.T) {
+	const (
+		root   = "/opt/ublue-asusctl"
+		data   = root + "/share/asusd"
+		link   = data + "/profiles"
+		target = root + "/lib/profiles"
+	)
+	readDir := func(path string) ([]fs.DirEntry, error) {
+		switch path {
+		case data:
+			return []fs.DirEntry{fakeASUSDirEntry{"profiles"}}, nil
+		case target:
+			return []fs.DirEntry{fakeASUSDirEntry{"default.ron"}}, nil
+		}
+		return nil, nil
+	}
+	resolve := func(p string) (string, error) {
+		if p == link {
+			return target, nil
+		}
+		return p, nil
+	}
+	lstatWithChild := func(uid uint32) func(string) (fs.FileInfo, error) {
+		return func(path string) (fs.FileInfo, error) {
+			switch path {
+			case link:
+				return fakeASUSFileInfo{mode: os.ModeSymlink | 0o777, uid: 0}, nil
+			case target + "/default.ron":
+				return fakeASUSFileInfo{mode: 0o644, uid: uid}, nil
+			}
+			return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 0}, nil
+		}
+	}
+
+	t.Run("rejects a user-owned entry inside a symlinked directory", func(t *testing.T) {
+		if err := ValidateASUSDataDir(resolve, lstatWithChild(1000), readDir); err == nil {
+			t.Fatal("expected rejection for a user-owned entry reached through a symlinked directory")
+		}
+	})
+
+	t.Run("accepts a root-owned target subtree", func(t *testing.T) {
+		if err := ValidateASUSDataDir(resolve, lstatWithChild(0), readDir); err != nil {
+			t.Fatalf("ValidateASUSDataDir error = %v", err)
+		}
+	})
+
+	t.Run("validates a symlink that redirects at share", func(t *testing.T) {
+		redirect := data + "/redirect"
+		readDir := func(path string) ([]fs.DirEntry, error) {
+			switch path {
+			case data:
+				return []fs.DirEntry{fakeASUSDirEntry{"redirect"}}, nil
+			case root + "/share":
+				return []fs.DirEntry{fakeASUSDirEntry{"doc"}}, nil
+			}
+			return nil, nil
+		}
+		resolve := func(p string) (string, error) {
+			if p == redirect {
+				return root + "/share", nil
+			}
+			return p, nil
+		}
+		lstat := func(path string) (fs.FileInfo, error) {
+			switch path {
+			case redirect:
+				return fakeASUSFileInfo{mode: os.ModeSymlink | 0o777, uid: 0}, nil
+			case root + "/share/doc":
+				return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 1000}, nil
+			}
+			return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 0}, nil
+		}
+		if err := ValidateASUSDataDir(resolve, lstat, readDir); err == nil {
+			t.Fatal("expected rejection for a user-owned entry reached through a symlink to share")
+		}
+	})
+
+	t.Run("terminates on a symlink back to the data directory", func(t *testing.T) {
+		loop := data + "/loop"
+		readDir := func(path string) ([]fs.DirEntry, error) {
+			if path == data {
+				return []fs.DirEntry{fakeASUSDirEntry{"loop"}}, nil
+			}
+			return nil, nil
+		}
+		resolve := func(p string) (string, error) {
+			if p == loop {
+				return data, nil
+			}
+			return p, nil
+		}
+		lstat := func(path string) (fs.FileInfo, error) {
+			if path == loop {
+				return fakeASUSFileInfo{mode: os.ModeSymlink | 0o777, uid: 0}, nil
+			}
+			return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 0}, nil
+		}
+		if err := ValidateASUSDataDir(resolve, lstat, readDir); err != nil {
+			t.Fatalf("ValidateASUSDataDir error = %v", err)
+		}
+	})
 }
 
 func TestValidateASUSService(t *testing.T) {
@@ -356,6 +506,7 @@ func TestApplyASUSServiceTriggersScopedPlatform(t *testing.T) {
 		},
 		func(p string) (string, error) { return p, nil },
 		validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
+		emptyASUSReadDir,
 		func(_ context.Context, _ io.Writer, name string, args ...string) error {
 			if name == ASUSUdevadmPath && len(args) > 0 && args[0] == "trigger" {
 				triggerArgs = append(triggerArgs, strings.Join(args, " "))

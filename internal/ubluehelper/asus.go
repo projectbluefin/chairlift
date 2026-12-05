@@ -26,10 +26,13 @@ const (
 
 // ValidateASUSDataDir checks the tree the root asusd service reads through
 // ASUSD_DATA_DIR (<root>/share/asusd). <root>/share, <root>/share/asusd and
-// every entry below them must be owned by uid 0 and not group- or
-// other-writable, and symlinks must stay inside <root>. A missing data
-// directory is accepted because asusd creates it itself as root. Symlinks are
-// checked but never followed while walking, so loops cannot occur.
+// every entry below asusd must be owned by uid 0 and not group- or
+// other-writable. Symlinks must stay inside <root>, and their resolved target
+// and target subtree are checked as if they lived at the link's path, so a
+// symlinked directory cannot smuggle in a writable entry; an expanded set
+// bounds symlink cycles. A missing data directory is accepted because asusd creates
+// it itself as root. The rest of <root>/share is not walked, because asusd
+// never reads it.
 func ValidateASUSDataDir(
 	evalSymlinks func(string) (string, error),
 	lstat func(string) (fs.FileInfo, error),
@@ -43,8 +46,15 @@ func ValidateASUSDataDir(
 		return fmt.Errorf("unsafe asusd root %s: resolved to unexpected target %s", asusPrefix, root)
 	}
 
-	var walk func(path string) error
-	walk = func(path string) error {
+	// expanded records the paths whose whole subtree has been checked. Every
+	// directory that is recursed into and every resolved symlink is marked, so
+	// a path is never expanded twice and a symlink cycle terminates.
+	expanded := make(map[string]bool)
+	var walk func(path string, recurse bool) error
+	walk = func(path string, recurse bool) error {
+		if expanded[path] {
+			return nil
+		}
 		info, err := lstat(path)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
@@ -64,32 +74,43 @@ func ValidateASUSDataDir(
 			if target != root && !strings.HasPrefix(target, root+"/") {
 				return fmt.Errorf("unsafe asusd data path %s: symlink leaves %s (resolved to %s)", path, root, target)
 			}
-			return nil
+			targetInfo, err := lstat(target)
+			if err != nil {
+				return fmt.Errorf("checking asusd data path %s target %s: %w", path, target, err)
+			}
+			if targetStat, ok := targetInfo.Sys().(*syscall.Stat_t); !ok || targetStat.Uid != 0 || targetInfo.Mode().Perm()&0o022 != 0 {
+				return fmt.Errorf("unsafe asusd data path %s: symlink target %s must be root-owned and not group- or world-writable", path, target)
+			}
+			// asusd reads whatever the link resolves to, so the target's own
+			// subtree is held to the same rules.
+			expanded[path] = true
+			return walk(target, true)
 		}
 		if info.Mode().Perm()&0o022 != 0 {
 			return fmt.Errorf("unsafe asusd data path %s: must not be group- or world-writable", path)
 		}
-		if !info.IsDir() {
+		if !info.IsDir() || !recurse {
 			return nil
 		}
+		expanded[path] = true
 		entries, err := readDir(path)
 		if err != nil {
 			return fmt.Errorf("reading asusd data directory %s: %w", path, err)
 		}
 		for _, entry := range entries {
-			if err := walk(filepath.Join(path, entry.Name())); err != nil {
+			if err := walk(filepath.Join(path, entry.Name()), true); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
 
-	for _, path := range []string{root + "/share", root + "/share/asusd"} {
-		if err := walk(path); err != nil {
-			return err
-		}
+	// asusd reads only <root>/share/asusd, so <root>/share is checked itself
+	// without requiring the rest of its tree to be root-owned.
+	if err := walk(root+"/share", false); err != nil {
+		return err
 	}
-	return nil
+	return walk(root+"/share/asusd", true)
 }
 
 // ValidateASUSService checks systemctl show's single ExecStart record and the
