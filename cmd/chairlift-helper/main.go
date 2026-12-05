@@ -18,6 +18,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -231,7 +232,40 @@ func runDevGroups(ctx context.Context, invocation ubluehelper.Invocation) {
 	if err != nil {
 		fatal(err.Error())
 	}
+	if invocation.Command == ubluehelper.CommandDXEnable {
+		if err := ubluehelper.ApplyVirtualization(ctx, runVirtCapture, invocation.DryRun, os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "virtualization: %v\n", err)
+		}
+	}
 	fmt.Println(ubluehelper.DevGroupsAppliedLine(invocation.Command, applied, account.Username))
+}
+
+// runVirtCapture executes one virtualization command and returns only its
+// stdout: callers parse XML and column lists, so a warning on stderr must not
+// corrupt the answer. Like runCapture it reports the argv through the helper's
+// machine-readable prefix, which is what the GUI's action journal records as
+// the executed commands.
+func runVirtCapture(ctx context.Context, name string, args ...string) (string, error) {
+	if line, err := json.Marshal(append([]string{name}, args...)); err == nil {
+		fmt.Printf("%s%s\n", ubluehelper.HelperExecPrefix, line)
+	}
+	if name == "virsh" || name == "firewall-cmd" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+	if err := cmd.Run(); err != nil {
+		detail := strings.TrimSpace(stderr.String())
+		if detail == "" {
+			detail = strings.TrimSpace(stdout.String())
+		}
+		return "", fmt.Errorf("%w: %s", err, detail)
+	}
+	return stdout.String(), nil
 }
 
 // runRestart restarts the machine. It is the last thing this process does on

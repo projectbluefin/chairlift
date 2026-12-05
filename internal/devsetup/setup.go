@@ -15,6 +15,7 @@ type Stage string
 const (
 	Access       Stage = "Developer Access"
 	Devcontainer Stage = "Dev Container CLI"
+	VMM          Stage = "Virtual Machine Manager"
 	Pulp         Stage = "Pulp Feed Reader"
 	Feeds        Stage = "Developer Feeds"
 	Apps         Stage = "Developer Apps"
@@ -23,10 +24,11 @@ const (
 	VSCode       Stage = "VS Code Setup"
 )
 
-var Stages = [...]Stage{Access, Tools, Verify, VSCode, Devcontainer, Pulp, Feeds, Apps}
+var Stages = [...]Stage{Access, Tools, Verify, VSCode, Devcontainer, VMM, Pulp, Feeds, Apps}
 
 type PostOptions struct {
 	Homebrew    bool
+	Flatpak     bool
 	InstallPulp bool
 	StageFeeds  bool
 	InstallApps bool
@@ -35,7 +37,7 @@ type PostOptions struct {
 
 // PostStages is requested only for a promotion (or its failed-step retry).
 // Run still requires the grant to succeed before dispatching any of them.
-// Preview logs Dev Container CLI through Homebrew's own dry-run boundary;
+// Preview logs Dev Container CLI and VMM through their own dry-run boundaries;
 // opted-in Flatpak, catalog and collection work is live-promotion-only.
 func PostStages(preview, promotion bool, options PostOptions) []Stage {
 	if !promotion {
@@ -44,6 +46,9 @@ func PostStages(preview, promotion bool, options PostOptions) []Stage {
 	var stages []Stage
 	if options.Homebrew {
 		stages = append(stages, Devcontainer)
+	}
+	if options.Flatpak {
+		stages = append(stages, VMM)
 	}
 	if preview {
 		return stages
