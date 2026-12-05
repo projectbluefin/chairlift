@@ -3,7 +3,6 @@ package printerapp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -177,80 +176,6 @@ func TestLoginPassSkipsFamiliesThatAreOff(t *testing.T) {
 	}
 	if len(entries) != 0 || len(*calls) != 0 {
 		t.Errorf("login pass wrote %v or called %v with no family on", entries, *calls)
-	}
-}
-
-// The login pass rewrites a unit still carrying the old loopback published
-// port, so updating ChairLift repairs printers that were never switched off
-// and on; running the pass again changes nothing.
-func TestLoginPassMigratesAPublishedPortUnit(t *testing.T) {
-	everyPathIsADevice(t)
-	dir, calls := stubUnitDir(t)
-	useFakeUSBSysfs(t)
-	useFakeGSettings(t, "@a{ss} {}")
-	app := installedHPLIP(t, dir, "")
-	unitPath := filepath.Join(dir, app.UnitName())
-
-	legacy := strings.Replace(RenderUnit(app),
-		"Network=host\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n", "", 1)
-	legacy = strings.Replace(legacy, "Volume=",
-		fmt.Sprintf("PublishPort=127.0.0.1:%d:%d\nVolume=", app.Port(), app.Port()), 1)
-	if err := os.WriteFile(unitPath, []byte(legacy), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := ResolveUSBPrintersAtLogin(context.Background()); err != nil {
-		t.Fatalf("ResolveUSBPrintersAtLogin: %v", err)
-	}
-	if got, want := readUnit(t, dir, app), RenderUnit(app); got != want {
-		t.Errorf("migrated unit =\n%s\nwant\n%s", got, want)
-	}
-	if got, want := strings.Join(*calls, "|"), "daemon-reload|restart --no-block "+app.ServiceName(); got != want {
-		t.Errorf("systemctl calls = %q, want %q", got, want)
-	}
-
-	// A second run must see the new form and touch nothing.
-	*calls = nil
-	if err := ResolveUSBPrintersAtLogin(context.Background()); err != nil {
-		t.Fatalf("second ResolveUSBPrintersAtLogin: %v", err)
-	}
-	if len(*calls) != 0 {
-		t.Errorf("second login pass touched the user manager: %v", *calls)
-	}
-}
-
-// An unreadable choice set still gets the safe network rewrite; the pass only
-// leaves AddDevice= alone, because guessing it would strip a printer.
-func TestLoginPassMigratesWithoutTouchingTheDeviceLineWhenChoicesAreUnreadable(t *testing.T) {
-	everyPathIsADevice(t)
-	dir, _ := stubUnitDir(t)
-	useFakeUSBSysfs(t)
-	previous := runGSettings
-	runGSettings = func(context.Context, ...string) (string, error) {
-		return "No such schema", errors.New("exit status 1")
-	}
-	t.Cleanup(func() { runGSettings = previous })
-
-	app := installedHPLIP(t, dir, "/dev/bus/usb/001/008")
-	legacy := strings.Replace(RenderUnit(app),
-		"Network=host\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n", "", 1)
-	legacy = strings.Replace(legacy, "Volume=",
-		fmt.Sprintf("PublishPort=127.0.0.1:%d:%d\nVolume=", app.Port(), app.Port()), 1)
-	if err := os.WriteFile(filepath.Join(dir, app.UnitName()), []byte(legacy), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := ResolveUSBPrintersAtLogin(context.Background()); err != nil {
-		t.Fatalf("ResolveUSBPrintersAtLogin: %v", err)
-	}
-	got := readUnit(t, dir, app)
-	if strings.Contains(got, "PublishPort=") ||
-		!strings.Contains(got, "Network=host\n") ||
-		!strings.Contains(got, "Environment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n") {
-		t.Errorf("unit was not migrated to the loopback listener form:\n%s", got)
-	}
-	if !strings.Contains(got, "AddDevice=-/dev/bus/usb/001/008\n") {
-		t.Errorf("migration touched the device line:\n%s", got)
 	}
 }
 

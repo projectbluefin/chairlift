@@ -91,6 +91,35 @@ func InstalledBeforeVerification(app App) bool {
 	return false
 }
 
+// InstalledWithPublishedPort reports whether the installed unit still
+// publishes its port, the form ADR-0026 replaced. PAPPL 1.4.13 answers such a
+// unit's setup page with 400 and its administration with 403, so the row says
+// how to rewrite it: turning the family off and on writes the current form, and
+// a driver update does the same. It reads one small file and is safe on the GTK
+// main thread.
+func InstalledWithPublishedPort(app App) bool {
+	path, err := UnitPath(app)
+	if err != nil {
+		return false
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	inContainer := false
+	for _, line := range strings.Split(string(content), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			inContainer = line == "[Container]"
+			continue
+		}
+		if inContainer && strings.HasPrefix(line, "PublishPort=") {
+			return true
+		}
+	}
+	return false
+}
+
 // ProbeActive asks systemd whether the app's service is running and returns
 // its is-active word: "active", "activating", "inactive", "failed", and so
 // on. systemctl exits non-zero for anything but active, so the exit status
@@ -102,9 +131,9 @@ func InstalledBeforeVerification(app App) bool {
 // on host networking, an image that ignores PRINTER_APP_LISTEN_HOSTNAME would
 // serve unauthenticated IPP and web administration to the LAN. Any listener
 // on the app's port that is not 127.0.0.1 or ::1 stops the unit and answers
-// "failed"; a check that cannot be made fails closed the same way. This runs
-// on every probe, so it guards starts by Enable, Refresh and the login pass,
-// not only a first enable.
+// "failed"; a check that cannot be made fails closed the same way. installVerified
+// makes the same check after every start it performs, and every page probe
+// applies it to whatever systemd already runs.
 func ProbeActive(ctx context.Context, app App) (string, error) {
 	output, err := runSystemctlOutput(ctx, "is-active", app.ServiceName())
 	word := strings.TrimSpace(output)

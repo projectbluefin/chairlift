@@ -47,14 +47,23 @@ Keep the boundary, change the mechanism.
    host's listening sockets for the application's port with
    `ss -Hltn "sport = :<port>"`. Every listener must be `127.0.0.1` or `::1`.
    Any other address, or a check that cannot be made, stops the unit and
-   reports a failed state instead of ready. This runs on every start — Enable,
-   Refresh, the USB-printer login restart, and an ordinary page probe — not
-   only the first enable.
-3. Existing units are migrated where the login pass already rewrites units.
-   `ResolveUSBPrintersAtLogin` replaces a `PublishPort=` line with the
-   `Network=host` and listen pairs, preserving everything else, above all the
-   verified `Image=`. The rewrite is idempotent; a unit already in the new
-   form is not touched.
+   reports a failed state instead of ready. Every interactive start through
+   Enable, Refresh, or the unified update run passes this proof:
+   `installVerified` requires the started unit to settle `active` with a
+   loopback-only listener before reporting success. A page probe applies the
+   same check to whatever systemd has running, including a unit that started
+   at boot.
+3. Existing units are not migrated automatically. A unit still carrying
+   `PublishPort=` is safe — it still publishes on loopback — but PAPPL 1.4.13
+   answers its setup page with 400 and its administration with 403 until the
+   unit is rewritten. The Printers row reads that form and says "Turn off and
+   on again to finish updating this printer app"; turning the family off and
+   on, or a driver update from the unified update run (which calls `Refresh`),
+   writes the current form through the verified install path. ChairLift never
+   rewrites a unit's network form from the login pass: that unit is ordered
+   `Before=` every family service, so a blocking restart from it would wait for
+   a job that cannot run until it exits, and a queued rewrite would install
+   host networking without the interactive proof below.
 
 The image contract this relies on is
 `PRINTER_APP_LISTEN_HOSTNAME=localhost` in the shared printing entrypoint, as
@@ -67,10 +76,11 @@ published by the four `*-printer-app:stable` images.
 - IPP and web administration remain this computer only. Nothing listens on a
   LAN address.
 - An image that predates the entrypoint change ignores the variable and binds
-  `0.0.0.0`. The readiness check now stops that unit and shows a failure
-  instead of silently exposing unauthenticated printing to the LAN. Users on
-  such an image lose printing until the image updates, which is the intended
-  fail-closed trade.
+  `0.0.0.0`. The post-start proof stops that unit and shows a failure instead
+  of silently exposing unauthenticated printing to the LAN, and the install
+  that produced it is undone. A printer whose unit is still the published-port
+  form keeps printing, with setup and administration broken until the family is
+  turned off and on again; that is the intended fail-closed trade.
 - The application now shares the host network namespace. A container-side
   `avahi-daemon` can still multicast a DNS-SD advertisement that reaches the
   LAN, but the address it advertises serves nothing remote; ChairLift makes no
@@ -78,8 +88,11 @@ published by the four `*-printer-app:stable` images.
   without a physical host.
 - `ss` (iproute2) becomes part of the readiness path. Its absence fails the
   check and the unit is stopped, rather than reporting ready without evidence.
-- Units already installed on a machine are repaired by the next login after
-  the ChairLift update; turning a family off and on also writes the new form.
+- Units already installed on a machine are not touched in the background. The
+  row marks the old form and tells the person to turn the family off and on
+  again, which — like a driver update — rewrites the unit on a freshly
+  signature-verified digest and proves the loopback listener before reporting
+  success.
 
 ## Alternatives considered
 
@@ -90,8 +103,12 @@ published by the four `*-printer-app:stable` images.
 - **Trust the image variable without a readiness check:** rejected; an old or
   mirrored image would silently expose the LAN, and the failure would be
   invisible in the UI.
-- **Migrate only in Enable:** rejected; users who never toggle the switch
-  stay broken after updating ChairLift.
+- **Migrate from the login pass:** rejected; the login unit is ordered
+  `Before=` every family service, so a blocking restart from it deadlocks until
+  its timeout, and a queued one would put PAPPL on host networking with no
+  interactive proof of its listener.
+- **Migrate silently on first launch:** rejected; a background rewrite of a
+  persistent unit is the kind of change the row must ask a person to make.
 
 ## References
 

@@ -280,3 +280,28 @@ func TestLegacyUnitRecognisesOnlyAutoUpdatingUnits(t *testing.T) {
 		t.Fatal("turning the family off and on again did not replace the auto-updating unit")
 	}
 }
+
+// A unit that still publishes its port serves a broken setup page, so the row
+// needs to say so; the current form does not.
+func TestPublishedPortDetectionReadsTheUnitForm(t *testing.T) {
+	dir, _ := stubUnitDir(t)
+	app := Select(Families()[2])
+	if InstalledWithPublishedPort(app) {
+		t.Fatal("a missing unit reported a published port")
+	}
+	if err := os.WriteFile(filepath.Join(dir, app.UnitName()), []byte(RenderUnit(app)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if InstalledWithPublishedPort(app) {
+		t.Error("the current host-network unit reported a published port")
+	}
+	legacy := strings.Replace(RenderUnit(app),
+		"Network=host\nEnvironment=PRINTER_APP_LISTEN_HOSTNAME=localhost\n",
+		"PublishPort=127.0.0.1:18040:18040\n", 1)
+	if err := os.WriteFile(filepath.Join(dir, app.UnitName()), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !InstalledWithPublishedPort(app) {
+		t.Error("a published-port unit was not reported")
+	}
+}

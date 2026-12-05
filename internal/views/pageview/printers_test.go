@@ -130,6 +130,17 @@ func TestPrinterAppFailureToastNamesTheRowAndDoesNotClaimAStop(t *testing.T) {
 
 // A family installed before signatures were checked keeps its state first
 // and then says, without jargon, how to switch to a checked driver (#582).
+func TestPrinterAppStaleNetworkSubtitleKeepsStateAndSaysWhatToDo(t *testing.T) {
+	base := PrinterAppSubtitle(printerapp.StateReady, 18010)
+	got := PrinterAppStaleNetworkSubtitle(base)
+	if !strings.HasPrefix(got, base) {
+		t.Errorf("subtitle %q does not lead with the state %q", got, base)
+	}
+	if !strings.Contains(got, "Turn off and on again") {
+		t.Errorf("subtitle %q does not say what to do", got)
+	}
+}
+
 func TestPrinterAppUnverifiedSubtitleKeepsStateAndSaysWhatToDo(t *testing.T) {
 	base := PrinterAppSubtitle(printerapp.StateReady, 18010)
 	got := PrinterAppUnverifiedSubtitle(base)

@@ -86,6 +86,13 @@ func PrinterAppUnverifiedSubtitle(subtitle string) string {
 	return subtitle + " Turn off and on again to switch to a verified driver."
 }
 
+// PrinterAppStaleNetworkSubtitle adds, to an installed family's subtitle, that
+// its unit predates the loopback-listener form and how to rewrite it. The state
+// stays first so "Running" or a failure is still the first thing read.
+func PrinterAppStaleNetworkSubtitle(subtitle string) string {
+	return subtitle + " Turn off and on again to finish updating this printer app."
+}
+
 // PrinterAppWorkingSubtitle is shown while the switch is acting.
 func PrinterAppWorkingSubtitle(enabling bool) string {
 	if enabling {

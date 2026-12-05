@@ -281,10 +281,20 @@ func stubUnitDir(t *testing.T) (dir string, calls *[]string) {
 		recorded = append(recorded, strings.Join(args, " "))
 		return nil
 	}
+	// installVerified proves the listener after every start, so the stub host
+	// answers active on loopback. The probe's query is not a mutation and is
+	// not recorded; tests that care override this.
 	runSystemctlOutput = func(_ context.Context, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "is-active" {
+			return "active", nil
+		}
 		recorded = append(recorded, strings.Join(args, " "))
 		return "", nil
 	}
+	previousHosts, previousGrace := listenerHosts, listenerGrace
+	listenerHosts = func(context.Context, int) ([]string, error) { return []string{"127.0.0.1"}, nil }
+	listenerGrace = 0
+	t.Cleanup(func() { listenerHosts, listenerGrace = previousHosts, previousGrace })
 	return tmp, &recorded
 }
 
@@ -318,30 +328,37 @@ func TestEnableWritesVerifiedDigestAndStartsWithoutAutoUpdate(t *testing.T) {
 	}
 }
 
-// A failed reload or start rolls a fresh install back.
+// A failed reload or start rolls a fresh install back. A reload that failed
+// never started anything, so the rollback stops no service; a failed start
+// does, because its container may be running.
 func TestEnableRollsBackAFreshUnitOnFailure(t *testing.T) {
-	for _, failing := range []string{"start", "daemon-reload"} {
-		t.Run(failing, func(t *testing.T) {
+	app := Select(Families()[0])
+	for _, tc := range []struct {
+		failing string
+		want    []string
+	}{
+		{"daemon-reload", []string{"daemon-reload", "daemon-reload"}},
+		{"start", []string{"daemon-reload", "start " + app.ServiceName(), "stop " + app.ServiceName(), "daemon-reload"}},
+	} {
+		t.Run(tc.failing, func(t *testing.T) {
 			dir, calls := stubUnitDir(t)
 			runSystemctl = func(_ context.Context, args ...string) error {
 				*calls = append(*calls, strings.Join(args, " "))
-				if args[0] == failing {
+				if args[0] == tc.failing {
 					return errors.New("refused")
 				}
 				return nil
 			}
 
-			app := Select(Families()[0])
 			if err := Enable(context.Background(), app); err == nil {
-				t.Fatalf("Enable returned no error when %s failed", failing)
+				t.Fatalf("Enable returned no error when %s failed", tc.failing)
 			}
 
 			if _, err := os.Stat(filepath.Join(dir, app.UnitName())); !os.IsNotExist(err) {
 				t.Error("a failed Enable left its quadlet on disk")
 			}
-			n := len(*calls)
-			if n < 2 || (*calls)[n-2] != "stop "+app.ServiceName() || (*calls)[n-1] != "daemon-reload" {
-				t.Errorf("systemctl calls = %v, want a stop then daemon-reload rollback", *calls)
+			if got := strings.Join(*calls, "|"); got != strings.Join(tc.want, "|") {
+				t.Errorf("systemctl calls = %q, want %q", got, strings.Join(tc.want, "|"))
 			}
 		})
 	}

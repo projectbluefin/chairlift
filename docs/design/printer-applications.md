@@ -18,8 +18,12 @@ application's own listener now enforces the boundary. IPP and web
 administration are available only on this computer; no LAN address is served.
 Readiness reads the host's listening sockets for the app's port and stops a
 unit if anything other than `127.0.0.1` or `::1` is bound, which fails closed
-on an image that ignores the variable. Existing `PublishPort=` units are
-rewritten by the USB-printer login pass after a ChairLift update. The network
+on an image that ignores the variable. Existing `PublishPort=` units are not
+rewritten in the background: the row flags the old form, and turning the family
+off and on — or a driver update from the unified update run — rewrites the unit
+through the verified install path, which also moves it to a freshly
+signature-verified image; a failed verification or loopback check puts the
+previous unit back and starts it again, or removes a fresh one. The network
 trade-off is recorded in
 [ADR-0026](../adr/0026-printer-apps-host-network-loopback-listener.md), which
 amends [ADR-0020](../adr/0020-printer-apps-loopback-only-on-moving-stable-tag.md).

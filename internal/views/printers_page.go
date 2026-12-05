@@ -40,6 +40,10 @@ type printerRow struct {
 	// unverified marks a unit written before signatures were checked; the
 	// subtitle asks the person to turn it off and on again (ADR-0023).
 	unverified bool
+	// staleNetwork marks a unit that still publishes its port, the form
+	// ADR-0026 replaced; the subtitle asks for the same off-and-on so the
+	// setup page it opens works again.
+	staleNetwork bool
 
 	// usb picks the USB printer passed through to this family. It shares
 	// the row's gate: a choice restarts a running family, so it must not
@@ -94,6 +98,7 @@ func (uh *UserHome) buildPrintersGroup(page *adw.PreferencesPage) {
 		state := printerapp.Resolve(facts)
 		pr := &printerRow{app: app, title: pageview.PrinterFamilyRow(family)}
 		pr.unverified = facts.UnitPresent && printerapp.InstalledBeforeVerification(app)
+		pr.staleNetwork = facts.UnitPresent && printerapp.InstalledWithPublishedPort(app)
 		pr.row = adw.NewActionRow()
 		pr.row.SetTitle(pr.title)
 		// guardedSwitch, not a bare gtk.Switch: showing the machine's real
@@ -139,7 +144,9 @@ func (uh *UserHome) buildPrintersGroup(page *adw.PreferencesPage) {
 func (uh *UserHome) showPrinterAppState(pr *printerRow, state printerapp.State) {
 	pr.state = state
 	subtitle := pageview.PrinterAppSubtitle(state, pr.app.Port())
-	if pr.unverified && state.On() {
+	if pr.staleNetwork && state.On() {
+		subtitle = pageview.PrinterAppStaleNetworkSubtitle(subtitle)
+	} else if pr.unverified && state.On() {
 		subtitle = pageview.PrinterAppUnverifiedSubtitle(subtitle)
 	}
 	switch pr.usbStatus {
@@ -172,6 +179,10 @@ func (uh *UserHome) probePrinterApp(pr *printerRow, facts printerapp.Facts) {
 		if !pr.toggle.widget.GetActive() || !pr.gate.TryStart() {
 			return
 		}
+		// A driver update can rewrite the unit outside this page, so the
+		// repair hints are re-read here rather than only after a toggle.
+		pr.unverified = printerapp.InstalledBeforeVerification(pr.app)
+		pr.staleNetwork = printerapp.InstalledWithPublishedPort(pr.app)
 		uh.showPrinterAppState(pr, state)
 		pr.gate.Reset()
 	})
@@ -205,6 +216,7 @@ func (uh *UserHome) onPrinterAppToggled(pr *printerRow, enabled bool) {
 		}
 		facts := printerapp.Observe(pr.app, true)
 		unverified := facts.UnitPresent && printerapp.InstalledBeforeVerification(pr.app)
+		staleNetwork := facts.UnitPresent && printerapp.InstalledWithPublishedPort(pr.app)
 		if err == nil && !dryRun && facts.UnitPresent {
 			active, probeErr := printerapp.WaitSettled(ctx, pr.app, printerSettleWait)
 			if probeErr != nil {
@@ -222,6 +234,7 @@ func (uh *UserHome) onPrinterAppToggled(pr *printerRow, enabled bool) {
 		sgtk.RunOnMainThread(func() {
 			pr.toggle.widget.SetSensitive(true)
 			pr.unverified = unverified
+			pr.staleNetwork = staleNetwork
 
 			if err != nil {
 				// The error names commands and unit files; it is logged,
@@ -420,6 +433,10 @@ func (uh *UserHome) onPrinterUSBSelected(pr *printerRow) {
 				state, haveState = printerapp.ProbeDiagnostics(ctx, pr.app, true), true
 			}
 		}
+		// A restart rewrites the unit in the current form, so the repair
+		// hints are re-read from disk rather than carried over.
+		unverified := printerapp.InstalledBeforeVerification(pr.app)
+		staleNetwork := printerapp.InstalledWithPublishedPort(pr.app)
 		devices, scanErr := printerapp.ScanUSBDevices()
 		if scanErr != nil {
 			log.Printf("views: scanning USB printers failed: %v", scanErr)
@@ -434,6 +451,7 @@ func (uh *UserHome) onPrinterUSBSelected(pr *printerRow) {
 			uh.showPrinterUSBChoices(pr, devices)
 			pr.usb.SetSensitive(true)
 			pr.toggle.widget.SetSensitive(true)
+			pr.unverified, pr.staleNetwork = unverified, staleNetwork
 			if haveState {
 				uh.showPrinterAppState(pr, state)
 			} else {
