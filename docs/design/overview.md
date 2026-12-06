@@ -209,9 +209,11 @@ connection list is still empty. The privileged half belongs to
 enables the modular local libvirt units and binds the default NAT bridge to the
 `libvirt` firewalld zone, refusing a host whose units are missing, masked, or
 superseded by a legacy or third-party libvirt deployment. It adds no
-passwordless PolicyKit rule. A failed virtualization step is reported on the
-helper's stderr and never reverses the granted group access, and turning
-Developer Mode off removes neither VMM nor libvirt.
+passwordless PolicyKit rule. A failed virtualization step is written to the
+helper's stderr with the `virtualization: ` prefix; Control Center shows it as
+a failed, retryable "Virtual Machine Setup" step. The failure never reverses
+the granted group access, and turning Developer Mode off removes neither VMM
+nor libvirt.
 
 WSL inventory and shell readiness are separate observations in
 [`internal/devtools`](../../internal/devtools/): a failed live shell probe stays

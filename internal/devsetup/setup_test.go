@@ -214,6 +214,49 @@ func TestVirtualMachineSetupFailureDoesNotBlockDeveloperSetup(t *testing.T) {
 	}
 }
 
+func TestVirtualizationTaskReportsPromotionAndRetriesHelperOnce(t *testing.T) {
+	promotionFailure := errors.New("virtualization failed during promotion")
+	retryFailure := errors.New("virtualization retry failed")
+	for _, tc := range []struct {
+		name                      string
+		enabled, promotion, retry bool
+		wantErr                   error
+		wantPromotionCalls        int
+		wantRetryCalls            int
+	}{
+		{name: "disabled", promotion: true},
+		{name: "no promotion or retry", enabled: true},
+		{name: "promotion", enabled: true, promotion: true, wantErr: promotionFailure, wantPromotionCalls: 1},
+		{name: "retry", enabled: true, retry: true, wantErr: retryFailure, wantRetryCalls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var promotionCalls, retryCalls int
+			tasks := VirtualizationTask(tc.enabled, tc.promotion, tc.retry, func() error {
+				promotionCalls++
+				return promotionFailure
+			}, func() error {
+				retryCalls++
+				return retryFailure
+			})
+			if tc.wantErr == nil {
+				if len(tasks) != 0 {
+					t.Fatalf("tasks = %v, want none", tasks)
+				}
+				return
+			}
+			if len(tasks) != 1 || tasks[0].Stage != Virtualization || !tasks[0].Optional {
+				t.Fatalf("tasks = %+v, want one optional virtualization task", tasks)
+			}
+			if err := tasks[0].Run(); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Run() error = %v, want %v", err, tc.wantErr)
+			}
+			if promotionCalls != tc.wantPromotionCalls || retryCalls != tc.wantRetryCalls {
+				t.Fatalf("promotion calls = %d, retry calls = %d; want %d and %d", promotionCalls, retryCalls, tc.wantPromotionCalls, tc.wantRetryCalls)
+			}
+		})
+	}
+}
+
 func TestRetryReplacesStaleServiceSuccessWithFailure(t *testing.T) {
 	failure := errors.New("service stopped externally")
 	optionalFailure := errors.New("optional download failed")

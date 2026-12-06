@@ -94,6 +94,19 @@ type Task struct {
 	Run      func() error
 }
 
+// VirtualizationTask reports the helper's VM setup result after a promotion,
+// or retries the helper when a later request retries that failed stage.
+func VirtualizationTask(enabled, promotion, retry bool, promotionResult, retrySetup func() error) []Task {
+	if !enabled || (!promotion && !retry) {
+		return nil
+	}
+	run := retrySetup
+	if promotion {
+		run = promotionResult
+	}
+	return []Task{{Stage: Virtualization, Optional: true, Run: run}}
+}
+
 type Request struct {
 	Developer       bool
 	ChangeDeveloper bool

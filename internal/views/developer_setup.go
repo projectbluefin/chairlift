@@ -172,13 +172,9 @@ func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task 
 // separately from the developer-group grant. A retry reruns the fixed helper,
 // whose group operations are idempotent, so this failed stage can recover.
 func (uh *UserHome) developerVirtualizationTask(enabled, promotion, retry bool, outcome *ublue.DeveloperModeOutcome) []devsetup.Task {
-	if !enabled || (!promotion && !retry) {
-		return nil
-	}
-	return []devsetup.Task{{Stage: devsetup.Virtualization, Optional: true, Run: func() error {
-		if promotion {
-			return outcome.VirtualizationError
-		}
+	return devsetup.VirtualizationTask(enabled, promotion, retry, func() error {
+		return outcome.VirtualizationError
+	}, func() error {
 		ctx, cancel := ublue.DefaultContext()
 		defer cancel()
 		retried, err := ublue.SetDeveloperModeWithOutcome(ctx, true)
@@ -187,7 +183,7 @@ func (uh *UserHome) developerVirtualizationTask(enabled, promotion, retry bool, 
 		}
 		*outcome = retried
 		return retried.VirtualizationError
-	}}}
+	})
 }
 
 // errSetupBusy reports a setup step that did not start because the update
