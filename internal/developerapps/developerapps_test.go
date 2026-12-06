@@ -21,6 +21,16 @@ func packageCommands(t *testing.T, brew, flatpak string) string {
 	return dir
 }
 
+func TestCatalogStartsWithLapce(t *testing.T) {
+	app := Catalog()[0]
+	if app.ID != "lapce" || app.Name != "Lapce" || app.Source != Flatpak || app.Package != "dev.lapce.lapce" || app.Remote != "flathub" {
+		t.Fatalf("first catalog entry = %+v, want Lapce from Flathub", app)
+	}
+	if len(app.Architectures) != 2 || app.Architectures[0] != "amd64" || app.Architectures[1] != "arm64" {
+		t.Fatalf("Lapce architectures = %v, want amd64 and arm64", app.Architectures)
+	}
+}
+
 func TestExistingFlatpakInEitherScopeDoesNotRequireRemote(t *testing.T) {
 	packageCommands(t, "exit 7", `case "$*" in
 '--version') exit 0 ;;

@@ -240,6 +240,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Then the Developer Mode switch shows this account's developer-group membership
     And Development Apps offers exactly these native IDE rows
       | name               | source   | remote   |
+      | Lapce              | Flatpak  | Flathub  |
       | Visual Studio Code | Homebrew |          |
       | VSCodium           | Homebrew |          |
       | Cursor             | Flatpak  | FlatPark |
