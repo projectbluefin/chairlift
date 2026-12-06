@@ -642,7 +642,9 @@ func (uh *UserHome) runDeveloperToggle(enabled bool, toggle *guardedSwitch, row 
 		return
 	}
 	request := devsetup.Request{Developer: uh.developerEnabled, ChangeDeveloper: enabled != uh.developerEnabled, EnableDeveloper: enabled, Preview: dryrun.Enabled()}
-	tasks := uh.developerPostTasks(enabled, request.ChangeDeveloper || retry)
+	var helperOutcome ublue.DeveloperModeOutcome
+	tasks := uh.developerVirtualizationTask(enabled, request.ChangeDeveloper, retry, &helperOutcome)
+	tasks = append(tasks, uh.developerPostTasks(enabled, request.ChangeDeveloper || retry)...)
 	if !uh.developerSetupActivity.begin(row.GetTitle(), setupStages(request.ChangeDeveloper, tasks), retry, func() {
 		uh.runDeveloperToggle(enabled, toggle, row, true)
 	}) {
@@ -663,7 +665,8 @@ func (uh *UserHome) runDeveloperToggle(enabled bool, toggle *guardedSwitch, row 
 			helperCtx, cancel := ublue.DefaultContext()
 			defer cancel()
 			var err error
-			skipped, err = ublue.SetDeveloperMode(helperCtx, enabled)
+			helperOutcome, err = ublue.SetDeveloperModeWithOutcome(helperCtx, enabled)
+			skipped = helperOutcome.Skipped
 			grantSucceeded = err == nil
 			return err
 		}, tasks, previous, uh.developerSetupReport(enabled))

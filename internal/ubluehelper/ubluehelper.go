@@ -474,6 +474,10 @@ func GroupArgs(command, username, group string) (string, []string, bool) {
 // define). The GUI reads these lines back with SkippedGroups.
 const skippedGroupPrefix = "skipped group "
 
+// VirtualizationFailurePrefix marks a non-fatal virtual machine setup error
+// written by chairlift-helper during dx-enable.
+const VirtualizationFailurePrefix = "virtualization: "
+
 // SkippedGroupLine formats the helper's report of a group it skipped.
 func SkippedGroupLine(group string, err error) string {
 	return fmt.Sprintf("%s%s: %v", skippedGroupPrefix, group, err)
@@ -500,6 +504,23 @@ func SkippedGroups(output string) []string {
 		}
 	}
 	return skipped
+}
+
+// VirtualizationFailure extracts the non-fatal setup error written by
+// chairlift-helper. A missing marker means virtual machine setup succeeded.
+func VirtualizationFailure(output string) error {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, VirtualizationFailurePrefix) {
+			continue
+		}
+		detail := strings.TrimSpace(strings.TrimPrefix(line, VirtualizationFailurePrefix))
+		if detail == "" {
+			return fmt.Errorf("virtual machine setup failed")
+		}
+		return fmt.Errorf("virtual machine setup failed: %s", detail)
+	}
+	return nil
 }
 
 // AccessArgs grants only the one group authorized by each developer option.

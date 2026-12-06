@@ -303,21 +303,39 @@ func SetGamingMode(ctx context.Context, enabled bool) error {
 	return err
 }
 
+// DeveloperModeOutcome contains the non-fatal details returned by dx-enable.
+type DeveloperModeOutcome struct {
+	Skipped             []string
+	VirtualizationError error
+}
+
 // SetDeveloperMode adds or removes the invoking user's developer-group
 // membership. No username crosses the pkexec boundary; the helper resolves
 // it from PKEXEC_UID. A successful run still reports, in skipped, every
 // developer group the helper could not change — typically one this image
 // does not define — so a partial grant is not presented as complete.
 func SetDeveloperMode(ctx context.Context, enabled bool) (skipped []string, err error) {
+	outcome, err := SetDeveloperModeWithOutcome(ctx, enabled)
+	return outcome.Skipped, err
+}
+
+// SetDeveloperModeWithOutcome also returns non-fatal failures from the
+// helper's virtual machine setup. Group changes remain successful when only
+// virtualization setup failed, so callers can report that work as its own
+// retryable stage.
+func SetDeveloperModeWithOutcome(ctx context.Context, enabled bool) (DeveloperModeOutcome, error) {
 	command := ubluehelper.CommandDXDisable
 	if enabled {
 		command = ubluehelper.CommandDXEnable
 	}
 	_, stderr, err := runHelper(ctx, pkexecCommand, command)
 	if err != nil {
-		return nil, err
+		return DeveloperModeOutcome{}, err
 	}
-	return ubluehelper.SkippedGroups(stderr), nil
+	return DeveloperModeOutcome{
+		Skipped:             ubluehelper.SkippedGroups(stderr),
+		VirtualizationError: ubluehelper.VirtualizationFailure(stderr),
+	}, nil
 }
 
 // EnableKVMAccess grants this account access to hardware virtualization.

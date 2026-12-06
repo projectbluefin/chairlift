@@ -13,18 +13,19 @@ const DevcontainerPackage = "devcontainer"
 type Stage string
 
 const (
-	Access       Stage = "Developer Access"
-	Devcontainer Stage = "Dev Container CLI"
-	VMM          Stage = "Virtual Machine Manager"
-	Pulp         Stage = "Pulp Feed Reader"
-	Feeds        Stage = "Developer Feeds"
-	Apps         Stage = "Developer Apps"
-	Tools        Stage = "Tools and Service"
-	Verify       Stage = "Verify Setup"
-	VSCode       Stage = "VS Code Setup"
+	Access         Stage = "Developer Access"
+	Virtualization Stage = "Virtual Machine Setup"
+	Devcontainer   Stage = "Dev Container CLI"
+	VMM            Stage = "Virtual Machine Manager"
+	Pulp           Stage = "Pulp Feed Reader"
+	Feeds          Stage = "Developer Feeds"
+	Apps           Stage = "Developer Apps"
+	Tools          Stage = "Tools and Service"
+	Verify         Stage = "Verify Setup"
+	VSCode         Stage = "VS Code Setup"
 )
 
-var Stages = [...]Stage{Access, Tools, Verify, VSCode, Devcontainer, VMM, Pulp, Feeds, Apps}
+var Stages = [...]Stage{Access, Virtualization, Tools, Verify, VSCode, Devcontainer, VMM, Pulp, Feeds, Apps}
 
 type PostOptions struct {
 	Homebrew    bool
@@ -91,6 +92,19 @@ type Task struct {
 	// re-reads current state instead of trusting a previous observation.
 	Optional bool
 	Run      func() error
+}
+
+// VirtualizationTask reports the helper's VM setup result after a promotion,
+// or retries the helper when a later request retries that failed stage.
+func VirtualizationTask(enabled, promotion, retry bool, promotionResult, retrySetup func() error) []Task {
+	if !enabled || (!promotion && !retry) {
+		return nil
+	}
+	run := retrySetup
+	if promotion {
+		run = promotionResult
+	}
+	return []Task{{Stage: Virtualization, Optional: true, Run: run}}
 }
 
 type Request struct {

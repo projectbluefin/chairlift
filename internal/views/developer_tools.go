@@ -397,7 +397,12 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 		uh.developerSetupActivity.detail(stage)
 		sgtk.RunOnMainThread(func() { item.row.SetSubtitle(stage) })
 	}
-	tasks := []devsetup.Task{
+	var helperOutcome ublue.DeveloperModeOutcome
+	var tasks []devsetup.Task
+	if post {
+		tasks = append(tasks, uh.developerVirtualizationTask(enabled, request.ChangeDeveloper, retry, &helperOutcome)...)
+	}
+	tasks = append(tasks, []devsetup.Task{
 		{Stage: devsetup.Tools, Run: func() error {
 			switch item.kind {
 			case "wsl":
@@ -470,7 +475,7 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 			}
 			return nil
 		}},
-	}
+	}...)
 	if item.kind == "docker" && enabled {
 		tasks = append(tasks, devsetup.Task{Stage: devsetup.VSCode, Optional: true, Run: func() error {
 			if operationErr != nil && !errors.Is(operationErr, devtools.ErrDockerNewLogin) {
@@ -506,7 +511,8 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 			helperCtx, cancel := ublue.DefaultContext()
 			defer cancel()
 			var err error
-			skipped, err = ublue.SetDeveloperMode(helperCtx, true)
+			helperOutcome, err = ublue.SetDeveloperModeWithOutcome(helperCtx, true)
+			skipped = helperOutcome.Skipped
 			grantSucceeded = err == nil
 			return err
 		}, tasks, previous, uh.developerSetupReport(true))

@@ -695,3 +695,28 @@ func TestSetDeveloperModeReportsSkippedGroups(t *testing.T) {
 		t.Errorf("SetDeveloperMode skipped = %v, want %v", skipped, want)
 	}
 }
+
+func TestSetDeveloperModeWithOutcomeReportsVirtualizationFailure(t *testing.T) {
+	fake := filepath.Join(t.TempDir(), "pkexec")
+	script := "#!/bin/sh\n" +
+		"echo 'skipped group docker: exit status 6' >&2\n" +
+		"echo 'virtualization: firewall service is unavailable' >&2\n" +
+		"echo 'dx-enable applied to 3 group(s) for user'\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake pkexec: %v", err)
+	}
+	oldPkexec := pkexecCommand
+	pkexecCommand = fake
+	t.Cleanup(func() { pkexecCommand = oldPkexec })
+
+	outcome, err := SetDeveloperModeWithOutcome(context.Background(), true)
+	if err != nil {
+		t.Fatalf("SetDeveloperModeWithOutcome() error = %v, want nil", err)
+	}
+	if want := []string{"docker"}; !reflect.DeepEqual(outcome.Skipped, want) {
+		t.Errorf("Skipped = %v, want %v", outcome.Skipped, want)
+	}
+	if outcome.VirtualizationError == nil || outcome.VirtualizationError.Error() != "virtual machine setup failed: firewall service is unavailable" {
+		t.Errorf("VirtualizationError = %v, want the helper's failure", outcome.VirtualizationError)
+	}
+}
