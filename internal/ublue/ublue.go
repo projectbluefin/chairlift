@@ -107,6 +107,11 @@ type Status struct {
 	// is installed and an installed PolicyKit action authorizes each one.
 	// See Supports.
 	Commands map[string]bool
+	// DockerRuntimeLayout is the managed Docker runtime layout the installed
+	// helper advertises through its PolicyKit action, or 0 when it advertises
+	// none. The GUI and the image ship on different schedules, so this is the
+	// only unprivileged way to know which repairs the helper can perform.
+	DockerRuntimeLayout int
 }
 
 // Detect returns the current Bluefin-family status. A host with no image
@@ -163,19 +168,22 @@ func Detect() (Status, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			// Factory Reset and Roll Back do not depend on the image
 			// descriptor, so their availability is still reported.
-			return Status{Commands: detectCommands()}, nil
+			surface := detectHelperSurface()
+			return Status{Commands: surface.commands, DockerRuntimeLayout: surface.dockerLayout}, nil
 		}
 		return Status{}, &Error{Message: fmt.Sprintf("reading image descriptor: %v", err)}
 	}
 
+	surface := detectHelperSurface()
 	status := Status{
-		Available: true,
-		Variant:   info.Variant(),
-		Channel:   info.Channel(),
-		Tag:       info.EffectiveTag(),
-		Ref:       info.CleanRef(),
-		Gaming:    info.IsGaming(),
-		Commands:  detectCommands(),
+		Available:           true,
+		Variant:             info.Variant(),
+		Channel:             info.Channel(),
+		Tag:                 info.EffectiveTag(),
+		Ref:                 info.CleanRef(),
+		Gaming:              info.IsGaming(),
+		Commands:            surface.commands,
+		DockerRuntimeLayout: surface.dockerLayout,
 	}
 
 	groups, err := currentUserGroups()

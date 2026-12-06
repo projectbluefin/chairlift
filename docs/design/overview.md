@@ -234,8 +234,10 @@ migrates a guest's disk.
 
 System Docker uses image units when present, otherwise the fixed helper installs
 verified Homebrew bottles into root-owned storage. Root never executes or loads
-from the user-owned Homebrew prefix. CLI tools remain user-scoped. Stop retains
-data, runtime and account groups. Verification and restart policy belong to
+from the user-owned Homebrew prefix. CLI tools remain user-scoped. The helper
+advertises its runtime layout in the `docker-update` PolicyKit action, so a GUI
+newer than the image withholds a layout repair that older helper cannot write.
+Stop retains data, runtime and account groups. Verification and restart policy belong to
 [`internal/dockerbrew`](../../internal/dockerbrew/) and
 [ADR-0024](../adr/0024-rootful-docker-from-verified-homebrew-bottles.md).
 

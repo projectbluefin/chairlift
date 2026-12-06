@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/projectbluefin/chairlift/internal/dockerbrew"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/imageinfo"
 	"github.com/projectbluefin/chairlift/internal/ubluehelper"
@@ -149,6 +151,9 @@ func TestDetectOffersEveryCommandInDryRun(t *testing.T) {
 	if !status.Supports(ubluehelper.SupportedCommands()...) {
 		t.Errorf("dry-run Detect commands = %v, want every supported command", sortedKeys(status.Commands))
 	}
+	if status.DockerRuntimeLayout != dockerbrew.LayoutVersion {
+		t.Errorf("dry-run DockerRuntimeLayout = %d, want the layout this GUI ships (%d)", status.DockerRuntimeLayout, dockerbrew.LayoutVersion)
+	}
 }
 
 // Outside a dry run, a Bluefin host whose image ships no helper offers none
@@ -171,6 +176,9 @@ func TestDetectOffersNoCommandWithoutTheHelper(t *testing.T) {
 			t.Errorf("Supports(%q) = true on an image without the helper", command)
 		}
 	}
+	if status.DockerRuntimeLayout != 0 {
+		t.Errorf("DockerRuntimeLayout = %d without the helper, want 0", status.DockerRuntimeLayout)
+	}
 }
 
 func TestSupportsRequiresEveryCommand(t *testing.T) {
@@ -186,5 +194,96 @@ func TestSupportsRequiresEveryCommand(t *testing.T) {
 	}
 	if status.Supports() {
 		t.Error("Supports() with no commands = true, want false")
+	}
+}
+
+// The shipped policy must advertise the layout its own helper writes; the two
+// ship in one release archive, so they cannot disagree.
+func TestShippedPolicyAdvertisesItsDockerRuntimeLayout(t *testing.T) {
+	dir := t.TempDir()
+	body, err := os.ReadFile(filepath.Join("..", "..", "data", "io.projectbluefin.chairlift.ublue.policy"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writePolicy(t, dir, "io.projectbluefin.chairlift.ublue.policy", string(body))
+	stubHost(t, dir, true)
+
+	surface := policyAuthorization()
+	if surface.dockerLayout != dockerbrew.LayoutVersion {
+		t.Errorf("advertised layout = %d, want %d", surface.dockerLayout, dockerbrew.LayoutVersion)
+	}
+	if !surface.commands[ubluehelper.CommandDockerUpdate] {
+		t.Error("the shipped policy does not authorize docker-update")
+	}
+}
+
+// An image built before the annotation existed still authorizes docker-update,
+// but advertises no layout. The GUI must keep bottle updates and withhold the
+// layout-only repair the older helper would no-op. This is the version skew
+// #979 reports.
+func TestAnOlderPolicyAuthorizesDockerUpdateWithoutAdvertisingALayout(t *testing.T) {
+	dir := t.TempDir()
+	writePolicy(t, dir, "older.policy", `<policyconfig>
+  <action id="a.docker-update">
+    <annotate key="org.freedesktop.policykit.exec.path">`+HelperPath+`</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">`+ubluehelper.CommandDockerUpdate+`</annotate>
+  </action>
+</policyconfig>`)
+	stubHost(t, dir, true)
+
+	surface := policyAuthorization()
+	if !surface.commands[ubluehelper.CommandDockerUpdate] {
+		t.Error("docker-update authorization = false, want true")
+	}
+	if surface.dockerLayout != 0 {
+		t.Errorf("advertised layout = %d without the annotation, want 0", surface.dockerLayout)
+	}
+}
+
+// Only an action that already authorizes docker-update against HelperPath may
+// advertise a layout, and only a valid number counts.
+func TestDockerRuntimeLayoutRequiresAnAuthorizedActionWithAValidValue(t *testing.T) {
+	for name, body := range map[string]string{
+		"annotation on another command": `<policyconfig><action id="a.restart">
+  <annotate key="org.freedesktop.policykit.exec.path">` + HelperPath + `</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">` + ubluehelper.CommandRestart + `</annotate>
+  <annotate key="io.projectbluefin.chairlift.docker-runtime-layout">` + strconv.Itoa(dockerbrew.LayoutVersion) + `</annotate>
+</action></policyconfig>`,
+		"annotation on another binary": `<policyconfig><action id="a.docker-update">
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/something-else</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">` + ubluehelper.CommandDockerUpdate + `</annotate>
+  <annotate key="io.projectbluefin.chairlift.docker-runtime-layout">` + strconv.Itoa(dockerbrew.LayoutVersion) + `</annotate>
+</action></policyconfig>`,
+		"malformed value": `<policyconfig><action id="a.docker-update">
+  <annotate key="org.freedesktop.policykit.exec.path">` + HelperPath + `</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">` + ubluehelper.CommandDockerUpdate + `</annotate>
+  <annotate key="io.projectbluefin.chairlift.docker-runtime-layout">two</annotate>
+</action></policyconfig>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writePolicy(t, dir, "policy.policy", body)
+			stubHost(t, dir, true)
+			if got := policyAuthorization().dockerLayout; got != 0 {
+				t.Errorf("advertised layout = %d, want 0", got)
+			}
+		})
+	}
+}
+
+// Two installed policies can overlap while an image upgrades; the highest
+// advertised layout is the one the newest installed action names.
+func TestDockerRuntimeLayoutTakesTheHighestAdvertisedValue(t *testing.T) {
+	dir := t.TempDir()
+	for _, layout := range []int{1, 3, 2} {
+		writePolicy(t, dir, "p"+strconv.Itoa(layout)+".policy", `<policyconfig><action id="a.docker-update">
+  <annotate key="org.freedesktop.policykit.exec.path">`+HelperPath+`</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">`+ubluehelper.CommandDockerUpdate+`</annotate>
+  <annotate key="io.projectbluefin.chairlift.docker-runtime-layout">`+strconv.Itoa(layout)+`</annotate>
+</action></policyconfig>`)
+	}
+	stubHost(t, dir, true)
+	if got := policyAuthorization().dockerLayout; got != 3 {
+		t.Errorf("advertised layout = %d, want 3", got)
 	}
 }

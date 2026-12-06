@@ -7,8 +7,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	"github.com/projectbluefin/chairlift/internal/dockerbrew"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/ubluehelper"
 )
@@ -46,29 +48,46 @@ type policyConfig struct {
 	} `xml:"action"`
 }
 
-// authorizedCommands returns every helper command this host can run: the
-// helper is installed at HelperPath, and an installed PolicyKit action
-// authorizes the command against HelperPath. It never returns a command the
-// helper does not accept, so a stray action cannot enable a control. A host
-// that authorizes nothing gets nil.
-func authorizedCommands() map[string]bool {
+const (
+	execPathAnnotation  = "org.freedesktop.policykit.exec.path"
+	execArgv1Annotation = "org.freedesktop.policykit.exec.argv1"
+	// dockerRuntimeLayoutAnnotation carries the managed Docker runtime layout
+	// the release's helper writes. It is installed from the same archive as
+	// the helper, so the advertised value names the binary the image ships.
+	// A GUI newer than the image must not offer a repair an older helper
+	// cannot perform; an absent annotation means the layout is unknown (0).
+	dockerRuntimeLayoutAnnotation = "io.projectbluefin.chairlift.docker-runtime-layout"
+)
+
+// helperSurface is what the installed policy authorizes: every helper command
+// this host can run, and the Docker runtime layout the helper advertises.
+type helperSurface struct {
+	commands     map[string]bool
+	dockerLayout int
+}
+
+// policyAuthorization reads the installed PolicyKit actions once. It never
+// reports a command the helper does not accept, so a stray action cannot
+// enable a control, and it only reads the layout annotation from an action
+// that already authorizes the Docker updater against HelperPath.
+func policyAuthorization() helperSurface {
 	info, err := statHelper(HelperPath)
 	if err != nil || !info.Mode().IsRegular() {
-		return nil
+		return helperSurface{}
 	}
 
-	var commands map[string]bool
 	accepted := make(map[string]bool)
 	for _, command := range ubluehelper.SupportedCommands() {
 		accepted[command] = true
 	}
 
+	var surface helperSurface
 	entries, err := os.ReadDir(policyActionsDir)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			log.Printf("helper policy scan: reading %s: %v", policyActionsDir, err)
 		}
-		return nil
+		return helperSurface{}
 	}
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".policy") {
@@ -86,24 +105,56 @@ func authorizedCommands() map[string]bool {
 			continue
 		}
 		for _, action := range config.Actions {
-			var execPath, argv1 string
+			var execPath, argv1, layout string
 			for _, annotation := range action.Annotations {
 				switch annotation.Key {
-				case "org.freedesktop.policykit.exec.path":
+				case execPathAnnotation:
 					execPath = strings.TrimSpace(annotation.Value)
-				case "org.freedesktop.policykit.exec.argv1":
+				case execArgv1Annotation:
 					argv1 = strings.TrimSpace(annotation.Value)
+				case dockerRuntimeLayoutAnnotation:
+					layout = strings.TrimSpace(annotation.Value)
 				}
 			}
-			if execPath == HelperPath && accepted[argv1] {
-				if commands == nil {
-					commands = make(map[string]bool)
+			if execPath != HelperPath || !accepted[argv1] {
+				continue
+			}
+			if surface.commands == nil {
+				surface.commands = make(map[string]bool)
+			}
+			surface.commands[argv1] = true
+			if argv1 == ubluehelper.CommandDockerUpdate {
+				if n, err := strconv.Atoi(layout); err == nil && n > surface.dockerLayout {
+					surface.dockerLayout = n
 				}
-				commands[argv1] = true
 			}
 		}
 	}
-	return commands
+	return surface
+}
+
+// authorizedCommands returns every helper command this host can run: the
+// helper is installed at HelperPath, and an installed PolicyKit action
+// authorizes the command against HelperPath. A host that authorizes nothing
+// gets nil.
+func authorizedCommands() map[string]bool {
+	return policyAuthorization().commands
+}
+
+// detectHelperSurface is what Detect records. A dry-run session never invokes
+// the helper, so it offers every command the GUI knows and the layout this GUI
+// ships: that is what lets a dry run preview the privileged surface on a host
+// whose image has not shipped it yet, and what the screenshot walkthrough and
+// the AT-SPI suite capture.
+func detectHelperSurface() helperSurface {
+	if dryrun.Enabled() {
+		all := make(map[string]bool)
+		for _, command := range ubluehelper.SupportedCommands() {
+			all[command] = true
+		}
+		return helperSurface{commands: all, dockerLayout: dockerbrew.LayoutVersion}
+	}
+	return policyAuthorization()
 }
 
 // ASUSServiceSupported requires both installed ASUS actions and the helper,
@@ -111,22 +162,6 @@ func authorizedCommands() map[string]bool {
 func ASUSServiceSupported() bool {
 	commands := authorizedCommands()
 	return commands[ubluehelper.CommandASUSEnable] && commands[ubluehelper.CommandASUSDisable]
-}
-
-// detectCommands is the command set Detect records. A dry-run session never
-// invokes the helper, so it offers every command the GUI knows: that is what
-// lets a dry run preview the privileged surface on a host whose image has not
-// shipped it yet, and what the screenshot walkthrough and the AT-SPI suite
-// capture.
-func detectCommands() map[string]bool {
-	if dryrun.Enabled() {
-		all := make(map[string]bool)
-		for _, command := range ubluehelper.SupportedCommands() {
-			all[command] = true
-		}
-		return all
-	}
-	return authorizedCommands()
 }
 
 // Supports reports whether this host can run every one of the given helper

@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/projectbluefin/chairlift/internal/bootc"
+	"github.com/projectbluefin/chairlift/internal/dockerbrew"
 	"github.com/projectbluefin/chairlift/internal/ublue"
 	"github.com/projectbluefin/chairlift/internal/ubluehelper"
 	"github.com/projectbluefin/chairlift/internal/updex"
@@ -20,6 +22,11 @@ import (
 const (
 	execPathAnnotation  = "org.freedesktop.policykit.exec.path"
 	execArgv1Annotation = "org.freedesktop.policykit.exec.argv1"
+	// dockerLayoutAnnotation advertises the managed Docker runtime layout the
+	// release's helper writes. It lives beside the helper in the same archive,
+	// and the GUI uses it to withhold a repair an older image helper cannot
+	// perform.
+	dockerLayoutAnnotation = "io.projectbluefin.chairlift.docker-runtime-layout"
 )
 
 type policyDocument struct {
@@ -52,6 +59,9 @@ type expectedPolicyAction struct {
 	Message     string
 	Path        string
 	Argv1       string
+	// DockerLayout is the managed Docker runtime layout the action advertises;
+	// zero means it carries no layout annotation.
+	DockerLayout int
 }
 
 func loadPolicy(t *testing.T, name string) policyDocument {
@@ -120,6 +130,9 @@ func assertPolicyActions(t *testing.T, name string, expected []expectedPolicyAct
 		wantAnnotations := map[string]string{execPathAnnotation: want.Path}
 		if want.Argv1 != "" {
 			wantAnnotations[execArgv1Annotation] = want.Argv1
+		}
+		if want.DockerLayout > 0 {
+			wantAnnotations[dockerLayoutAnnotation] = strconv.Itoa(want.DockerLayout)
 		}
 		if !reflect.DeepEqual(annotations, wantAnnotations) {
 			t.Errorf("%s action %q annotations = %v, want %v", name, want.ID, annotations, wantAnnotations)
@@ -294,11 +307,12 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 			Argv1:       ubluehelper.CommandDockerDisable,
 		},
 		{
-			ID:          "io.projectbluefin.chairlift.ublue.docker-update",
-			Description: "Update Docker from verified Homebrew packages",
-			Message:     "Authentication is required to update Docker from verified Homebrew packages",
-			Path:        ublue.HelperPath,
-			Argv1:       ubluehelper.CommandDockerUpdate,
+			ID:           "io.projectbluefin.chairlift.ublue.docker-update",
+			Description:  "Update Docker from verified Homebrew packages",
+			Message:      "Authentication is required to update Docker from verified Homebrew packages",
+			Path:         ublue.HelperPath,
+			Argv1:        ubluehelper.CommandDockerUpdate,
+			DockerLayout: dockerbrew.LayoutVersion,
 		},
 		{
 			ID:          "io.projectbluefin.chairlift.ublue.asus-enable",

@@ -28,15 +28,16 @@ var (
 // dockerDeps is a Homebrew provider with nothing outdated in brew and a
 // Homebrew Docker runtime that has newer bottles; tests change one fact.
 type dockerDeps struct {
-	manifest    *dockerbrew.Manifest
-	manifestErr error
-	imageUnits  bool
-	supported   bool
-	latest      []dockerbrew.Bottle
-	latestErr   error
-	dryRun      bool
-	updateErr   error
-	calls       []string
+	manifest     *dockerbrew.Manifest
+	manifestErr  error
+	imageUnits   bool
+	supported    bool
+	helperLayout int
+	latest       []dockerbrew.Bottle
+	latestErr    error
+	dryRun       bool
+	updateErr    error
+	calls        []string
 }
 
 func (d *dockerDeps) deps() HomebrewDeps {
@@ -64,22 +65,36 @@ func (d *dockerDeps) deps() HomebrewDeps {
 		},
 		DockerImageUnits:      func() bool { return d.imageUnits },
 		DockerUpdateSupported: func() bool { return d.supported },
+		DockerRuntimeLayout:   func() int { return d.helperLayout },
 		DockerLatest: func(context.Context) ([]dockerbrew.Bottle, error) {
 			d.calls = append(d.calls, "latest")
 			return d.latest, d.latestErr
 		},
 		UpdateDocker: func(context.Context) error {
 			d.calls = append(d.calls, "helper docker-update")
-			if d.updateErr == nil {
-				d.latest = installedDocker.Bottles // The helper installed what Homebrew publishes.
+			if d.updateErr != nil {
+				return d.updateErr
 			}
-			return d.updateErr
+			if d.dryRun {
+				// A preview installs nothing.
+				return nil
+			}
+			// The helper writes its own layout with the bottles Homebrew
+			// publishes; the API's answer does not move.
+			installed := installedDocker
+			if d.manifest != nil {
+				installed = *d.manifest
+			}
+			installed.Layout = min(d.helperLayout, dockerbrew.LayoutVersion)
+			installed.Bottles = d.latest
+			d.manifest = &installed
+			return nil
 		},
 	}
 }
 
 func newDockerDeps() *dockerDeps {
-	return &dockerDeps{supported: true, latest: newerDocker}
+	return &dockerDeps{supported: true, helperLayout: dockerbrew.LayoutVersion, latest: newerDocker}
 }
 
 var dockerItem = updateflow.Item{ID: DockerRuntimeItemID, Name: "Docker engine", CurrentVersion: "29.9.2", AvailableVersion: "29.10.0_1"}
@@ -99,6 +114,32 @@ func TestHomebrewCheckOffersTheDockerRuntimeOnlyWhenTheHelperCanUpdateIt(t *test
 		{"helper lacks docker-update", func(d *dockerDeps) { d.supported = false }, false},
 		{"Homebrew API unreachable", func(d *dockerDeps) { d.latestErr = errors.New("dial tcp: no route") }, false},
 		{"empty answer", func(d *dockerDeps) { d.latest = nil }, false},
+		// An image helper older than this GUI writes an older runtime layout.
+		// A layout-only repair is not offered, because the helper would exit 0
+		// having written the same layout again.
+		{"layout repair with an older helper", func(d *dockerDeps) {
+			old := installedDocker
+			old.Layout = dockerbrew.LayoutVersion - 1
+			d.manifest = &old
+			d.latest = installedDocker.Bottles
+			d.helperLayout = dockerbrew.LayoutVersion - 1
+		}, false},
+		// The same old helper still updates bottles; hiding the row outright
+		// would strand Docker on stale security releases.
+		{"newer bottles with an older helper", func(d *dockerDeps) {
+			old := installedDocker
+			old.Layout = dockerbrew.LayoutVersion - 1
+			d.manifest = &old
+			d.helperLayout = dockerbrew.LayoutVersion - 1
+		}, true},
+		// A runtime written by a newer helper must not be offered to an older
+		// one, which would downgrade the layout.
+		{"installed layout newer than the helper", func(d *dockerDeps) {
+			newer := installedDocker
+			newer.Layout = dockerbrew.LayoutVersion + 1
+			d.manifest = &newer
+			d.helperLayout = dockerbrew.LayoutVersion
+		}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := newDockerDeps()
@@ -174,12 +215,13 @@ func TestHomebrewApplyUpdatesTheDockerRuntimeOnlyWhenPending(t *testing.T) {
 		dryRun  bool
 		want    []string
 		preview bool
+		docker  bool
 	}{
-		{"pending", []updateflow.Item{{Name: "jq"}, dockerItem}, false, []string{"brew update", "brew upgrade", "helper docker-update"}, false},
-		{"not pending", []updateflow.Item{{Name: "jq"}}, false, []string{"brew update", "brew upgrade"}, false},
+		{"pending", []updateflow.Item{{Name: "jq"}, dockerItem}, false, []string{"brew update", "brew upgrade", "helper docker-update", "manifest", "latest"}, false, true},
+		{"not pending", []updateflow.Item{{Name: "jq"}}, false, []string{"brew update", "brew upgrade"}, false, false},
 		// A brew formula that happens to be called docker is not the runtime.
-		{"brew docker formula", []updateflow.Item{{Name: "docker"}}, false, []string{"brew update", "brew upgrade"}, false},
-		{"preview still reaches the journaled helper", []updateflow.Item{dockerItem}, true, []string{"brew update", "brew upgrade", "helper docker-update"}, true},
+		{"brew docker formula", []updateflow.Item{{Name: "docker"}}, false, []string{"brew update", "brew upgrade"}, false, false},
+		{"preview still reaches the journaled helper", []updateflow.Item{dockerItem}, true, []string{"brew update", "brew upgrade", "helper docker-update"}, true, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := newDockerDeps()
@@ -196,8 +238,35 @@ func TestHomebrewApplyUpdatesTheDockerRuntimeOnlyWhenPending(t *testing.T) {
 				t.Fatalf("Apply() = %#v", result)
 			}
 			updating := messages[len(messages)-1] == "Updating Docker engine…"
-			if updating != (len(test.want) == 3) {
+			if updating != test.docker {
 				t.Fatalf("progress = %q", messages)
+			}
+		})
+	}
+}
+
+// A helper that exits 0 without writing the runtime it advertises must not
+// complete the run: the stale bottles are still pending, while any already
+// upgraded Homebrew formulae are cleared.
+func TestHomebrewApplyKeepsDockerPendingWhenTheHelperChangesNothing(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		items []updateflow.Item
+	}{
+		{"docker only", []updateflow.Item{dockerItem}},
+		{"mixed brew and docker", []updateflow.Item{{Name: "jq"}, dockerItem}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d := newDockerDeps()
+			deps := d.deps()
+			deps.UpdateDocker = func(context.Context) error { return nil }
+			result, err := newHomebrew(deps).Apply(context.Background(), test.items, nil)
+			if err == nil || result.Changed || result.Preview {
+				t.Fatalf("Apply() = %#v, %v; want error with unchanged, non-preview result", result, err)
+			}
+			want := []updateflow.Item{dockerItem}
+			if !reflect.DeepEqual(result.PendingItems, want) {
+				t.Fatalf("PendingItems = %#v, want %#v", result.PendingItems, want)
 			}
 		})
 	}
@@ -220,6 +289,12 @@ func TestDockerRuntimeIndividualUpdateConfirmsTheNewBottles(t *testing.T) {
 		err    bool
 	}{
 		{"installed", func(*dockerDeps) {}, updateflow.ApplyResult{Changed: true}, false},
+		{"layout repair", func(d *dockerDeps) {
+			old := installedDocker
+			old.Layout = dockerbrew.LayoutVersion - 1
+			d.manifest = &old
+			d.latest = installedDocker.Bottles
+		}, updateflow.ApplyResult{Changed: true}, false},
 		{"preview", func(d *dockerDeps) { d.dryRun = true }, updateflow.ApplyResult{Preview: true}, false},
 		{"helper failed", func(d *dockerDeps) { d.updateErr = errors.New("helper refused") }, updateflow.ApplyResult{}, true},
 	} {

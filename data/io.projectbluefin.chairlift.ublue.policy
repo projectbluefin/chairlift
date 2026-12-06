@@ -198,6 +198,7 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/chairlift-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">docker-update</annotate>
+    <annotate key="io.projectbluefin.chairlift.docker-runtime-layout">2</annotate>
   </action>
 
   <action id="io.projectbluefin.chairlift.ublue.asus-enable">

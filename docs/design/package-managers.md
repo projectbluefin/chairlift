@@ -123,6 +123,11 @@ Source-specific check boundaries stay in their adapters:
   formulae from pending updates because bulk upgrade deliberately skips them.
   The Docker runtime item is an advisory comparison with the installed
   manifest; its fixed update helper re-verifies the signed index before acting.
+  A layout-only repair is offered only when the installed `docker-update`
+  PolicyKit action advertises that runtime layout, because the image's helper
+  can be older than the Homebrew GUI. A bottle delta stays offered to a helper
+  at the installed layout; a helper advertising an older layout than the
+  installed set is offered nothing because it would downgrade the runtime.
 
 OS restart state comes from observed deployments, not merely a successful
 process exit.
