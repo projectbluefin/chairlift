@@ -234,7 +234,7 @@ func runDevGroups(ctx context.Context, invocation ubluehelper.Invocation) {
 	}
 	if invocation.Command == ubluehelper.CommandDXEnable {
 		if err := ubluehelper.ApplyVirtualization(ctx, runVirtCapture, invocation.DryRun, os.Stdout); err != nil {
-			fmt.Fprintf(os.Stderr, "virtualization: %v\n", err)
+			fmt.Fprintf(os.Stderr, "%s%v\n", ubluehelper.VirtualizationFailurePrefix, err)
 		}
 	}
 	fmt.Println(ubluehelper.DevGroupsAppliedLine(invocation.Command, applied, account.Username))

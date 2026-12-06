@@ -196,6 +196,24 @@ func TestOptionalFailuresNeverUndoGrantedAccess(t *testing.T) {
 	}
 }
 
+func TestVirtualMachineSetupFailureDoesNotBlockDeveloperSetup(t *testing.T) {
+	failure := errors.New("virtual machine setup failed")
+	var statuses = make(map[Stage]Status)
+	var vmmAttempted bool
+	result := Run(context.Background(), Request{ChangeDeveloper: true, EnableDeveloper: true}, func() error {
+		return nil
+	}, []Task{
+		{Stage: Virtualization, Optional: true, Run: func() error { return failure }},
+		{Stage: VMM, Optional: true, Run: func() error { vmmAttempted = true; return nil }},
+	}, nil, func(stage Stage, status Status) { statuses[stage] = status })
+	if !result.Developer || !result.Promoted || !errors.Is(result.Err, failure) || result.Completed[Virtualization] || !result.Completed[VMM] || !vmmAttempted {
+		t.Fatalf("result = %+v, VMM attempted = %v", result, vmmAttempted)
+	}
+	if statuses[Virtualization] != Failed || statuses[VMM] != Complete {
+		t.Fatalf("stage statuses = %v, want virtualization failed and VMM complete", statuses)
+	}
+}
+
 func TestRetryReplacesStaleServiceSuccessWithFailure(t *testing.T) {
 	failure := errors.New("service stopped externally")
 	optionalFailure := errors.New("optional download failed")

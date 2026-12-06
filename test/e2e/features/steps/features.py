@@ -411,6 +411,7 @@ def step_no_access_stage(context):
 def step_direct_developer_activity(context):
     want = ["Developer Access"]
     if not _developer_initial(context):
+        want.append("Virtual Machine Setup")
         want.append("Dev Container CLI")
         if _flatpak_capability(context):
             want.append("Virtual Machine Manager")
@@ -431,7 +432,7 @@ def step_direct_developer_activity(context):
 def step_docker_stage_inventory(context):
     want = ["Tools and Service", "Verify Setup", "VS Code Setup"]
     if not _developer_initial(context):
-        want = ["Developer Access", *want, "Dev Container CLI"]
+        want = ["Developer Access", "Virtual Machine Setup", *want, "Dev Container CLI"]
         if _flatpak_capability(context):
             want.append("Virtual Machine Manager")
 
