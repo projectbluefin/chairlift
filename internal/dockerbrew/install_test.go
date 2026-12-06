@@ -203,7 +203,7 @@ func TestRuntimeInstallSwapsToANewSetAndPrunesTheOld(t *testing.T) {
 	if got := e.entries(); !slices.Equal(got, want) {
 		t.Errorf("root holds %v, want %v", got, want)
 	}
-	if !Outdated(first, second.Bottles) || Outdated(second, second.Bottles) {
+	if !Outdated(first, second.Bottles, LayoutVersion) || Outdated(second, second.Bottles, LayoutVersion) {
 		t.Error("Outdated disagrees with the installed sets")
 	}
 }

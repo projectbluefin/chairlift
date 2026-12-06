@@ -61,7 +61,9 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
   `internal/homebrew` may pass `SUDO_ASKPASS` (`ResolveSudoAskpass`) only when
   installing or uninstalling the `ublue-os/tap/asusctl-linux` cask from the GUI.
   `internal/dockerbrew` verifies signed metadata and bottle hashes for the
-  fixed system Docker helper. Flatpak uses its own authorization, not pkexec;
+  fixed system Docker helper; that helper's `docker-update` PolicyKit action
+  also advertises the runtime layout it writes, so a GUI newer than the image
+  offers a layout repair only when the installed helper can perform it (#979). Flatpak uses its own authorization, not pkexec;
   new app installs use existing system remotes, never silently add a remote.
 - All external tools run off the GTK thread. Marshal widget changes through
   `sgtk.RunOnMainThread`. Nil-guard accesses across independently disabled

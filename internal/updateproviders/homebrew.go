@@ -38,6 +38,9 @@ type HomebrewDeps struct {
 	// DockerUpdateSupported reports whether the helper and its PolicyKit
 	// action for docker-update are installed.
 	DockerUpdateSupported func() bool
+	// DockerRuntimeLayout reports the runtime layout the installed helper
+	// writes, read from its PolicyKit action; 0 when it advertises none.
+	DockerRuntimeLayout func() int
 	// DockerLatest reads the latest bottles from Homebrew's unsigned API; the
 	// helper re-verifies against the signed index before installing.
 	DockerLatest func(ctx context.Context) ([]dockerbrew.Bottle, error)
@@ -67,6 +70,7 @@ func productionHomebrewDeps() HomebrewDeps {
 			return err == nil
 		},
 		DockerUpdateSupported: func() bool { return ublue.StatusCached().Supports(ubluehelper.CommandDockerUpdate) },
+		DockerRuntimeLayout:   func() int { return ublue.StatusCached().DockerRuntimeLayout },
 		DockerLatest:          dockerbrew.Client{}.Latest,
 		UpdateDocker:          ublue.UpdateDocker,
 	}
@@ -151,7 +155,13 @@ func dockerRuntimeUpdate(ctx context.Context, deps HomebrewDeps) (updateflow.Ite
 	if err := validateDockerObservation(installed, latest); err != nil {
 		return updateflow.Item{}, false, err
 	}
-	if !dockerbrew.Outdated(installed, latest) {
+	// The layout is part of the set identity, so only a helper that
+	// advertises the layout this GUI checks for may be offered the repair.
+	var supportedLayout int
+	if deps.DockerRuntimeLayout != nil {
+		supportedLayout = deps.DockerRuntimeLayout()
+	}
+	if !dockerbrew.Outdated(installed, latest, supportedLayout) {
 		return updateflow.Item{}, false, nil
 	}
 	return updateflow.Item{
@@ -220,7 +230,10 @@ func (p *homebrewProvider) Apply(ctx context.Context, items []updateflow.Item, p
 	if err := p.deps.Upgrade(ctx, ""); err != nil {
 		return updateflow.ApplyResult{}, err
 	}
-	if slices.ContainsFunc(items, func(item updateflow.Item) bool { return item.ID == DockerRuntimeItemID }) && p.deps.UpdateDocker != nil {
+	if slices.ContainsFunc(items, func(item updateflow.Item) bool { return item.ID == DockerRuntimeItemID }) {
+		if p.deps.UpdateDocker == nil {
+			return updateflow.ApplyResult{}, errors.New("docker engine update is not available")
+		}
 		if progress != nil {
 			progress(updateflow.Progress{
 				Source:  updateflow.DeveloperTools,
@@ -232,6 +245,19 @@ func (p *homebrewProvider) Apply(ctx context.Context, items []updateflow.Item, p
 		}
 		if err := p.deps.UpdateDocker(ctx); err != nil {
 			return updateflow.ApplyResult{}, err
+		}
+		if !p.isDryRun() {
+			if _, pending, err := dockerRuntimeUpdate(ctx, p.deps); err != nil {
+				return updateflow.ApplyResult{}, fmt.Errorf("verify Docker runtime update: %w", err)
+			} else if pending {
+				var still []updateflow.Item
+				for _, item := range items {
+					if item.ID == DockerRuntimeItemID {
+						still = append(still, item)
+					}
+				}
+				return updateflow.ApplyResult{PendingItems: still}, errors.New("docker engine update did not apply; it is still available")
+			}
 		}
 	}
 

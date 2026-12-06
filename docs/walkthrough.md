@@ -309,7 +309,9 @@ access. A responding `/var/run/docker.sock`, not installed CLI tools or an
 active unit alone, confirms readiness. Turning Docker off stops both system
 units for all accounts but keeps containers, installed packages, group
 membership, and Developer Mode. New Docker engine versions arrive through
-**Update all** with your other developer tools. Masked system units or
+**Update all** with your other developer tools; if the image's helper predates
+the version of Control Center you run, a runtime repair waits for the next
+image update instead of being offered again after every check. Masked system units or
 missing helper actions require an image or administrator fix. A known running
 daemon stays stoppable even if its socket check fails.
 

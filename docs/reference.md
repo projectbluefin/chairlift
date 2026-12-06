@@ -128,6 +128,18 @@ account access makes the switch already read off. Refusal itself never stops
 workloads or grants access. The replacement service starts through the locked
 `active/bin` runtime; see [provider boundaries](design/package-managers.md).
 
+## Docker runtime layout and image updates
+
+The managed runtime records a layout version that is part of its set identity,
+so a patching fix reinstalls the same Homebrew bottles. The image's
+`chairlift-helper` performs that install and Control Center is updated from
+Homebrew, so the GUI can be newer than the helper. The helper advertises the
+layout it writes in its `docker-update` PolicyKit action: when the installed
+helper names an older layout, Control Center keeps offering bottle updates it
+can install but withholds the layout repair until the image ships the newer
+helper. A missing advertisement withholds only layout repairs, never bottle
+updates.
+
 ## Managed Docker's nftables firewall backend
 
 The managed `docker.service` starts dockerd with Docker's native

@@ -71,27 +71,44 @@ func TestProductionRuncLibPathFitsTheBottleSlot(t *testing.T) {
 func TestOutdatedComparesDigestsPerFormula(t *testing.T) {
 	installed := Manifest{Arch: "x86_64_linux", Layout: LayoutVersion, Bottles: []Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "b"}}}
 	for name, tc := range map[string]struct {
-		latest []Bottle
-		want   bool
+		latest    []Bottle
+		supported int
+		want      bool
 	}{
-		"same":         {[]Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "b"}}, false},
-		"new digest":   {[]Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "c"}}, true},
-		"new formula":  {[]Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "b"}, {Name: "libseccomp", SHA256: "d"}}, true},
-		"no knowledge": {nil, false},
+		"same":         {[]Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "b"}}, LayoutVersion, false},
+		"new digest":   {[]Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "c"}}, LayoutVersion, true},
+		"new formula":  {[]Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "b"}, {Name: "libseccomp", SHA256: "d"}}, LayoutVersion, true},
+		"no knowledge": {nil, LayoutVersion, false},
+		// An unknown helper layout suppresses only the layout repair; a
+		// bottle delta remains a safe, installable update.
+		"unknown layout, new digest":   {[]Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "c"}}, 0, true},
+		"unknown layout, same bottles": {[]Bottle{{Name: "runc", SHA256: "a"}, {Name: "tini", SHA256: "b"}}, 0, false},
 	} {
-		if got := Outdated(installed, tc.latest); got != tc.want {
+		if got := Outdated(installed, tc.latest, tc.supported); got != tc.want {
 			t.Errorf("%s: Outdated = %v, want %v", name, got, tc.want)
 		}
 	}
-	// An older layout is reported when the index answers, so the repair is
-	// offered with the same version instead of hiding behind "no update".
-	// An empty answer still carries no version to show.
+	// An older layout is reported when the index answers and the helper can
+	// write the current layout, so the repair is offered with the same
+	// version instead of hiding behind "no update". An empty answer still
+	// carries no version to show.
 	old := installed
 	old.Layout = LayoutVersion - 1
-	if Outdated(old, nil) {
+	if Outdated(old, nil, LayoutVersion) {
 		t.Error("Outdated offered an update from an empty index answer")
 	}
-	if !Outdated(old, installed.Bottles) {
+	if !Outdated(old, installed.Bottles, LayoutVersion) {
 		t.Error("Outdated hid an older runtime layout")
+	}
+	// A helper older than this GUI cannot perform the repair.
+	if Outdated(old, installed.Bottles, LayoutVersion-1) {
+		t.Error("Outdated offered a layout repair the installed helper cannot write")
+	}
+	// A helper that writes an older layout than the installed set would
+	// downgrade it.
+	newer := installed
+	newer.Layout = LayoutVersion + 1
+	if Outdated(newer, installed.Bottles, LayoutVersion) {
+		t.Error("Outdated offered an update that would downgrade the runtime layout")
 	}
 }

@@ -140,15 +140,27 @@ func Loader(arch string) string {
 }
 
 // Outdated reports whether latest names a different bottle for any installed
-// formula, a formula the installed set lacks, or the current layout while the
-// installed set predates it. An empty latest carries no bottle information,
-// so it never offers an update the helper cannot describe.
-func Outdated(installed Manifest, latest []Bottle) bool {
+// formula, a formula the installed set lacks, or a layout the installed helper
+// can write while the installed set predates it. supportedLayout is the layout
+// the installed helper advertises through its PolicyKit action; 0 means it
+// advertises none, which suppresses every layout-only repair because a GUI can
+// be newer than the image that supplies the helper. A helper that advertises
+// an older layout than the installed set gets no offer at all, because writing
+// its layout would downgrade the runtime. An empty latest carries no bottle
+// information, so it never offers an update the helper cannot describe.
+func Outdated(installed Manifest, latest []Bottle, supportedLayout int) bool {
 	if len(latest) == 0 {
 		return false
 	}
-	if installed.Layout < LayoutVersion {
-		return true
+	if supportedLayout > 0 {
+		if installed.Layout > supportedLayout {
+			// The installed helper writes an older layout than the one
+			// installed; an update would downgrade the runtime.
+			return false
+		}
+		if installed.Layout < min(LayoutVersion, supportedLayout) {
+			return true
+		}
 	}
 	have := make(map[string]string, len(installed.Bottles))
 	for _, b := range installed.Bottles {
