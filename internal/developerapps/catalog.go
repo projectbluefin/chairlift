@@ -5,10 +5,15 @@ package developerapps
 // covers the JetBrains family without duplicating individual IDE rows.
 //
 // Sources: ublue-os/homebrew-tap/Casks; flatpark/flatpark/registry;
-// flathub/dev.zed.Zed. Sublime is intentionally excluded until ublue-os ships a
-// Linux cask; Homebrew's upstream sublime-text cask is macOS-only.
+// flathub/dev.lapce.lapce and dev.zed.Zed. Sublime is intentionally excluded
+// until ublue-os ships a Linux cask; Homebrew's upstream sublime-text cask is
+// macOS-only.
 func Catalog() []App {
 	return []App{
+		{
+			ID: "lapce", Name: "Lapce", Description: "Lightning-fast code editor written in Rust",
+			Source: Flatpak, Package: "dev.lapce.lapce", Remote: "flathub", Architectures: []string{"amd64", "arm64"},
+		},
 		{
 			ID: "vscode", Name: "Visual Studio Code", Description: "Microsoft's extensible code editor",
 			Source: Homebrew, Package: "ublue-os/tap/visual-studio-code-linux", Architectures: []string{"amd64", "arm64"},

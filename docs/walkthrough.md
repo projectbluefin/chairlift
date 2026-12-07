@@ -372,7 +372,8 @@ Open the **Developer Mode** detail from Features for Developer Mode, WSL, and
 Docker controls, or use `--dx-mode` to enter it directly. **Development Apps**
 shows source, installed status, and an individual **Install** action for Visual
 Studio Code, VSCodium, and JetBrains Toolbox (`ublue-os` Homebrew taps only),
-Cursor and Antigravity (system FlatPark), and Zed (system Flathub): six entries.
+Cursor and Antigravity (system FlatPark), and Lapce and Zed (system Flathub):
+seven entries.
 Sublime Text is deliberately excluded for now by user approval. No Bazaar launch
 or enabled Developer Mode toggle is required. **Back to Features** returns to
 Gaming and other features.
