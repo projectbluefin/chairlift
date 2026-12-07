@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -617,20 +619,119 @@ func TestDockerRecoversFailedManagedUnitsBeforeRetrying(t *testing.T) {
 	}
 }
 
-// utahSemanageStderr is what `semanage fcontext -l -C` prints on Utah
-// (testing-20261117-d9e5ebb), whose semanage.conf sets
+// utahSemanageStderr is what `semanage fcontext -l -C` printed on earlier Utah
+// builds (testing-20261117-d9e5ebb), whose semanage.conf sets
 // store-root=/usr/lib/selinux on the read-only /usr (projectbluefin/utah#551).
 const utahSemanageStderr = "ValueError: SELinux policy is not managed or store cannot be accessed.\n"
 
+// utahSemanageReadLockStderr is what `semanage fcontext -l -C` prints on Utah
+// once /usr/lib/selinux/targeted exists on the read-only /usr
+// (testing-20261207-22ee0fb, #984): libsemanage fails opening semanage.read.LOCK.
+const utahSemanageReadLockStderr = "libsemanage.semanage_get_lock: Could not open direct read lock at /usr/lib/selinux/targeted/semanage.read.LOCK. (Read-only file system).\n" +
+	"libsemanage.enter_ro: could not get the active lock (Read-only file system).\n" +
+	"libsemanage.enter_ro: could not enter read-only section (Read-only file system).\n" +
+	"OSError: Read-only file system\n"
+
 func TestSemanageStoreUnmanagedMatchesOnlyTheStoreRefusal(t *testing.T) {
-	if !SemanageStoreUnmanaged([]byte(utahSemanageStderr)) {
-		t.Fatal("Utah's semanage refusal was not recognised")
+	for _, stderr := range []string{
+		utahSemanageStderr,
+		utahSemanageReadLockStderr,
+		"OSError: [Errno 30] Read-only file system\n",
+	} {
+		if !SemanageStoreUnmanaged([]byte(stderr)) {
+			t.Fatalf("Utah's semanage refusal was not recognised: %q", stderr)
+		}
 	}
 	for _, stderr := range []string{"", "ValueError: File context for /x already defined\n", "libsemanage.semanage_direct_commit: ...\n"} {
 		if SemanageStoreUnmanaged([]byte(stderr)) {
 			t.Fatalf("%q classified as an unmanaged store", stderr)
 		}
 	}
+}
+
+func TestSemanageEquivalenceClassifiesReadOnlyAndUnmanagedStores(t *testing.T) {
+	const dockerRoot = "/var/lib/chairlift/docker"
+	utahConf := []byte("module-store = direct\nstore-root=/usr/lib/selinux\n")
+	exitWithStderr := func(stderr string) error {
+		_, err := exec.Command("/bin/sh", "-c", `printf '%s' "$1" >&2; exit 1`, "sh", stderr).Output()
+		if err == nil {
+			t.Fatal("expected non-zero exit")
+		}
+		return err
+	}
+
+	t.Run("utah read-lock EROFS names read-only store-root", func(t *testing.T) {
+		var checkedRoot string
+		_, err := SemanageEquivalence(nil, exitWithStderr(utahSemanageReadLockStderr), dockerRoot, utahConf, func(root string) error {
+			checkedRoot = root
+			return syscall.EROFS
+		})
+		if checkedRoot != "/usr/lib/selinux" {
+			t.Fatalf("checked store-root = %q, want /usr/lib/selinux", checkedRoot)
+		}
+		if !errors.Is(err, ErrSELinuxStoreUnmanaged) || !strings.Contains(err.Error(), "store-root /usr/lib/selinux is on a read-only file system") {
+			t.Fatalf("error = %v, want read-only store-root refusal", err)
+		}
+	})
+
+	t.Run("read-only stderr still names read-only store-root when access returns ENOENT", func(t *testing.T) {
+		_, err := SemanageEquivalence(nil, exitWithStderr(utahSemanageReadLockStderr), dockerRoot, utahConf, func(string) error {
+			return syscall.ENOENT
+		})
+		if !errors.Is(err, ErrSELinuxStoreUnmanaged) || !strings.Contains(err.Error(), "store-root /usr/lib/selinux is on a read-only file system") {
+			t.Fatalf("error = %v, want read-only store-root refusal", err)
+		}
+	})
+
+	t.Run("unmanaged stderr without EROFS names store-root", func(t *testing.T) {
+		_, err := SemanageEquivalence(nil, exitWithStderr(utahSemanageStderr), dockerRoot, utahConf, func(string) error {
+			return syscall.ENOENT
+		})
+		if !errors.Is(err, ErrSELinuxStoreUnmanaged) || !strings.HasSuffix(err.Error(), "(store-root /usr/lib/selinux)") {
+			t.Fatalf("error = %v, want unmanaged store-root refusal", err)
+		}
+	})
+
+	t.Run("non-English or unfamiliar semanage exit on EROFS store-root is still unmanaged", func(t *testing.T) {
+		_, err := SemanageEquivalence(nil, exitWithStderr("OSError: Das Dateisystem ist nur lesbar\n"), dockerRoot, utahConf, func(string) error {
+			return syscall.EROFS
+		})
+		if !errors.Is(err, ErrSELinuxStoreUnmanaged) || !strings.Contains(err.Error(), "store-root /usr/lib/selinux is on a read-only file system") {
+			t.Fatalf("error = %v, want read-only store-root refusal", err)
+		}
+	})
+
+	t.Run("missing rule on EROFS store-root is refused even if listing succeeded", func(t *testing.T) {
+		_, err := SemanageEquivalence([]byte("/other = /usr/libexec/docker\n"), nil, dockerRoot, utahConf, func(string) error {
+			return syscall.EROFS
+		})
+		if !errors.Is(err, ErrSELinuxStoreUnmanaged) || !strings.Contains(err.Error(), "store-root /usr/lib/selinux is on a read-only file system") {
+			t.Fatalf("error = %v, want read-only store-root refusal", err)
+		}
+	})
+
+	t.Run("existing equivalence succeeds even on EROFS store-root", func(t *testing.T) {
+		defined, err := SemanageEquivalence([]byte(dockerRoot+" = "+SELinuxSource+"\n"), nil, dockerRoot, utahConf, func(string) error {
+			return syscall.EROFS
+		})
+		if err != nil || !defined {
+			t.Fatalf("SemanageEquivalence = %t, %v; want true, nil", defined, err)
+		}
+	})
+
+	t.Run("writable store reports presence and preserves unrelated failures", func(t *testing.T) {
+		defined, err := SemanageEquivalence([]byte(""), nil, dockerRoot, nil, func(string) error { return nil })
+		if err != nil || defined {
+			t.Fatalf("absent rule = %t, %v; want false, nil", defined, err)
+		}
+		_, err = SemanageEquivalence(nil, exitWithStderr("boom\n"), dockerRoot, nil, func(string) error { return nil })
+		if err == nil || errors.Is(err, ErrSELinuxStoreUnmanaged) || !strings.HasSuffix(err.Error(), ": boom") {
+			t.Fatalf("unrelated failure = %v, want generic error with stderr", err)
+		}
+		if _, err := SemanageEquivalence(nil, exec.ErrNotFound, dockerRoot, utahConf, func(string) error { return syscall.EROFS }); !errors.Is(err, exec.ErrNotFound) {
+			t.Fatalf("non-ExitError = %v, want exec.ErrNotFound", err)
+		}
+	})
 }
 
 func TestSemanageStoreRootReadsTheTopLevelKey(t *testing.T) {
