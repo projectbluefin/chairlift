@@ -219,7 +219,7 @@ func TestRegistryCheckComparesAgainstBootedAndStaged(t *testing.T) {
 		{"registry is the booted image", bootedDigest, AvailableUpdate{}},
 		{"registry is the image already staged", stagedDigest, AvailableUpdate{}},
 		{"registry has a newer image", "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d",
-			AvailableUpdate{Available: true, Version: "20260926", Digest: "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d"}},
+			AvailableUpdate{Available: true, ImageRef: "ghcr.io/projectbluefin/dakota-gaming:testing", Version: "20260926", Digest: "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var asked string

@@ -29,6 +29,7 @@ func TestParseUpgradeCheck(t *testing.T) {
 				" Digest: sha256:abc123\n",
 			want: AvailableUpdate{
 				Available: true,
+				ImageRef:  "registry.example/os:stable",
 				Version:   "20260906",
 				Digest:    "sha256:abc123",
 			},
@@ -113,7 +114,7 @@ func TestCheckUpdateFromSuccessAndArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("checkUpdateFrom() error = %v", err)
 	}
-	want := AvailableUpdate{Available: true, Version: "20260906", Digest: "sha256:abc123"}
+	want := AvailableUpdate{Available: true, ImageRef: "registry.example/os:stable", Version: "20260906", Digest: "sha256:abc123"}
 	if got != want {
 		t.Fatalf("checkUpdateFrom() = %+v, want %+v", got, want)
 	}

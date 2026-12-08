@@ -93,11 +93,13 @@ func (p *operatingSystemProvider) checkBootc(ctx context.Context) (updateflow.Ch
 
 	item := updateflow.Item{
 		Name:             "Operating System",
+		AvailableImage:   update.ImageRef,
 		AvailableVersion: update.Version,
 		Scope:            bootcScope,
 	}
 	if status != nil && status.Status.Booted != nil {
 		item.CurrentVersion = status.Status.Booted.Version()
+		item.CurrentImage = status.Status.Booted.ImageRef()
 	}
 	result.Items = []updateflow.Item{item}
 	return result, nil

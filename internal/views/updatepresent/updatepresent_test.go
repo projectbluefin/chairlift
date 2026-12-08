@@ -463,6 +463,11 @@ func TestSourceFoldsSoleOperatingSystemItem(t *testing.T) {
 		itemRows []updateflow.Item
 	}{
 		{"os version transition", updateflow.OperatingSystem, []updateflow.Item{osItem}, "Update available: 20261006 → 20261007", nil},
+		{"os image transition with same version", updateflow.OperatingSystem, []updateflow.Item{{
+			Name: "Operating System", CurrentImage: "ghcr.io/projectbluefin/dakota-nvidia:stable",
+			AvailableImage: "ghcr.io/projectbluefin/dakota:stable", CurrentVersion: "20261207",
+			AvailableVersion: "20261207",
+		}}, "Update available: ghcr.io/projectbluefin/dakota-nvidia:stable (20261207) → ghcr.io/projectbluefin/dakota:stable (20261207)", nil},
 		{"os legacy capitalization", updateflow.OperatingSystem, []updateflow.Item{{Name: "Operating System", CurrentVersion: "1", AvailableVersion: "2"}}, "Update available: 1 → 2", nil},
 		{"os available version only", updateflow.OperatingSystem, []updateflow.Item{{Name: "Operating System", AvailableVersion: "20261007"}}, "Update available: 20261007", nil},
 		{"os without versions", updateflow.OperatingSystem, []updateflow.Item{{Name: "Operating System"}}, "1 update available", nil},

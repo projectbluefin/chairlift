@@ -448,7 +448,7 @@ func TestCheckUpdateOnOstreeComparesTheRepositoryDigest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckUpdate: %v", err)
 	}
-	want := AvailableUpdate{Available: true, Version: "20261117", Digest: published}
+	want := AvailableUpdate{Available: true, ImageRef: ostreeRef, Version: "20261117", Digest: published}
 	if update != want {
 		t.Fatalf("CheckUpdate = %+v, want %+v", update, want)
 	}

@@ -139,7 +139,10 @@ func TestOperatingSystemCheckMapsCurrentVersionAndRestartState(t *testing.T) {
 			return &bootc.Status{
 				Status: bootc.StatusInfo{
 					Booted: &bootc.Deployment{
-						Image: &bootc.ImageStatus{Version: "20260901"},
+						Image: &bootc.ImageStatus{
+							Image:   bootc.ImageReference{Image: "ghcr.io/projectbluefin/dakota-nvidia:stable"},
+							Version: "20260901",
+						},
 					},
 					Staged: &bootc.Deployment{
 						Image: &bootc.ImageStatus{Version: "20260906"},
@@ -156,6 +159,7 @@ func TestOperatingSystemCheckMapsCurrentVersionAndRestartState(t *testing.T) {
 	want := updateflow.CheckResult{
 		Items: []updateflow.Item{{
 			Name:             "Operating System",
+			CurrentImage:     "ghcr.io/projectbluefin/dakota-nvidia:stable",
 			CurrentVersion:   "20260901",
 			AvailableVersion: "20260907",
 			Scope:            "bootc",
