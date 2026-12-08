@@ -352,6 +352,21 @@ def step_not_see(context, text):
     wait_for_text(context, content(context), text, present=False)
 
 
+@then('I see "{text}" exactly once')
+def step_see_once(context, text):
+    """Exactly one showing label carries text, so no group repeats its page."""
+    def labels():
+        return [
+            n for n in atspi.search_nodes(content(context))
+            if atspi.role(n) in atspi.LABEL_ROLES
+            and text in (atspi.name(n), atspi.text(n))
+        ]
+
+    wait_for_text(context, content(context), text, exact=True)
+    found = labels()
+    assert len(found) == 1, f"{text!r} shown {len(found)} times: {atspi.describe(found)}"
+
+
 @then('the "{row}" row says "{text}"')
 def step_row_says(context, row, text):
     def check():

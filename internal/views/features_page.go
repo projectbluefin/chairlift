@@ -357,7 +357,6 @@ func (uh *UserHome) buildBluefinGroups(page *adw.PreferencesPage) bool {
 func (uh *UserHome) buildDeveloperGroup(page *adw.PreferencesPage, status ublue.Status) {
 	group := adw.NewPreferencesGroup()
 	group.SetTitle("Developer")
-	group.SetDescription("Tools for building and running software on this computer.")
 
 	presentation := pageview.DeveloperRow(status.Developer)
 
