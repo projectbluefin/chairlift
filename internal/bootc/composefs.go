@@ -335,9 +335,13 @@ func checkFromRegistry(ctx context.Context, status *Status, resolve tagResolver)
 	if digest == status.Status.Booted.Digest() || digest == status.Status.Staged.Digest() {
 		return AvailableUpdate{}, nil
 	}
+	imageRef := status.Status.Booted.ImageRef()
+	if status.Spec.Image != nil && status.Spec.Image.Image != "" {
+		imageRef = status.Spec.Image.Image
+	}
 	update := AvailableUpdate{
 		Available: true,
-		ImageRef:  status.Status.Booted.ImageRef(),
+		ImageRef:  imageRef,
 		Digest:    digest,
 	}
 	if !latest.Created.IsZero() {

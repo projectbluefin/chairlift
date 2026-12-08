@@ -273,7 +273,7 @@ func TestRecommendedDriverIsNarrowAndOneDirectional(t *testing.T) {
 		{
 			name:      "nvidia image name overrides generic image ref",
 			info:      Info{Name: "dakota-nvidia", Tag: "stable", Ref: "docker://ghcr.io/projectbluefin/dakota"},
-			hasNVIDIA: true, wantDriver: DriverNVIDIA, wantOffer: false,
+			hasNVIDIA: true, wantDriver: DriverNVIDIA, wantOffer: true,
 		},
 		{
 			name:      "already on open modules",

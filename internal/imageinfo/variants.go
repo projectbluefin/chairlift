@@ -272,8 +272,8 @@ func (i Info) RecommendedDriver(hasNVIDIA bool) (Driver, bool) {
 	if !hasNVIDIA {
 		return DriverStandard, false
 	}
-	if i.Driver() != DriverStandard {
-		return i.Driver(), false // already on a driver image
+	if _, tracked := SplitDriver(i.CleanRef()); tracked != DriverStandard {
+		return tracked, false // already tracking a driver image
 	}
 	if _, ok := DriverTarget(i.CleanRef(), i.EffectiveTag(), DriverNVIDIA); !ok {
 		return DriverStandard, false // not published for this stream

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/projectbluefin/chairlift/internal/bootc"
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 	"github.com/projectbluefin/chairlift/internal/updateflow"
 	"github.com/projectbluefin/chairlift/internal/userprefs"
 )
@@ -156,6 +157,7 @@ func TestOperatingSystemCheckMapsCurrentVersionAndRestartState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bootc Check() error = %v", err)
 	}
+
 	want := updateflow.CheckResult{
 		Items: []updateflow.Item{{
 			Name:             "Operating System",
@@ -168,6 +170,51 @@ func TestOperatingSystemCheckMapsCurrentVersionAndRestartState(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("bootc Check() = %#v, want %#v", got, want)
+	}
+}
+
+func TestOperatingSystemCheckShowsContentTransitionForTrackedStandardRef(t *testing.T) {
+	provider := newOperatingSystem(OSDeps{
+		BootcBooted:         func() bool { return true },
+		BootcStageAvailable: func() bool { return true },
+		BootcCheck: func(context.Context) (bootc.AvailableUpdate, error) {
+			return bootc.AvailableUpdate{
+				Available: true,
+				ImageRef:  "ghcr.io/projectbluefin/dakota:stable",
+				Version:   "20261207",
+			}, nil
+		},
+		BootcStatus: func(context.Context) (*bootc.Status, error) {
+			return &bootc.Status{
+				Status: bootc.StatusInfo{
+					Booted: &bootc.Deployment{
+						Image: &bootc.ImageStatus{
+							Image:   bootc.ImageReference{Image: "ghcr.io/projectbluefin/dakota:stable"},
+							Version: "20261207",
+						},
+					},
+				},
+			}, nil
+		},
+		ImageInfo: func() (imageinfo.Info, error) {
+			return imageinfo.Info{Name: "dakota-nvidia"}, nil
+		},
+	})
+
+	got, err := provider.Check(context.Background())
+	if err != nil {
+		t.Fatalf("bootc Check() error = %v", err)
+	}
+	want := updateflow.Item{
+		Name:             "Operating System",
+		CurrentImage:     "dakota-nvidia",
+		AvailableImage:   "ghcr.io/projectbluefin/dakota:stable",
+		CurrentVersion:   "20261207",
+		AvailableVersion: "20261207",
+		Scope:            "bootc",
+	}
+	if len(got.Items) != 1 || !reflect.DeepEqual(got.Items[0], want) {
+		t.Fatalf("bootc Check() item = %#v, want %#v", got.Items, []updateflow.Item{want})
 	}
 }
 
