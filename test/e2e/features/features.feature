@@ -252,7 +252,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
       | Lapce              | Flatpak  | Flathub  |
       | Visual Studio Code | Homebrew |          |
       | VSCodium           | Homebrew |          |
-      | Cursor             | Flatpak  | FlatPark |
+      | Grok Build         | Flatpak  | FlatPark |
       | JetBrains Toolbox  | Homebrew |          |
       | Antigravity        | Flatpak  | FlatPark |
       | Zed                | Flatpak  | Flathub  |

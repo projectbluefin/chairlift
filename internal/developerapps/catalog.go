@@ -23,7 +23,7 @@ func Catalog() []App {
 			Source: Homebrew, Package: "ublue-os/tap/vscodium-linux", Architectures: []string{"amd64", "arm64"},
 		},
 		{
-			ID: "cursor", Name: "Cursor", Description: "Agentic code editor",
+			ID: "cursor", Name: "Grok Build", Description: "Agentic code editor",
 			Source: Flatpak, Package: "co.anysphere.cursor", Remote: "flatpark", Architectures: []string{"amd64", "arm64"},
 		},
 		{
