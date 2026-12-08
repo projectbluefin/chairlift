@@ -193,6 +193,12 @@ func TestDockerSubtitleDistinguishesSystemAndClientState(t *testing.T) {
 			if !strings.Contains(got, test.want) || strings.Contains(got, probeErr.Error()) || strings.Contains(got, "rootless") {
 				t.Fatalf("DockerSubtitle = %q, want %q without raw errors or rootless claims", got, test.want)
 			}
+			// Docker is its own administrator action, so the row must not
+			// promise a Developer Mode promotion that would ask for the
+			// password a second time (#990).
+			if strings.Contains(got, "Developer Mode") {
+				t.Fatalf("DockerSubtitle = %q, want no Developer Mode promotion", got)
+			}
 			if (test.state.NeedsLogin || errors.Is(test.err, devtools.ErrDockerNewLogin)) && strings.Contains(got, "ready") {
 				t.Fatalf("new login rendered as ready: %q", got)
 			}

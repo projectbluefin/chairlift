@@ -37,10 +37,8 @@ import wayland_remote  # noqa: E402
 
 READY = "Ready for your account."
 NEEDS_LOGIN = "Log out and back in to use Docker with your new access."
-INSTALLABLE = ("Installs Docker for all accounts (turns on Developer Mode if needed). "
-               "Requires your administrator password.")
-INSTALLED_OFF = ("Starts Docker for all accounts (turns on Developer Mode if needed). "
-                 "Requires your administrator password.")
+INSTALLABLE = "Installs Docker for all accounts. Requires your administrator password."
+INSTALLED_OFF = "Starts Docker for all accounts. Requires your administrator password."
 FIXTURE_PASSWORD = b"chairlift-private-fixture-only\n"
 SOCKET = Path("/var/run/docker.sock")
 VOLUME = "chairlift-system-integration"
@@ -114,14 +112,13 @@ class AuthenticationAgent:
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             if self.pump(eof=True):
-                assert b"dx-enable" in self.transcript, self.transcript
+                assert b"docker-enable" in self.transcript, self.transcript
                 return
         raise AssertionError(f"real authentication prompt missing: {self.transcript!r}")
 
     def authenticate_until(self, done, timeout=120):
-        # An inactive-session auth_admin action can prompt separately for both
-        # dx-enable and docker-enable. Keep the agent alive and answer every
-        # actual prompt until the entire helper chain has settled.
+        # Keep the agent alive and answer every actual prompt until the
+        # helper action has settled.
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if done():
@@ -155,9 +152,6 @@ def expected_executed(action, account):
     A fresh install changed the runtime, so try-restart is reported even though
     the service was not yet running (it is a no-op then).
     """
-    if action == "dx-enable":
-        # docker does not exist yet: usermod is attempted, fails, and is skipped.
-        return [["usermod", "-aG", group, account] for group in ("docker", "incus-admin", "libvirt", "dialout")]
     if action == "docker-enable":
         return [
             ["groupadd", "-f", "-r", "docker"],
@@ -170,19 +164,6 @@ def expected_executed(action, account):
     if action == "docker-disable":
         return [["systemctl", "disable", "--now", "docker.socket", "docker.service"]]
     raise AssertionError(f"unexpected helper action {action}")
-
-
-# dx-enable reports the group-promotion commands it attempts and, after them,
-# the virtualization commands it runs. Which of the latter run depends on the
-# host's libvirt units and firewalld state, so only the promotion half of the
-# list is exact here; the virtualization half must merely be present.
-VIRTUALIZATION_COMMANDS = {"systemctl", "virsh", "firewall-cmd"}
-
-
-def split_virtualization(executed):
-    promotion = [cmd for cmd in executed if not (cmd and cmd[0] in VIRTUALIZATION_COMMANDS)]
-    virtualization = [cmd for cmd in executed if cmd and cmd[0] in VIRTUALIZATION_COMMANDS]
-    return promotion, virtualization
 
 
 def assert_helpers(journal, actions):
@@ -202,10 +183,6 @@ def assert_helpers(journal, actions):
     for record in results:
         expected = expected_executed(record["action"], account) if record["outcome"] == "succeeded" else []
         executed = record.get("executed", [])
-        if record["outcome"] == "succeeded" and record["action"] == "dx-enable":
-            executed, virtualization = split_virtualization(executed)
-            assert virtualization, record
-            assert all(all(word for word in cmd) for cmd in virtualization), record
         assert executed == expected, record
 
 
@@ -598,10 +575,10 @@ def main(binary, output):
         with AuthenticationAgent(subject, output / "auth-blocked.txt") as agent:
             atspi.activate(toggle())
             agent.end_input()
-            assert atspi.poll(lambda: atspi.sensitive(toggle()) and not atspi.checked(toggle()) and atspi.sensitive(developer_toggle()) and not atspi.checked(developer_toggle()), timeout=45), "blocked promotion did not restore both controls"
-        assert_helpers(journal, ["dx-enable"])
+            assert atspi.poll(lambda: atspi.sensitive(toggle()) and not atspi.checked(toggle()) and atspi.sensitive(developer_toggle()) and not atspi.checked(developer_toggle()), timeout=45), "blocked Docker enable did not restore both controls"
+        assert_helpers(journal, ["docker-enable"])
         assert_units_missing()
-        assert not SOCKET.exists(), "blocked promotion activated Docker"
+        assert not SOCKET.exists(), "blocked authentication activated Docker"
         assert not RUNTIME_ROOT.exists(), "blocked authentication installed a runtime"
         assert rootless_state() == ("active", "enabled"), "blocked authentication retired rootless Docker"
         refusal = outcomes(journal)[0]
@@ -611,15 +588,15 @@ def main(binary, output):
         else:
             assert refusal.get("exit_code") == 126 or "Request dismissed" in log_path.read_text(), refusal
             expected_status = "Canceled"
-        assert atspi.poll(lambda: stage_has("Developer Access", expected_status)), f"authentication refusal did not report {expected_status}"
+        assert atspi.poll(lambda: stage_has("Tools and Service", expected_status)), f"authentication refusal did not report {expected_status}"
         wayland_remote.screenshot(str(output / "docker-auth-blocked.png"))
 
         with AuthenticationAgent(subject, output / "auth-enabled.txt") as agent:
             atspi.activate(toggle())
             # docker-enable downloads and verifies the signed index and bottles.
-            agent.authenticate_until(lambda: len(outcomes(journal)) == 3, timeout=900)
-            assert agent.prompts >= 1, "enable never authenticated through the real agent"
-        assert_helpers(journal, ["dx-enable", "dx-enable", "docker-enable"])
+            agent.authenticate_until(lambda: len(outcomes(journal)) == 2, timeout=900)
+            assert agent.prompts == 1, "Docker's one administrator action asked more than once"
+        assert_helpers(journal, ["docker-enable", "docker-enable"])
         assert atspi.poll(lambda: atspi.checked(toggle()) and atspi.sensitive(toggle()) and NEEDS_LOGIN in atspi.all_text_under(docker_row()), timeout=60), "new group grant was not shown as awaiting login"
         assert atspi.poll(lambda: stage_has("Verify Setup", "Awaiting new login")), "verification invented readiness for the old session"
         assert atspi.poll(lambda: stage_has("VS Code Setup", "Skipped")), "missing native code was not reported as a skipped optional step"
@@ -632,7 +609,7 @@ def main(binary, output):
         assert SOCKET.stat().st_uid == 0 and SOCKET.stat().st_gid == grp.getgrnam("docker").gr_gid, "socket is not system-owned Docker"
         assert account in grp.getgrnam("docker").gr_mem, "docker-enable did not grant the account"
         assert_old_session_denied()
-        assert atspi.checked(developer_toggle()), "confirmed parent promotion was lost"
+        assert not atspi.checked(developer_toggle()), "Docker enable promoted Developer Mode"
         # The v26.10.10 rootless daemon is retired, not deleted: the user's unit file stays.
         assert rootless_state() == ("inactive", "disabled"), f"rootless Docker kept running: {rootless_state()}"
         assert ROOTLESS_UNIT.exists(), "rootless cleanup deleted the user's unit file"
@@ -654,8 +631,8 @@ def main(binary, output):
         volume = json.loads(docker_request("/volumes/create", {"Name": VOLUME}))
         assert volume["Name"] == VOLUME and volume["Mountpoint"] == f"/var/lib/docker/volumes/{VOLUME}/_data", volume
         (output / "docker-volume.json").write_text(json.dumps(volume, indent=2))
-        assert atspi.checked(developer_toggle()), "new login lost Developer Mode"
-        assert_helpers(journal, ["dx-enable", "dx-enable", "docker-enable"])
+        assert not atspi.checked(developer_toggle()), "new login changed Developer Mode"
+        assert_helpers(journal, ["docker-enable", "docker-enable"])
         wayland_remote.screenshot(str(output / "docker-ready.png"))
 
         # Most real updates find the daemon running. The helper must then prove
@@ -671,15 +648,15 @@ def main(binary, output):
 
         with AuthenticationAgent(subject, output / "auth-disabled.txt") as agent:
             atspi.activate(toggle())
-            agent.authenticate_until(lambda: len(outcomes(journal)) == 4)
+            agent.authenticate_until(lambda: len(outcomes(journal)) == 3)
         assert atspi.poll(lambda: not atspi.checked(toggle()) and atspi.sensitive(toggle()) and INSTALLED_OFF in atspi.all_text_under(docker_row()), timeout=60), "GUI did not observe system Docker disable"
         assert_units("inactive")
         assert_socket_stopped()
         assert_units("inactive")  # A connection must not socket-activate Docker.
         assert runtime_evidence() == (set_id, manifest, runtime), "disable changed the installed runtime"
         assert_managed_units()
-        assert atspi.checked(developer_toggle()) and atspi.sensitive(developer_toggle()), "Docker disable demoted Developer Mode"
-        assert_helpers(journal, ["dx-enable", "dx-enable", "docker-enable", "docker-disable"])
+        assert not atspi.checked(developer_toggle()) and atspi.sensitive(developer_toggle()), "Docker disable changed Developer Mode"
+        assert_helpers(journal, ["docker-enable", "docker-enable", "docker-disable"])
         assert account in grp.getgrnam("docker").gr_mem, "disable removed account access"
         wayland_remote.screenshot(str(output / "docker-disabled.png"))
 
@@ -687,9 +664,9 @@ def main(binary, output):
         assert runtime_evidence() == (set_id, manifest, runtime), "a no-op docker-update changed the runtime"
         assert_units("inactive")  # Updating must not start a daemon the user turned off.
         print(f"LIVE DOCKER PROOF: auth {refusal['outcome']} (exit {refusal['exit_code']}, setup {expected_status}) blocks child -> "
-              f"dx-enable then docker-enable installs verified Homebrew docker-engine {engine_version} as root-owned set {set_id} "
+              f"docker-enable alone installs verified Homebrew docker-engine {engine_version} as root-owned set {set_id} "
               "with managed units, a new docker group, and retired rootless Docker -> awaiting new login with VS Code skipped -> "
-              "real sg login observes HTTP 200 rootful system Docker -> docker-update leaves the running daemon alone -> disable retains runtime, access and parent -> "
+              "real sg login observes HTTP 200 rootful system Docker -> docker-update leaves the running daemon alone -> disable retains runtime and access -> "
               "docker-update reports changed=false; root fixture verifies retained volume", flush=True)
     except BaseException:
         if app is not None:

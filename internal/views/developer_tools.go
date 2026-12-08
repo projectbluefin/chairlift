@@ -323,7 +323,9 @@ func (uh *UserHome) refreshDeveloperOptions(status ublue.Status) {
 						item.row.SetSubtitle("Not available on this computer.")
 					}
 				}
-				if !item.active && !uh.developerEnabled && !uh.developerCanToggle {
+				// WSL Mode promotes Developer Mode, so it cannot start
+				// without dx-enable. Docker's own helper is enough.
+				if item.kind == "wsl" && !item.active && !uh.developerEnabled && !uh.developerCanToggle {
 					item.allowed = false
 					item.row.SetSubtitle("Requires Developer Mode, which isn't available on this computer.")
 				}
@@ -361,10 +363,16 @@ func (uh *UserHome) setWSLDiagnostic(item *developerOptionRow, detail string) {
 }
 
 func (uh *UserHome) onDeveloperOption(item *developerOptionRow, enabled bool) {
-	uh.runDeveloperOption(item, enabled, false, enabled && !uh.developerEnabled)
+	// WSL Mode promotes Developer Mode because nsl needs the developer
+	// groups. Docker does not: docker-enable installs the daemon and grants
+	// the docker group itself, so promoting here would ask for the
+	// administrator password twice for one action and open the developer
+	// documentation between the two prompts (#990).
+	promote := enabled && !uh.developerEnabled && item.kind != "docker"
+	uh.runDeveloperOption(item, enabled, false, promote)
 }
 
-func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry, post bool) {
+func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry, promote bool) {
 	allowed := item.allowed
 	if retry {
 		if item.kind == "docker" {
@@ -379,7 +387,7 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 		sgtk.RunOnMainThread(func() { item.toggle.set(item.active) })
 		return
 	}
-	request := devsetup.ChildRequest(uh.developerEnabled, enabled, dryrun.Enabled())
+	request := devsetup.ChildRequest(uh.developerEnabled, enabled && promote, dryrun.Enabled())
 	if request.ChangeDeveloper && !uh.developerCanToggle {
 		uh.developerGate.Reset()
 		sgtk.RunOnMainThread(func() { item.toggle.set(item.active) })
@@ -399,7 +407,7 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 	}
 	var helperOutcome ublue.DeveloperModeOutcome
 	var tasks []devsetup.Task
-	if post {
+	if promote {
 		tasks = append(tasks, uh.developerVirtualizationTask(enabled, request.ChangeDeveloper, retry, &helperOutcome)...)
 	}
 	tasks = append(tasks, []devsetup.Task{
@@ -489,11 +497,11 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 			return editorErr
 		}})
 	}
-	if post {
+	if promote {
 		tasks = append(tasks, uh.developerPostTasks(true, true)...)
 	}
 	if !uh.developerSetupActivity.begin(title, setupStages(request.ChangeDeveloper, tasks), retry, func() {
-		uh.runDeveloperOption(item, enabled, true, post)
+		uh.runDeveloperOption(item, enabled, true, promote)
 	}) {
 		uh.developerGate.Reset()
 		sgtk.RunOnMainThread(func() { item.toggle.set(item.active) })

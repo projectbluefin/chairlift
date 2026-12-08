@@ -193,11 +193,14 @@ Selection, planning and observed status belong to
 
 ## Developer and hardware setup
 
-[`internal/devsetup`](../../internal/devsetup/) sequences direct and implicit
-Developer Mode promotion under one gate. WSL/Docker setup follows a confirmed
-parent grant; failed authentication starts no child work, and later optional
-failure never reverses granted access. Retries retain completed stages. Group
-access awaiting a new login is not Ready and is not an installation failure.
+[`internal/devsetup`](../../internal/devsetup/) sequences direct Developer Mode
+promotion and WSL Mode's implicit promotion under one gate. WSL setup follows a
+confirmed parent grant; failed authentication starts no child work, and later
+optional failure never reverses granted access. Docker does not promote: its own
+`docker-enable` helper installs the daemon and grants the `docker` group, so the
+Docker switch is one administrator action and asks for one password. Retries
+retain completed stages. Group access awaiting a new login is not Ready and is
+not an installation failure.
 
 A confirmed promotion also provisions Virtual Machine Manager.
 [`internal/vmm`](../../internal/vmm/) installs the Flathub app (system scope

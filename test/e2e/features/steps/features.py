@@ -144,9 +144,9 @@ def _developer_action(context):
 
 
 def _assert_parent_preview(context, count, child_action):
+    # Docker is its own administrator action: toggling it never previews a
+    # Developer Mode promotion first (#990).
     actions = [child_action]
-    if child_action == "docker-enable" and not _developer_initial(context):
-        actions.insert(0, "dx-enable")
     entries = _journal(context)
     expected = actions * count
     assert [entry.get("action") for entry in entries] == expected, \
@@ -387,18 +387,6 @@ def step_setup_running(context):
     assert not any("%" in text for text in atspi.all_text_under(group)), "Setup Activity invented a percentage"
 
 
-@then("the Developer access activity matches this account's required promotion")
-def step_implicit_access_activity(context):
-    group = _groups(context, "Setup Activity")[0]
-    access = atspi.find_all(group, lambda node: atspi.role(node) in atspi.ROW_ROLES
-                            and atspi.name(node) == "Developer Access")
-    if _developer_initial(context):
-        assert not access, "an already enabled account was offered Developer Access again"
-    else:
-        row = atspi.row_containing(group, "Developer Access")
-        assert "Preview" in atspi.all_text_under(row), "implicit access was not marked as a preview"
-
-
 @then("Setup activity has no Developer access stage")
 def step_no_access_stage(context):
     group = _groups(context, "Setup Activity")[0]
@@ -430,11 +418,9 @@ def step_direct_developer_activity(context):
 
 @then("the Docker activity contains only this run's stages")
 def step_docker_stage_inventory(context):
+    # Docker is its own administrator action: it never promotes Developer
+    # Mode or runs the promotion's follow-ons (#990).
     want = ["Tools and Service", "Verify Setup", "VS Code Setup"]
-    if not _developer_initial(context):
-        want = ["Developer Access", "Virtual Machine Setup", *want, "Dev Container CLI"]
-        if _flatpak_capability(context):
-            want.append("Virtual Machine Manager")
 
     def titles():
         group = _groups(context, "Setup Activity")[0]
@@ -695,14 +681,6 @@ def step_vscode_preview_failure(context):
     assert not os.path.lexists(settings), "failed preview created editor settings"
     with open(context.launch_env["SETUP_CHECKER_FILE"], encoding="utf-8") as handle:
         assert handle.read() == "not JSON", "failed preview rewrote setup state"
-
-
-@then("Developer onboarding is previewed once per implicit promotion")
-def step_implicit_devcontainer_preview(context):
-    expected = 0 if _developer_initial(context) else 2
-    marker = "[DRY-RUN] Would execute: brew install devcontainer"
-    assert sum(line.endswith(marker) for line in _log(context).splitlines()) == expected, \
-        "implicit promotion repeated or skipped its Dev Container CLI follow-through"
 
 
 # ---------------------------------------------------------------- fakes

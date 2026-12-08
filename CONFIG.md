@@ -180,13 +180,16 @@ section above); administrators can remove them when convenient.
 - `compass_group`: Compass, TunaOS's keyboard-first launcher; one switch that installs `org.tunaos.compass` system-wide from the image's FlatPark system remote (`flatpak install --system flatpark org.tunaos.compass`, authorized by Flatpak's own PolicyKit) and, after confirmation, removes it from every scope it is installed in while keeping user data, and binds Super+Space without a background service. ChairLift never adds the remote: without an enabled `flatpark` system remote, or on a non-x86_64 host (FlatPark publishes Compass for x86_64 only), the switch can only remove an existing copy (shown only when `flatpak` is on `$PATH`)
 
 The Developer group also offers WSL Mode (nsl by default, with Lima as alternative)
-and system Docker. Turning either on first enables Developer Mode when it is
+and system Docker. Turning WSL Mode on first enables Developer Mode when it is
 off, through the existing fixed `dx-enable` helper under one shared action gate.
-Authentication failure or cancellation aborts child setup; a later child failure
-keeps granted developer access, and turning a child off never demotes it. Direct
-and implicit promotion use the same follow-on opt-ins above. Dry-run preserves
-observed switches; the shared Setup Activity checklist distinguishes preview,
-cancellation, failure, and completion, and failed stages remain retryable.
+Docker does not promote: its fixed `docker-enable` helper installs the daemon and
+grants the `docker` group, so the Docker switch asks for one administrator
+password and leaves Developer Mode alone. Authentication failure or cancellation
+aborts the action; a later child failure keeps granted developer access, and
+turning a child off never demotes Developer Mode. A WSL Mode promotion uses the
+same follow-on opt-ins above. Dry-run preserves observed switches; the shared
+Setup Activity checklist distinguishes preview, cancellation, failure, and
+completion, and failed stages remain retryable.
 nsl requires an x86-64 Linux host; Lima supports amd64 and arm64. Both require
 hardware virtualization and access to `/dev/kvm`; its fixed permission grant
 may also ask for authentication and requires a new login. Missing helper
@@ -200,8 +203,8 @@ bottles it verifies against Homebrew's signed formula index into root-owned
 executes the user's Homebrew prefix
 ([ADR-0024](docs/adr/0024-rootful-docker-from-verified-homebrew-bottles.md)).
 No configuration key selects the formulae, index, install root, or unit
-paths; they are fixed in the helper. The action needs network access and may
-ask for administrator approval separately from `dx-enable`. When Homebrew is
+paths; they are fixed in the helper. The action needs network access, and its
+administrator approval is the Docker switch's only prompt. When Homebrew is
 available, ChairLift then installs the user-scope `docker`, `docker-buildx`,
 and `docker-compose` formulae. Once system Docker is on, enable also turns off
 a rootless Docker daemon an earlier ChairLift set up. The package disclosure labels the daemon formulae
