@@ -181,7 +181,7 @@ func TestSwitchChannelRejectsUnswitchableChannels(t *testing.T) {
 	t.Cleanup(func() { dryrun.Set(previous) })
 
 	for _, channel := range []imageinfo.Channel{imageinfo.ChannelUnknown, imageinfo.Channel(""), imageinfo.Channel("nightly")} {
-		if err := SwitchChannel(context.Background(), channel); err == nil {
+		if _, err := SwitchChannel(context.Background(), channel); err == nil {
 			t.Errorf("SwitchChannel(%q) error = nil, want a refusal before pkexec is reached", channel)
 		}
 	}

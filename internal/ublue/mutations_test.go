@@ -65,12 +65,12 @@ func TestExportedActionsSendTheirOwnCommandWord(t *testing.T) {
 	}{
 		{
 			name:     "SwitchChannel stable",
-			call:     func(ctx context.Context) error { return SwitchChannel(ctx, imageinfo.ChannelStable) },
+			call:     func(ctx context.Context) error { _, err := SwitchChannel(ctx, imageinfo.ChannelStable); return err },
 			wantArgs: []string{ubluehelper.CommandChannelSwitch, "stable"},
 		},
 		{
 			name:     "SwitchChannel testing",
-			call:     func(ctx context.Context) error { return SwitchChannel(ctx, imageinfo.ChannelTesting) },
+			call:     func(ctx context.Context) error { _, err := SwitchChannel(ctx, imageinfo.ChannelTesting); return err },
 			wantArgs: []string{ubluehelper.CommandChannelSwitch, "testing"},
 		},
 		{
@@ -204,7 +204,7 @@ func TestSwitchChannelRejectionNeverReachesTheHelper(t *testing.T) {
 	journal.Reset()
 	t.Cleanup(journal.Reset)
 
-	err := SwitchChannel(context.Background(), imageinfo.Channel("gts"))
+	_, err := SwitchChannel(context.Background(), imageinfo.Channel("gts"))
 	if err == nil {
 		t.Fatal("SwitchChannel(\"gts\") error = nil, want a rejection")
 	}

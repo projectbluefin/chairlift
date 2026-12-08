@@ -288,13 +288,15 @@ var pkexecCommand = pkexec.Command
 
 // SwitchChannel stages a switch of this host to the requested release
 // channel. Only the channel word crosses the pkexec boundary; the helper
-// resolves the image reference itself.
-func SwitchChannel(ctx context.Context, channel imageinfo.Channel) error {
+// resolves the image reference itself. The returned line is the helper's
+// result: a caller checks AlreadyOnContent for the no-op case where both
+// channels currently publish the content this host already runs.
+func SwitchChannel(ctx context.Context, channel imageinfo.Channel) (string, error) {
 	if channel != imageinfo.ChannelStable && channel != imageinfo.ChannelTesting {
-		return &Error{Message: fmt.Sprintf("unsupported channel %q", channel)}
+		return "", &Error{Message: fmt.Sprintf("unsupported channel %q", channel)}
 	}
-	_, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandChannelSwitch, string(channel))
-	return err
+	stdout, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandChannelSwitch, string(channel))
+	return stdout, err
 }
 
 // SetGamingMode stages the matching gaming or non-gaming OS image for the

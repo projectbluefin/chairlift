@@ -1047,7 +1047,7 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 		ctx, cancel := ublue.ImageSwitchContext()
 		defer cancel()
 
-		err := ublue.SwitchChannel(ctx, channel)
+		line, err := ublue.SwitchChannel(ctx, channel)
 
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
@@ -1067,6 +1067,15 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 				}
 				log.Printf("switching the release channel failed: %v", err)
 				uh.showPrivilegedFailure(err, "Couldn't change when this system gets updates")
+				return
+			}
+			if ubluehelper.AlreadyOnContent(line) {
+				// Both channels publish the content this host runs, so
+				// nothing was staged. Leave the switch where it was and say
+				// so instead of promising a restart that changes nothing.
+				toggle.set(!toTesting)
+				toggle.widget.SetSensitive(true)
+				uh.toastAdder.ShowToast(pageview.ChannelSwitchSameContentToast())
 				return
 			}
 

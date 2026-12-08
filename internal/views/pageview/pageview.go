@@ -380,6 +380,12 @@ func ChannelSameBuildSubtitle(onTesting bool) string {
 		return "Already on the same version as tested updates. You can switch back once a newer build is available."
 	}
 	return "Early updates are currently on the same version you're running. Try again once a newer build is available."
+// ChannelSwitchSameContentToast explains a channel switch that staged
+// nothing because the other channel currently publishes exactly the content
+// this host already runs. A re-pushed stream tag can make that true for a
+// while, and nothing about it calls for a restart.
+func ChannelSwitchSameContentToast() string {
+	return "Already on this content — the other channel publishes the same system right now."
 }
 
 // DeveloperRow returns the developer-tools switch row text. It names the

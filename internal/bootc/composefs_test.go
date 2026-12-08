@@ -225,20 +225,79 @@ func TestRegistryCheckComparesAgainstBootedAndStaged(t *testing.T) {
 			AvailableUpdate{Available: true, ImageRef: "ghcr.io/projectbluefin/dakota-gaming:testing", Version: "20260926", Digest: "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var asked string
-			resolve := func(_ context.Context, repo, tag string) (registrytags.Tag, error) {
-				asked = repo + ":" + tag
-				return registrytags.Tag{Name: tag, Digest: tt.digest, Created: created}, nil
+			var asked []string
+			resolve := func(_ context.Context, repo, reference string) (registrytags.Tag, error) {
+				asked = append(asked, repo+":"+reference)
+				return registrytags.Tag{Name: reference, Digest: tt.digest, Created: created}, nil
 			}
 			got, err := checkFromRegistry(context.Background(), status, resolve)
 			if err != nil {
 				t.Fatalf("checkFromRegistry: %v", err)
 			}
-			if asked != "ghcr.io/projectbluefin/dakota-gaming:testing" {
-				t.Errorf("resolved %q, want the booted image's own tag", asked)
+			if len(asked) == 0 || asked[0] != "ghcr.io/projectbluefin/dakota-gaming:testing" {
+				t.Errorf("resolved %q, want the booted image's own tag first", asked)
 			}
 			if got != tt.want {
 				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A stream tag can be re-pushed as a new manifest whose layers did not
+// change: the image is the same content with a new creation annotation and
+// revision label. bootc treats that as current ("Target image has the same
+// fs-verity digest…"), so the page must not offer it as an update (#993).
+// A manifest whose layers did change is a real update even on the same day.
+func TestRegistryCheckComparesContentNotJustManifestDigest(t *testing.T) {
+	status, err := readComposefsStatus(dakotaHost())
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := time.Date(2026, 12, 7, 21, 0, 48, 0, time.UTC)
+	repushed := "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d"
+	bootedLayers := []string{"sha256:layer001", "sha256:layer002"}
+	changedLayers := []string{"sha256:layer001", "sha256:layer999"}
+	stagedLayers := []string{"sha256:staged"}
+
+	for _, tt := range []struct {
+		name        string
+		layers      []string
+		bootedErr   error
+		wantUpdate  bool
+		wantVersion string
+		wantDigest  string
+	}{
+		{name: "identical layers are current content", layers: bootedLayers},
+		{name: "changed layers are a real update", layers: changedLayers,
+			wantUpdate: true, wantVersion: "20261207", wantDigest: repushed},
+		// The deployment's own manifest is what proves equality. When the
+		// registry no longer serves it, the conservative answer stands.
+		{name: "unreadable deployment manifest keeps the update", layers: bootedLayers, bootedErr: errors.New("manifest unknown"),
+			wantUpdate: true, wantVersion: "20261207", wantDigest: repushed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resolve := func(_ context.Context, _ string, reference string) (registrytags.Tag, error) {
+				switch reference {
+				case "testing":
+					return registrytags.Tag{Name: reference, Digest: repushed, Created: created, Layers: tt.layers}, nil
+				case bootedDigest:
+					if tt.bootedErr != nil {
+						return registrytags.Tag{}, tt.bootedErr
+					}
+					return registrytags.Tag{Name: reference, Digest: reference, Layers: bootedLayers}, nil
+				case stagedDigest:
+					return registrytags.Tag{Name: reference, Digest: reference, Layers: stagedLayers}, nil
+				}
+				return registrytags.Tag{}, errors.New("unexpected reference " + reference)
+			}
+			got, err := checkFromRegistry(context.Background(), status, resolve)
+			if err != nil {
+				t.Fatalf("checkFromRegistry: %v", err)
+			}
+			if got.Available != tt.wantUpdate || got.Version != tt.wantVersion || got.Digest != tt.wantDigest {
+				t.Errorf("got %+v, want available=%v version=%q digest=%q",
+					got, tt.wantUpdate, tt.wantVersion, tt.wantDigest)
 			}
 		})
 	}

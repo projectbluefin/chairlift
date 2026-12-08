@@ -177,6 +177,13 @@ func soleItemSubtitle(item updateflow.Item) string {
 	}
 	switch {
 	case item.CurrentVersion != "" && item.AvailableVersion != "":
+		if item.CurrentVersion == item.AvailableVersion {
+			// A same-day respin can have new content under an unchanged
+			// build date. Saying "20261207 → 20261207" reads like a no-op,
+			// so the row names the update without pretending the version
+			// moved (#993).
+			return gotext.Get("Update available")
+		}
 		return gotext.Get("Update available: %s → %s", item.CurrentVersion, item.AvailableVersion)
 	case item.AvailableVersion != "":
 		return gotext.Get("Update available: %s", item.AvailableVersion)

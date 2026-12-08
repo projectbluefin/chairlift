@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -304,9 +306,14 @@ func splitImageReference(image string) (repository, tag string, ok bool) {
 	return image[:colon], image[colon+1:], true
 }
 
-// tagResolver resolves a tag to its registry digest; production is a
-// registrytags.Client.
-type tagResolver func(ctx context.Context, repository, tag string) (registrytags.Tag, error)
+// tagResolver resolves a tag or a manifest digest to the manifest the
+// registry publishes for it; production is a registrytags.Client.
+type tagResolver func(ctx context.Context, repository, reference string) (registrytags.Tag, error)
+
+// manifestDigestPattern accepts the manifest digest form bootc records in a
+// deployment's origin. Anything else is a value this check cannot ask the
+// registry about.
+var manifestDigestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 
 // checkFromRegistry answers `bootc upgrade --check` without root: an update
 // is available when the booted image's tag now resolves to a digest that is
@@ -343,7 +350,59 @@ func checkFromRegistry(ctx context.Context, status *Status, resolve tagResolver)
 	if !latest.Created.IsZero() {
 		update.Version = latest.Created.UTC().Format("20060102")
 	}
+	if sameImageContent(ctx, status, resolve, repository, latest) {
+		return AvailableUpdate{}, nil
+	}
 	return update, nil
+}
+
+// sameImageContent reports whether the tag's manifest describes the same
+// root filesystem as the booted or staged deployment even though its
+// manifest digest changed. A registry tag can be re-pushed as a new
+// manifest — a new creation annotation and revision label, same layers — and
+// bootc itself treats that as current content ("Target image has the same
+// fs-verity digest as the existing … deployment"). Comparing the ordered
+// layer digests reproduces that answer without root. When the deployment's
+// own manifest is no longer served by the registry, the conservative
+// "update available" answer stands.
+func sameImageContent(ctx context.Context, status *Status, resolve tagResolver, repository string, latest registrytags.Tag) bool {
+	target := manifestLayerDigests(ctx, resolve, repository, latest)
+	if len(target) == 0 {
+		return false
+	}
+	for _, deployment := range []*Deployment{status.Status.Booted, status.Status.Staged} {
+		if deployment == nil || !manifestDigestPattern.MatchString(deployment.Digest()) {
+			continue
+		}
+		deployed, err := resolve(ctx, repository, deployment.Digest())
+		if err != nil {
+			continue
+		}
+		if slices.Equal(target, manifestLayerDigests(ctx, resolve, repository, deployed)) {
+			return true
+		}
+	}
+	return false
+}
+
+// manifestLayerDigests returns a manifest's ordered layer digests, resolving
+// this platform's child when the manifest is an index.
+func manifestLayerDigests(ctx context.Context, resolve tagResolver, repository string, manifest registrytags.Tag) []string {
+	if len(manifest.Layers) > 0 {
+		return manifest.Layers
+	}
+	if manifest.Platforms == nil {
+		return nil
+	}
+	child, ok := manifest.Platforms["linux/"+runtime.GOARCH]
+	if !ok || child == "" {
+		return nil
+	}
+	resolved, err := resolve(ctx, repository, child)
+	if err != nil {
+		return nil
+	}
+	return resolved.Layers
 }
 
 // ComposefsBooted reports whether the kernel booted a composefs deployment.

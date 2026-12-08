@@ -498,6 +498,13 @@ func TestSameBootedRefusal(t *testing.T) {
 			}
 		})
 	}
+
+	if !AlreadyOnContent(SameContentNotice + ": ghcr.io/example/os:stable — nothing to switch") {
+		t.Error("AlreadyOnContent did not recognize the no-op notice")
+	}
+	if AlreadyOnContent("switched to ghcr.io/example/os:stable — restart to apply") {
+		t.Error("AlreadyOnContent recognized a real switch as a no-op")
+	}
 }
 
 // "Off" has two on-disk representations, so enabling must unmask before it
