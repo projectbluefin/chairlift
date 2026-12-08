@@ -242,7 +242,19 @@ func driverNames(drivers []Driver) []string {
 // Driver returns the graphics-driver flavour of the running image.
 func (i Info) Driver() Driver {
 	_, driver := SplitDriver(i.CleanRef())
-	return driver
+	if driver != DriverStandard {
+		return driver
+	}
+	// Some fresh content images keep a generic image-ref for bootc while the
+	// descriptor's image-name carries the published NVIDIA variant.
+	switch {
+	case strings.HasSuffix(strings.ToLower(strings.TrimSpace(i.Name)), DriverNVIDIAOpen.suffix()):
+		return DriverNVIDIAOpen
+	case strings.HasSuffix(strings.ToLower(strings.TrimSpace(i.Name)), DriverNVIDIA.suffix()):
+		return DriverNVIDIA
+	default:
+		return driver
+	}
 }
 
 // RecommendedDriver returns the driver flavour this machine's hardware wants,
@@ -260,8 +272,8 @@ func (i Info) RecommendedDriver(hasNVIDIA bool) (Driver, bool) {
 	if !hasNVIDIA {
 		return DriverStandard, false
 	}
-	if i.Driver() != DriverStandard {
-		return i.Driver(), false // already on a driver image
+	if _, tracked := SplitDriver(i.CleanRef()); tracked != DriverStandard {
+		return tracked, false // already tracking a driver image
 	}
 	if _, ok := DriverTarget(i.CleanRef(), i.EffectiveTag(), DriverNVIDIA); !ok {
 		return DriverStandard, false // not published for this stream

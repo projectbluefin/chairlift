@@ -210,6 +210,9 @@ func TestRegistryCheckComparesAgainstBootedAndStaged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The registry lookup uses the booted deployment's repository and tag;
+	// the spec image may differ and must not relabel that result.
+	status.Spec.Image = &ImageReference{Image: "ghcr.io/projectbluefin/dakota:stable"}
 	created := time.Date(2026, 9, 26, 19, 12, 12, 0, time.UTC)
 	for _, tt := range []struct {
 		name   string
@@ -219,7 +222,7 @@ func TestRegistryCheckComparesAgainstBootedAndStaged(t *testing.T) {
 		{"registry is the booted image", bootedDigest, AvailableUpdate{}},
 		{"registry is the image already staged", stagedDigest, AvailableUpdate{}},
 		{"registry has a newer image", "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d",
-			AvailableUpdate{Available: true, Version: "20260926", Digest: "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d"}},
+			AvailableUpdate{Available: true, ImageRef: "ghcr.io/projectbluefin/dakota-gaming:testing", Version: "20260926", Digest: "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var asked string

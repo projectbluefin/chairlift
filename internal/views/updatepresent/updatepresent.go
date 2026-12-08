@@ -164,6 +164,17 @@ func soleOSItem(state updateflow.SourceState) (updateflow.Item, bool) {
 // soleItemSubtitle is the source row's subtitle when its one pending item is
 // folded into it.
 func soleItemSubtitle(item updateflow.Item) string {
+	if item.CurrentImage != "" && item.AvailableImage != "" && item.CurrentImage != item.AvailableImage {
+		current := item.CurrentImage
+		available := item.AvailableImage
+		if item.CurrentVersion != "" {
+			current = gotext.Get("%s (%s)", current, item.CurrentVersion)
+		}
+		if item.AvailableVersion != "" {
+			available = gotext.Get("%s (%s)", available, item.AvailableVersion)
+		}
+		return gotext.Get("Update available: %s → %s", current, available)
+	}
 	switch {
 	case item.CurrentVersion != "" && item.AvailableVersion != "":
 		return gotext.Get("Update available: %s → %s", item.CurrentVersion, item.AvailableVersion)

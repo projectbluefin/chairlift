@@ -335,7 +335,11 @@ func checkFromRegistry(ctx context.Context, status *Status, resolve tagResolver)
 	if digest == status.Status.Booted.Digest() || digest == status.Status.Staged.Digest() {
 		return AvailableUpdate{}, nil
 	}
-	update := AvailableUpdate{Available: true, Digest: digest}
+	update := AvailableUpdate{
+		Available: true,
+		ImageRef:  status.Status.Booted.ImageRef(),
+		Digest:    digest,
+	}
 	if !latest.Created.IsZero() {
 		update.Version = latest.Created.UTC().Format("20060102")
 	}

@@ -47,6 +47,8 @@ type Item struct {
 	// ID is the provider's execution identity, distinct from the display name.
 	ID               string
 	Name             string
+	CurrentImage     string
+	AvailableImage   string
 	CurrentVersion   string
 	AvailableVersion string
 	Scope            string
