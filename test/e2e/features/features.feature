@@ -3,9 +3,10 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
   Optional tools are explicit choices. Package disclosures are informational:
   expanding a row must never toggle it or start setup. Docker is rootful system
   Docker that a fixed administrator-authorized helper installs from verified
-  Homebrew bottles, plus the user's Homebrew command-line tools. Enabling
-  Docker or WSL first enables Developer Mode when needed. Dry runs restore
-  every control and preserve observed installed state.
+  Homebrew bottles, plus the user's Homebrew command-line tools. Enabling WSL
+  Mode first enables Developer Mode when needed; Docker needs only its own
+  administrator approval. Dry runs restore every control and preserve observed
+  installed state.
 
   @stub.bluefin-cli-missing-tools @env.SHELL=/bin/bash
   Scenario: Missing tools do not hide an installed Bash hook or block its removal
@@ -484,13 +485,13 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the fake limactl was never asked to "autostart"
 
   @stub.features-gaming-none @stub.features-developer @stub.features-devmenu
-  Scenario: System Docker previews parent promotion before its fixed helper and stays retryable
+  Scenario: System Docker previews its own fixed helper and stays retryable
     Given ChairLift is running
     When I open the "Features" page
     And I open the Developer Mode detail
     Then the Developer Mode switch shows this account's developer-group membership
     And the switch in the "Docker" row accepts input
-    And the "Docker" row says "Starts Docker for all accounts (turns on Developer Mode if needed). Requires your administrator password."
+    And the "Docker" row says "Starts Docker for all accounts. Requires your administrator password."
     When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time
     And I see "[DRY-RUN] Preview: Docker — no changes made"
@@ -503,14 +504,13 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
       | Tools and Service | Preview |
       | Verify Setup      | Preview |
       | VS Code Setup     | Preview |
-    And the Developer access activity matches this account's required promotion
+    And Setup activity has no Developer access stage
     And Setup activity has no running progress or fabricated percentage
     When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 2 times
     And the switch in the "Docker" row is off
     And the switch in the "Docker" row accepts input
     And the Developer Mode switch returns to its restored state
-    And Developer onboarding is previewed once per implicit promotion
     And the Docker command-line tools are previewed from Homebrew 2 times
     And the Docker activity contains only this run's stages
     And the Features CLI fixtures received no mutation commands
@@ -637,7 +637,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And I see "Docker"
     And the switch in the "Docker" row is off
     And the switch in the "Docker" row accepts input
-    And the "Docker" row says "Installs Docker for all accounts (turns on Developer Mode if needed). Requires your administrator password."
+    And the "Docker" row says "Installs Docker for all accounts. Requires your administrator password."
     And the action journal is empty
     When I toggle the switch in the "Docker" row
     Then system Docker enable is previewed 1 time

@@ -27,7 +27,7 @@ func addSetupContents(row *adw.ExpanderRow, title, subtitle string) *adw.ActionR
 	return entry
 }
 
-// Both direct and implicit promotions render the confirmed access transition
+// Direct and WSL Mode promotions render the confirmed access transition
 // immediately. The shared gate and checklist remain busy for subsequent tools.
 func (uh *UserHome) developerSetupReport(enabled bool) func(devsetup.Stage, devsetup.Status) {
 	return func(stage devsetup.Stage, status devsetup.Status) {

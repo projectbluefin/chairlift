@@ -249,9 +249,11 @@ remain separate from the GUI, which offers no published-versions calendar.
 
 [`devtools`](../../internal/devtools/) owns WSL backends, Docker's GUI-side
 operations and editor setup; [`devsetup`](../../internal/devsetup/) sequences
-promotion and optional follow-ons. Developer access must be confirmed before
-child setup starts. Later optional failures never revoke access; retry keeps
-completed work. Feed staging is an opt-in manual import, described in the
+Developer Mode promotion and its optional follow-ons. WSL Mode's promotion must
+be confirmed before its setup starts; Docker needs no promotion because
+`docker-enable` installs the daemon and grants the `docker` group itself. Later
+optional failures never revoke access; retry keeps completed work. Feed staging
+is an opt-in manual import, described in the
 [feed curation procedure](../specs/developer-feeds.md).
 
 System Docker uses image units when present. Otherwise the fixed helper uses

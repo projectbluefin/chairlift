@@ -442,6 +442,10 @@ const (
 )
 
 // DockerSubtitle distinguishes system activation from this session's access.
+//
+// Docker is turned on by its own fixed helper, which installs the daemon and
+// grants the docker group, so enabling it never promotes Developer Mode and
+// asks for exactly the one administrator password these subtitles name (#990).
 func DockerSubtitle(state devtools.DockerState, err error) string {
 	switch {
 	case state.NeedsLogin || errors.Is(err, devtools.ErrDockerNewLogin):
@@ -457,9 +461,9 @@ func DockerSubtitle(state devtools.DockerState, err error) string {
 	case err != nil:
 		return "Couldn't check Docker status."
 	case !state.Installed:
-		return "Installs Docker for all accounts (turns on Developer Mode if needed). Requires your administrator password."
+		return "Installs Docker for all accounts. Requires your administrator password."
 	default:
-		return "Starts Docker for all accounts (turns on Developer Mode if needed). Requires your administrator password."
+		return "Starts Docker for all accounts. Requires your administrator password."
 	}
 }
 

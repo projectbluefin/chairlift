@@ -265,14 +265,16 @@ both are off by default, and turning Developer Mode back off never removes the
 reader, the file, or anything you imported from it.
 Developer options also offer **WSL Mode** (nsl persistent Linux machines by
 default on x86-64 Linux, with Lima Ubuntu LTS as an alternative on amd64 or arm64)
-and **Docker**. Turning either on first enables Developer Mode if it
-is off, using the same administrator authentication as its own switch. If
-authentication is canceled or fails, WSL or Docker setup does not start. Refused
-authorization is shown as Failed, not Canceled.
-Once developer access is granted, a later WSL or Docker failure leaves it
-granted; retry the child action after fixing its reported requirement.
-Turning either child off does not turn Developer Mode off. Preview mode
-changes none of the observed switch states.
+and **Docker**. Turning WSL Mode on first enables Developer Mode if it
+is off, using the same administrator authentication as its own switch. Docker
+does not: its own administrator action installs the daemon and grants the
+`docker` group, so the Docker switch asks for one password and leaves Developer
+Mode alone. If authentication is canceled or fails, the action's setup does not
+start. Refused authorization is shown as Failed, not Canceled.
+Once that access is granted, a later WSL or Docker failure leaves it granted;
+retry the child action after fixing its reported requirement. Turning either
+child off does not turn Developer Mode off. Preview mode changes none of the
+observed switch states.
 WSL also needs hardware virtualization and access to `/dev/kvm`; nsl also needs
 membership in the `kvm` group. Granting `/dev/kvm` access requires a new login;
 adding only `kvm` group membership does not.
@@ -299,8 +301,8 @@ includes Docker, that Docker is used. Otherwise administrator approval lets the
 fixed Docker helper download Homebrew's packages itself, check them against
 Homebrew's signature, and install them in a system location; nothing your
 account can change is ever run as administrator. This needs a network
-connection and can ask for authentication again after Developer Mode. The
-`docker` command itself is installed into your Homebrew afterwards. A rootless
+connection, and its administrator approval is the Docker switch's only prompt.
+The `docker` command itself is installed into your Homebrew afterwards. A rootless
 Docker set up by an earlier release is turned off once system Docker is on.
 Newly granted access requires logging out and back in. Until then,
 **Awaiting new login** is not ready. If Docker is already running but your
