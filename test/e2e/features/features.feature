@@ -76,6 +76,14 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     And the fake limactl was never asked to "shell"
 
   @stub.features-standard-image @stub.updates-bootc-booted
+  @stub.features-gaming-none @stub.features-developer
+  Scenario: Developer Mode describes itself once, on the page and not again on its group
+    Given ChairLift is running
+    When I open the "Features" page
+    And I open the Developer Mode detail
+    Then I see "Tools for building and running software on this computer." exactly once
+
+  @stub.features-standard-image @stub.updates-bootc-booted
   @config.apps-bundles @stub.features-gaming-none @stub.features-developer
   Scenario: Default Developer Mode discloses the Dev Container CLI but no optional installations
     Given ChairLift is running
