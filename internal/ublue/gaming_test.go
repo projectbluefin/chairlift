@@ -26,7 +26,8 @@ func TestSetGamingModeJournalsOnlyTheRequestedModeWord(t *testing.T) {
 	} {
 		t.Run(test.word, func(t *testing.T) {
 			entry := journalledArgv(t, func(ctx context.Context) error {
-				return SetGamingMode(ctx, test.enabled)
+				_, err := SetGamingMode(ctx, test.enabled)
+				return err
 			})
 			want := []string{pkexec.Command, HelperPath, "gaming-switch", test.word, "--dry-run"}
 			if !reflect.DeepEqual(entry.WouldRun, want) {
@@ -56,7 +57,7 @@ func TestSetGamingModePreservesHelperFailureAndOutcome(t *testing.T) {
 	journal.Reset()
 	t.Cleanup(journal.Reset)
 
-	err := SetGamingMode(context.Background(), true)
+	_, err := SetGamingMode(context.Background(), true)
 	var helperErr *Error
 	if !errors.As(err, &helperErr) || !strings.Contains(helperErr.Message, "exit 17") || !strings.Contains(helperErr.Message, "gaming target refused") {
 		t.Fatalf("SetGamingMode error = %v; want the preserved helper refusal", err)
@@ -163,7 +164,7 @@ func TestSetGamingModeCallsOnlyTheFixedInstalledHelper(t *testing.T) {
 			journal.Reset()
 			t.Cleanup(journal.Reset)
 
-			if err := SetGamingMode(context.Background(), test.enabled); err != nil {
+			if _, err := SetGamingMode(context.Background(), test.enabled); err != nil {
 				t.Fatal(err)
 			}
 			got := readCapturedArgs(t, captured)

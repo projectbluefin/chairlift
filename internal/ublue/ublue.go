@@ -302,15 +302,18 @@ func SwitchChannel(ctx context.Context, channel imageinfo.Channel) (string, erro
 // SetGamingMode stages the matching gaming or non-gaming OS image for the
 // next boot without restarting. Only the mode word crosses the privilege
 // boundary; the helper derives the target from its own system descriptor.
-func SetGamingMode(ctx context.Context, enabled bool) error {
+// The returned line is the helper's result: a caller checks AlreadyOnContent
+// for the no-op case where the target carries the content this host already
+// runs, which exits 0 without staging anything.
+func SetGamingMode(ctx context.Context, enabled bool) (string, error) {
 	mode := "disable"
 	if enabled {
 		mode = "enable"
 	}
 	ctx, cancel := context.WithTimeout(ctx, ubluehelper.Timeout(ubluehelper.CommandGamingSwitch)+AuthenticationAllowance)
 	defer cancel()
-	_, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandGamingSwitch, mode)
-	return err
+	stdout, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandGamingSwitch, mode)
+	return stdout, err
 }
 
 // DeveloperModeOutcome contains the non-fatal details returned by dx-enable.
@@ -429,15 +432,18 @@ func SetAutomaticUpdates(ctx context.Context, enabled bool) error {
 
 // SwitchDriver moves this host to a different graphics-driver image on the
 // same stream. Only the driver word crosses the pkexec boundary; the helper
-// resolves the image reference itself.
-func SwitchDriver(ctx context.Context, driver imageinfo.Driver) error {
+// resolves the image reference itself. The returned line is the helper's
+// result: a caller checks AlreadyOnContent for the no-op case where the
+// target carries the content this host already runs, which exits 0 without
+// staging anything.
+func SwitchDriver(ctx context.Context, driver imageinfo.Driver) (string, error) {
 	switch driver {
 	case imageinfo.DriverStandard, imageinfo.DriverNVIDIA, imageinfo.DriverNVIDIAOpen:
 	default:
-		return &Error{Message: fmt.Sprintf("unsupported graphics driver %q", driver)}
+		return "", &Error{Message: fmt.Sprintf("unsupported graphics driver %q", driver)}
 	}
-	_, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandDriverSwitch, string(driver))
-	return err
+	stdout, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandDriverSwitch, string(driver))
+	return stdout, err
 }
 
 // runHelper executes HelperPath via pkexec for privileged operations. The

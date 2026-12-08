@@ -76,6 +76,24 @@ func TestChannelSameBuildSubtitle(t *testing.T) {
 	}
 }
 
+// A same-content channel switch leaves the host on the channel it already
+// followed. The toast must say so, or the user reads "already on this
+// content" as "the switch worked" (#993).
+func TestChannelSwitchSameContentToastNamesTheChannelStillInUse(t *testing.T) {
+	got := ChannelSwitchSameContentToast("stable")
+	if !strings.Contains(got, "still on stable") {
+		t.Errorf("ChannelSwitchSameContentToast(%q) = %q, want the channel still in use", "stable", got)
+	}
+	if strings.Contains(strings.ToLower(got), "restart") {
+		t.Errorf("toast %q promises a restart for a switch that staged nothing", got)
+	}
+
+	imageToast := SameContentSwitchToast("Game Mode")
+	if !strings.Contains(imageToast, "Game Mode") || strings.Contains(strings.ToLower(imageToast), "restart") {
+		t.Errorf("SameContentSwitchToast(%q) = %q, want the target and no restart", "Game Mode", imageToast)
+	}
+}
+
 // The row must describe the capability without naming the supplementary
 // groups that carry it: a group name is an implementation detail no one
 // deciding whether to switch this on can act upon.

@@ -383,9 +383,18 @@ func ChannelSameBuildSubtitle(onTesting bool) string {
 // ChannelSwitchSameContentToast explains a channel switch that staged
 // nothing because the other channel currently publishes exactly the content
 // this host already runs. A re-pushed stream tag can make that true for a
-// while, and nothing about it calls for a restart.
-func ChannelSwitchSameContentToast() string {
-	return "Already on this content — the other channel publishes the same system right now."
+// while, and nothing about it calls for a restart. It names the channel the
+// host still follows, because the switch did not move it.
+func ChannelSwitchSameContentToast(stillOn string) string {
+	return fmt.Sprintf("Already on this content — the other channel publishes the same system right now. You are still on %s.", stillOn)
+}
+
+// SameContentSwitchToast explains an image switch that staged nothing
+// because the target carries exactly the content this host already runs.
+// Like a channel switch, the helper exits 0 for that no-op, so the row must
+// not claim a restart is due.
+func SameContentSwitchToast(target string) string {
+	return fmt.Sprintf("Already on this content — switching to %s would install the same system right now.", target)
 }
 
 // DeveloperRow returns the developer-tools switch row text. It names the
