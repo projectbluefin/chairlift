@@ -29,6 +29,58 @@ concurrency:
 permissions: {}
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      run_dakota: ${{ steps.filter.outputs.run_dakota }}
+    steps:
+      - name: Checkout code
+        if: github.event_name != 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'merge_group' && 0 || 2 }}
+
+      - name: Determine whether Dakota E2E/AT-SPI is required
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            echo "Push to main was already validated by merge_group; skipping Dakota jobs."
+            echo "run_dakota=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          diff_files=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            diff_files="$(git diff --name-only HEAD^1 HEAD 2>/dev/null || true)"
+          elif [ "$EVENT_NAME" = "merge_group" ] && [ -n "$MERGE_GROUP_BASE_SHA" ]; then
+            diff_files="$(git diff --name-only "$MERGE_GROUP_BASE_SHA" HEAD 2>/dev/null || true)"
+          fi
+
+          if [ -z "$diff_files" ]; then
+            echo "Unable to determine changed files; failing closed with run_dakota=true."
+            echo "run_dakota=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            if ! [[ "$path" =~ ^(docs/|[^/]+\.md$|LICENSE$|\.editorconfig$) ]]; then
+              echo "Code or CI change detected ($path); requiring Dakota jobs."
+              echo "run_dakota=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done <<< "$diff_files"
+
+          echo "Documentation-only change detected; skipping Dakota jobs."
+          echo "run_dakota=false" >> "$GITHUB_OUTPUT"
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -101,6 +153,8 @@ jobs:
 
   e2e:
     name: E2E
+    needs: [changes]
+    if: needs.changes.outputs.run_dakota == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -108,12 +162,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Cleanup removes hosted toolchains; reinstall Go only after it finishes.
-      - name: Free disk space for Dakota
-        uses: projectbluefin/actions/bootc-build/setup-runner@v1
-        with:
-          storage-backend: remove-software
-          update-podman: "false"
+      - name: Ensure disk space for Dakota
+        uses: ./.github/actions/ensure-disk-space
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -138,7 +188,6 @@ jobs:
         env:
           CHAIRLIFT_WALKTHROUGH_DIR: ${{ github.workspace }}/walkthrough
           CHAIRLIFT_SCHEMA_DIR: ${{ github.workspace }}/build/schemas
-          E2E_COVERDIR: ${{ github.workspace }}/covdata-e2e
         run: make e2e
 
       - name: Upload walkthrough screenshots
@@ -157,6 +206,8 @@ jobs:
   # or in two, so a new feature cannot silently stop running here.
   atspi:
     name: AT-SPI (${{ matrix.shard }})
+    needs: [changes]
+    if: needs.changes.outputs.run_dakota == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -176,12 +227,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Cleanup removes hosted toolchains; reinstall Go only after it finishes.
-      - name: Free disk space for Dakota
-        uses: projectbluefin/actions/bootc-build/setup-runner@v1
-        with:
-          storage-backend: remove-software
-          update-podman: "false"
+      - name: Ensure disk space for Dakota
+        uses: ./.github/actions/ensure-disk-space
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -201,6 +248,7 @@ jobs:
       - name: Run AT-SPI suite shard on Dakota
         env:
           ATSPI_TAGS: ${{ matrix.tags }}
+          ATSPI_WORKERS: "2"
         run: make e2e-atspi
 
       # JUnit XML, behave.log, and per-scenario logs, journals, accessibility
@@ -220,6 +268,12 @@ jobs:
             !build/atspi/*/scenarios/*/home/
             !build/atspi/*/scenarios/*/runtime/
             !build/atspi/*/scenarios/*/bin/
+            !build/atspi/*/worker-*/bin/
+            !build/atspi/*/worker-*/home/
+            !build/atspi/*/worker-*/runtime/
+            !build/atspi/*/worker-*/scenarios/*/home/
+            !build/atspi/*/worker-*/scenarios/*/runtime/
+            !build/atspi/*/worker-*/scenarios/*/bin/
           if-no-files-found: warn
 
   verify:
@@ -287,7 +341,7 @@ jobs:
   # name that fans out here cannot.
   tests-passed:
     name: Tests Passed
-    needs: [lint, unit-test, race-test, e2e, atspi, verify, build]
+    needs: [changes, lint, unit-test, race-test, e2e, atspi, verify, build]
     # Required. Without it a failed dependency *skips* this job, and GitHub
     # counts a skipped required check as passing — which is the ungated merge
     # this whole workflow exists to prevent, only harder to see.
@@ -297,12 +351,42 @@ jobs:
     steps:
       - name: Require every gate job to have succeeded
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RUN_DAKOTA: ${{ needs.changes.outputs.run_dakota }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          UNIT_RESULT: ${{ needs.unit-test.result }}
+          RACE_RESULT: ${{ needs.race-test.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          ATSPI_RESULT: ${{ needs.atspi.result }}
         run: |
-          echo "Gate job results: ${RESULTS}"
-          for result in ${RESULTS}; do
+          echo "run_dakota=${RUN_DAKOTA}"
+          for pair in \
+            "changes:${CHANGES_RESULT}" \
+            "lint:${LINT_RESULT}" \
+            "unit-test:${UNIT_RESULT}" \
+            "race-test:${RACE_RESULT}" \
+            "verify:${VERIFY_RESULT}" \
+            "build:${BUILD_RESULT}"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
             if [ "${result}" != "success" ]; then
-              echo "::error::A gate job concluded '${result}'; refusing to report success."
+              echo "::error::Required job '${name}' concluded '${result}'; refusing to report success."
               exit 1
             fi
+          done
+
+          for pair in "e2e:${E2E_RESULT}" "atspi:${ATSPI_RESULT}"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
+            if [ "${result}" = "success" ]; then
+              continue
+            fi
+            if [ "${result}" = "skipped" ] && [ "${RUN_DAKOTA}" = "false" ]; then
+              echo "Job '${name}' skipped (run_dakota=false)."
+              continue
+            fi
+            echo "::error::Dakota job '${name}' concluded '${result}' with run_dakota='${RUN_DAKOTA}'; refusing to report success."
+            exit 1
           done

@@ -236,6 +236,7 @@ func (w *Window) buildUI() {
 	w.views.SetCloseDeveloperDetail(w.navigateBack)
 	log.Printf("window: views built in %s", time.Since(start))
 
+	w.updateShell.SetOnCheckFinished(w.views.OnCheckFinished)
 	w.updateShell.SetOnUpdateFinished(w.views.OnUpdateFinished)
 	// Connected once, here: a source toggled in Preferences (or by
 	// gsettings) re-checks the shell instead of waiting for Refresh.
@@ -793,6 +794,12 @@ func (w *Window) NavigateToAgentsPage() {
 // Both cold-start and running-instance --dx-mode requests use the same route.
 func (w *Window) NavigateToDXModePage() {
 	w.navigateToPage(navigation.DXModeRoute)
+}
+
+// NavigateToFeaturesPage opens the Features page.
+// Both cold-start and running-instance --features requests use the same route.
+func (w *Window) NavigateToFeaturesPage() {
+	w.navigateToPage(navigation.FeaturesRoute)
 }
 
 // ShowMissingPrerequisite shows an error toast naming the prerequisite preventing

@@ -609,6 +609,26 @@ func TestDXModeLaunchIntentTargetsACanonicalEnterableRoute(t *testing.T) {
 	}
 }
 
+func TestFeaturesLaunchIntentTargetsACanonicalEnterableRoute(t *testing.T) {
+	route := routeByName(t, FeaturesRoute)
+	if !isPrimary(route) {
+		t.Fatalf("FeaturesRoute %q is not a canonical primary", FeaturesRoute)
+	}
+
+	routes := VisibleRoutes(everythingEnabled)
+	if !containsPage(routes, FeaturesRoute) {
+		t.Fatalf("VisibleRoutes with everything enabled did not offer %q", FeaturesRoute)
+	}
+
+	transition, ok := Resolve(FeaturesRoute, routes, alwaysConstructed)
+	if !ok {
+		t.Fatalf("Resolve(%q) rejected the launch route", FeaturesRoute)
+	}
+	if transition.Name != FeaturesRoute || transition.VisibleChild != FeaturesRoute {
+		t.Fatalf("Resolve(%q) = %#v, want it entered as a primary", FeaturesRoute, transition)
+	}
+}
+
 func TestWindowAndAppUseCanonicalNavigation(t *testing.T) {
 	_, filename, _, ok := runtime.Caller(0)
 	if !ok {

@@ -828,3 +828,62 @@ func TestHardwarePageUsesPurePresentations(t *testing.T) {
 		}
 	}
 }
+
+// Regression test for issue #1005: once the channel switch is disabled because
+// both channels point to the same build, a later update check must re-check
+// and clear channelSameAsBooted when a newer build lands, using a refresh gate
+// so stale checks or in-flight switches cannot overwrite newer state.
+func TestChannelSameAsBootedRechecksOnUpdateCheck(t *testing.T) {
+	functionBody := readViewsFunctionBody(t)
+	for _, check := range []struct {
+		file, function string
+		required       []string
+	}{
+		{"update_shell.go", "checkFinished", []string{"s.onCheckFinished != nil", "s.onCheckFinished()"}},
+		{"views.go", "OnCheckFinished", []string{"uh.refreshChannelSameAsBooted()"}},
+		{"updates_page.go", "refreshChannelSameAsBooted", []string{
+			"uh.channelSwitchable",
+			"uh.channelTargetRef",
+			"uh.pendingImage != \"\"",
+			"uh.channelCheckRefresh.Begin()",
+			"go uh.checkChannelSameAsBooted(",
+		}},
+		{"updates_page.go", "checkChannelSameAsBooted", []string{
+			"bootc.ResolveTargetDigest(ctx, targetRef)",
+			"uh.applyChannelSameAsBooted(generation, same, digest, onTesting)",
+		}},
+		{"updates_page.go", "applyChannelSameAsBooted", []string{
+			"uh.channelCheckRefresh.IsCurrent(generation)",
+			"pageview.ResolveChannelSameBuild(",
+			"uh.channelSameAsBooted = state.SameAsBooted",
+			"uh.channelRefusedByHelper = state.RefusedByHelper",
+			"uh.channelRefusedDigest = state.RefusedDigest",
+			"uh.channelRow.SetActivatableWidget(&uh.channelSwitch.Widget)",
+		}},
+		{"updates_page.go", "onChannelToggled", []string{
+			"uh.channelCheckRefresh.Begin()",
+			"bootc.ResolveTargetDigest(",
+			"uh.channelRefusedByHelper = true",
+			"uh.channelRefusedDigest = refusedDigest",
+		}},
+	} {
+		body := functionBody(check.file, check.function)
+		for _, snippet := range check.required {
+			if !strings.Contains(body, snippet) {
+				t.Errorf("%s.%s missing required channel re-check wiring: %s", check.file, check.function, snippet)
+			}
+		}
+	}
+
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	windowSource, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "..", "window", "window.go"))
+	if err != nil {
+		t.Fatalf("read window.go: %v", err)
+	}
+	if !strings.Contains(string(windowSource), "w.updateShell.SetOnCheckFinished(w.views.OnCheckFinished)") {
+		t.Error("window.go must wire w.updateShell.SetOnCheckFinished(w.views.OnCheckFinished)")
+	}
+}

@@ -74,6 +74,18 @@ func TestPackageFromTapNeedsAKnownTap(t *testing.T) {
 	}
 }
 
+func TestQualifiedNameUsesTapWhenFullNameIsBare(t *testing.T) {
+	tests := []Package{
+		{Name: "dcg", FullName: "dcg", Tap: "dtg01100/tap"},
+		{Name: "goose-linux", FullName: "goose-linux", Tap: "ublue-os/tap"},
+	}
+	for _, pkg := range tests {
+		if got := pkg.QualifiedName(); got != pkg.Tap+"/"+pkg.Name {
+			t.Errorf("QualifiedName() for %+v = %q, want %q", pkg, got, pkg.Tap+"/"+pkg.Name)
+		}
+	}
+}
+
 // One brew transaction per kind: a partially selected collection installs
 // its formulae in a single command, not one command per formula.
 func TestBatchedInstallRunsOneTransactionPerKind(t *testing.T) {
