@@ -236,6 +236,7 @@ func (w *Window) buildUI() {
 	w.views.SetCloseDeveloperDetail(w.navigateBack)
 	log.Printf("window: views built in %s", time.Since(start))
 
+	w.updateShell.SetOnCheckFinished(w.views.OnCheckFinished)
 	w.updateShell.SetOnUpdateFinished(w.views.OnUpdateFinished)
 	// Connected once, here: a source toggled in Preferences (or by
 	// gsettings) re-checks the shell instead of waiting for Refresh.

@@ -76,12 +76,21 @@ type UpdateShell struct {
 	breakpointBin       *adw.BreakpointBin
 	// page is the destination's one preferences page; see PreferencesPage.
 	page             *adw.PreferencesPage
+	onCheckFinished  func()
 	onUpdateFinished func(updateflow.Snapshot)
 	// activities is the window's inventory of long-running work; a check
 	// and every admitted mutation report to it. mutationTask is the
 	// admitted mutation's entry, held from beginMutation to finishMutation.
 	activities   *activity.Tracker
 	mutationTask *activity.Task
+}
+
+// SetOnCheckFinished registers a callback invoked on the GTK main thread
+// after an update check settles.
+func (s *UpdateShell) SetOnCheckFinished(fn func()) {
+	if s != nil {
+		s.onCheckFinished = fn
+	}
 }
 
 // SetOnUpdateFinished registers a callback invoked on the GTK main thread
@@ -199,6 +208,10 @@ func (s *UpdateShell) checkFinished() {
 	}
 	if updatepresent.RecheckAfterCheck(s.snapshot, s.currentPreferences()) {
 		s.StartCheck()
+		return
+	}
+	if s.onCheckFinished != nil {
+		s.onCheckFinished()
 	}
 }
 

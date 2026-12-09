@@ -382,6 +382,91 @@ func ChannelSameBuildSubtitle(onTesting bool) string {
 	return "Early updates are currently on the same version you're running. Try again once a newer build is available."
 }
 
+// ChannelSameBuildInput captures the current channel lock state and the latest
+// registry digest check result for ResolveChannelSameBuild.
+type ChannelSameBuildInput struct {
+	WasSame         bool
+	Same            bool
+	RefusedByHelper bool
+	RefusedDigest   string
+	TargetDigest    string
+	OnTesting       bool
+	Switchable      bool
+	StagedLoaded    bool
+	HasPendingImage bool
+}
+
+// ChannelSameBuildState describes the channel switch and row updates to apply
+// after checking whether the counterpart channel currently matches the booted
+// deployment.
+type ChannelSameBuildState struct {
+	SameAsBooted    bool
+	RefusedByHelper bool
+	RefusedDigest   string
+	UpdateSwitch    bool
+	SwitchSensitive bool
+	UpdateRow       bool
+	RowActivatable  bool
+	RowSubtitle     string
+}
+
+// ResolveChannelSameBuild computes the channel row and switch transition after
+// checking the counterpart channel tag against the booted deployment.
+//
+// When Same is true, the switch is always disabled and, unless a system switch
+// is already staged (HasPendingImage), the row becomes non-activatable with
+// the same-build explanation.
+//
+// When WasSame was set by the privileged helper's same-content refusal
+// (RefusedByHelper), a manifest-digest mismatch alone does not prove the
+// channels have diverged (a re-pushed stream tag can carry identical composefs
+// content under a different manifest digest). The refusal lock holds until
+// both RefusedDigest and TargetDigest are non-empty and differ.
+//
+// When neither Same nor a holding refusal applies and WasSame was true, the
+// "same as booted" lock clears; if no system switch is staged and the initial
+// staged-deployment check has settled (StagedLoaded), switch sensitivity, row
+// activation, and the normal subtitle are restored. If StagedLoaded is false,
+// the pending or fail-closed initial state stays intact until it settles.
+//
+// When WasSame was already false and Same is false, no widget changes are
+// needed so existing subtitles (such as a fail-closed error or pending restart)
+// remain untouched.
+func ResolveChannelSameBuild(in ChannelSameBuildInput) ChannelSameBuildState {
+	refusalStillHolds := in.WasSame && in.RefusedByHelper &&
+		(in.RefusedDigest == "" || in.TargetDigest == "" || in.TargetDigest == in.RefusedDigest)
+	if in.Same || refusalStillHolds {
+		state := ChannelSameBuildState{
+			SameAsBooted:    true,
+			RefusedByHelper: !in.Same && refusalStillHolds,
+			UpdateSwitch:    true,
+			SwitchSensitive: false,
+		}
+		if state.RefusedByHelper {
+			state.RefusedDigest = in.RefusedDigest
+		}
+		if !in.HasPendingImage {
+			state.UpdateRow = true
+			state.RowActivatable = false
+			state.RowSubtitle = ChannelSameBuildSubtitle(in.OnTesting)
+		}
+		return state
+	}
+	if !in.WasSame {
+		return ChannelSameBuildState{SameAsBooted: false}
+	}
+	state := ChannelSameBuildState{SameAsBooted: false}
+	if in.HasPendingImage || !in.StagedLoaded {
+		return state
+	}
+	state.UpdateSwitch = true
+	state.SwitchSensitive = in.Switchable
+	state.UpdateRow = true
+	state.RowActivatable = in.Switchable
+	state.RowSubtitle = ChannelRow(in.OnTesting, in.Switchable).Subtitle
+	return state
+}
+
 // ChannelSwitchSameContentToast explains a channel switch that staged
 // nothing because the other channel currently publishes exactly the content
 // this host already runs. A re-pushed stream tag can make that true for a

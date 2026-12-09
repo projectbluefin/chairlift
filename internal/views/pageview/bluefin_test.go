@@ -76,6 +76,227 @@ func TestChannelSameBuildSubtitle(t *testing.T) {
 	}
 }
 
+func TestResolveChannelSameBuild(t *testing.T) {
+	tests := []struct {
+		name string
+		in   ChannelSameBuildInput
+		want ChannelSameBuildState
+	}{
+		{
+			name: "same build disables switch and explains why",
+			in: ChannelSameBuildInput{
+				WasSame:      false,
+				Same:         true,
+				OnTesting:    true,
+				Switchable:   true,
+				StagedLoaded: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(true),
+			},
+		},
+		{
+			name: "same build preserves pending image row subtitle",
+			in: ChannelSameBuildInput{
+				WasSame:         false,
+				Same:            true,
+				OnTesting:       false,
+				Switchable:      true,
+				StagedLoaded:    true,
+				HasPendingImage: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       false,
+			},
+		},
+		{
+			name: "channels diverge after being same re-enables switch on testing",
+			in: ChannelSameBuildInput{
+				WasSame:      true,
+				Same:         false,
+				TargetDigest: "sha256:newer",
+				OnTesting:    true,
+				Switchable:   true,
+				StagedLoaded: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    false,
+				UpdateSwitch:    true,
+				SwitchSensitive: true,
+				UpdateRow:       true,
+				RowActivatable:  true,
+				RowSubtitle:     ChannelRow(true, true).Subtitle,
+			},
+		},
+		{
+			name: "channels diverge after being same re-enables switch on stable",
+			in: ChannelSameBuildInput{
+				WasSame:      true,
+				Same:         false,
+				TargetDigest: "sha256:newer",
+				OnTesting:    false,
+				Switchable:   true,
+				StagedLoaded: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    false,
+				UpdateSwitch:    true,
+				SwitchSensitive: true,
+				UpdateRow:       true,
+				RowActivatable:  true,
+				RowSubtitle:     ChannelRow(false, true).Subtitle,
+			},
+		},
+		{
+			name: "flag set by refusal keeps switch disabled while target digest is unchanged",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				TargetDigest:    "sha256:repushed",
+				OnTesting:       false,
+				Switchable:      true,
+				StagedLoaded:    true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(false),
+			},
+		},
+		{
+			name: "flag set by refusal re-enables switch once target digest changes",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				TargetDigest:    "sha256:newer",
+				OnTesting:       false,
+				Switchable:      true,
+				StagedLoaded:    true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    false,
+				UpdateSwitch:    true,
+				SwitchSensitive: true,
+				UpdateRow:       true,
+				RowActivatable:  true,
+				RowSubtitle:     ChannelRow(false, true).Subtitle,
+			},
+		},
+		{
+			name: "flag set by refusal with unknown digest stays locked",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				RefusedByHelper: true,
+				RefusedDigest:   "",
+				TargetDigest:    "sha256:anything",
+				OnTesting:       true,
+				Switchable:      true,
+				StagedLoaded:    true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				RefusedByHelper: true,
+				RefusedDigest:   "",
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(true),
+			},
+		},
+		{
+			name: "flag set by refusal stays locked when re-check digest is empty",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				TargetDigest:    "",
+				OnTesting:       true,
+				Switchable:      true,
+				StagedLoaded:    true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(true),
+			},
+		},
+		{
+			name: "channels diverge with pending image clears flag without re-enabling",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				OnTesting:       true,
+				Switchable:      true,
+				StagedLoaded:    true,
+				HasPendingImage: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+		{
+			name: "channels diverge before initial staged check settles preserves fail-closed row",
+			in: ChannelSameBuildInput{
+				WasSame:      true,
+				Same:         false,
+				OnTesting:    false,
+				Switchable:   true,
+				StagedLoaded: false,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+		{
+			name: "channels still differ leaves row untouched",
+			in: ChannelSameBuildInput{
+				WasSame:      false,
+				Same:         false,
+				OnTesting:    false,
+				Switchable:   true,
+				StagedLoaded: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ResolveChannelSameBuild(tc.in)
+			if got != tc.want {
+				t.Errorf("ResolveChannelSameBuild(%+v) = %+v, want %+v", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
 // A same-content channel switch leaves the host on the updates it already
 // got. The toast must say so, in the row's own words, or the user reads
 // "already on this content" as "the switch worked" (#993).
