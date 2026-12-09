@@ -1,0 +1,38 @@
+name: Consumer validation (actions#830)
+
+# Temporary consumer-validation workflow. It exercises the retention and
+# dry-run inputs proposed in projectbluefin/actions#830 from a real consumer
+# workflow, which the empty validation commit alone cannot do. Remove it when
+# that change lands.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/consumer-validation-actions-830.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ghcr-cleanup-preview:
+    name: ghcr-cleanup #830 preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # Pinned to the actions#830 head so this runs the proposed inputs, not
+      # the released @v1 action. `dry-run: true` plus an age window no image
+      # can meet keeps the step read-only even if dry-run forwarding breaks.
+      - name: Preview cleanup with the proposed retention inputs
+        uses: projectbluefin/actions/bootc-build/ghcr-cleanup@75bbef49052cb12a6b634a13accdc1f659fa48e5
+        with:
+          packages: finpilot
+          older-than: 100 years
+          keep-n-tagged: 1000
+          keep-n-untagged: 1000
+          exclude-tags: '^(latest|stable|stable-daily|gts|lts|testing|beta)$'
+          use-regex: true
+          dry-run: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
