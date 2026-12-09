@@ -106,6 +106,9 @@ type Package struct {
 // qualified name when the package comes from a tap, the bare name
 // otherwise.
 func (p Package) QualifiedName() string {
+	if p.FromTap() {
+		return p.Tap + "/" + p.Name
+	}
 	if p.FullName != "" {
 		return p.FullName
 	}

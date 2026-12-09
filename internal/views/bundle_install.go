@@ -89,12 +89,6 @@ func newPackageInventory(packages []homebrew.Package) packageInventory {
 		if full := strings.ToLower(pkg.QualifiedName()); full != "" {
 			inventory.byFull[full] = pkg
 		}
-		// Some Homebrew versions report a tap-qualified package with a
-		// bare FullName. The tap and token still identify the installed
-		// package unambiguously, so retain that qualified form too.
-		if pkg.FromTap() {
-			inventory.byFull[strings.ToLower(pkg.Tap+"/"+pkg.Name)] = pkg
-		}
 	}
 	return inventory
 }
