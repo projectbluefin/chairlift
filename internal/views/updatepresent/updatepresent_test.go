@@ -492,6 +492,20 @@ func TestSourceFoldsSoleOperatingSystemItem(t *testing.T) {
 	}
 }
 
+// An update whose build date did not move must not read as
+// "20261207 → 20261207", which looks like a no-op (#993).
+func TestSourceSubtitleDoesNotRepeatAnUnchangedVersion(t *testing.T) {
+	state := updateflow.SourceState{
+		ID: updateflow.OperatingSystem, Configured: true, Available: true, Enabled: true,
+		Items: []updateflow.Item{{
+			Name: "Operating System", CurrentVersion: "20261207", AvailableVersion: "20261207",
+		}},
+	}
+	if _, subtitle := Source(state); subtitle != "Update available" {
+		t.Fatalf("Source() subtitle = %q, want %q", subtitle, "Update available")
+	}
+}
+
 func TestSnapshotUsesSingularUpdateText(t *testing.T) {
 	got := Snapshot(updateflow.Snapshot{
 		Phase:        updateflow.PhaseReady,

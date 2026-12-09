@@ -163,6 +163,9 @@ OS reads are unprivileged. On composefs hosts `internal/bootc` reads deployment
 state and registry digests; on ostree hosts it reads the booted deployment's
 `.origin`, `IMAGE_VERSION`, the staged marker, and the commit's manifest digest
 from the local repository. Both then compare that digest with the registry.
+A tag whose manifest digest moved while its ordered layers did not is the
+same content, so it is not offered as an update and staging it completes
+without running the stager, which composefs bootc would refuse on a no-op.
 Other hosts use bootc's read commands, and a bootc refusal to run them as
 non-root reports the source as unavailable rather than as a failed check.
 Staging still uses the image-owned fixed script, not a new

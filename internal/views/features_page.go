@@ -514,7 +514,7 @@ func (uh *UserHome) runGameModeSwitchConfirmed(enabled bool, toggle *guardedSwit
 		ctx, cancel := ublue.ImageSwitchContext()
 		defer cancel()
 
-		err := ublue.SetGamingMode(ctx, enabled)
+		line, err := ublue.SetGamingMode(ctx, enabled)
 
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
@@ -526,6 +526,17 @@ func (uh *UserHome) runGameModeSwitchConfirmed(enabled bool, toggle *guardedSwit
 				row.SetSubtitle(before)
 				log.Printf("views: switching Game Mode failed: %v", err)
 				uh.showPrivilegedFailure(err, "Couldn't switch Game Mode")
+				return
+			}
+
+			if ubluehelper.AlreadyOnContent(line) {
+				// The target carries the booted content, so nothing was
+				// staged. Revert the switch and leave the row describing the
+				// running system instead of promising a restart.
+				toggle.set(!enabled)
+				toggle.widget.SetSensitive(true)
+				row.SetSubtitle(before)
+				uh.toastAdder.ShowToast(pageview.SameContentSwitchToast("Game Mode"))
 				return
 			}
 

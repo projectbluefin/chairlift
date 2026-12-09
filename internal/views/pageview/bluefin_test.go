@@ -76,6 +76,37 @@ func TestChannelSameBuildSubtitle(t *testing.T) {
 	}
 }
 
+// A same-content channel switch leaves the host on the updates it already
+// got. The toast must say so, in the row's own words, or the user reads
+// "already on this content" as "the switch worked" (#993).
+func TestChannelSwitchSameContentToastNamesTheUpdatesStillOn(t *testing.T) {
+	for _, test := range []struct {
+		stillOnTesting bool
+		want           string
+	}{
+		{false, "tested updates"},
+		{true, "early updates"},
+	} {
+		got := ChannelSwitchSameContentToast(test.stillOnTesting)
+		if !strings.Contains(got, test.want) {
+			t.Errorf("ChannelSwitchSameContentToast(%v) = %q, want %q", test.stillOnTesting, got, test.want)
+		}
+		for _, tag := range []string{"stable", "testing"} {
+			if strings.Contains(got, tag) {
+				t.Errorf("ChannelSwitchSameContentToast(%v) = %q, want the row's words, not the raw tag %q", test.stillOnTesting, got, tag)
+			}
+		}
+		if strings.Contains(strings.ToLower(got), "restart") {
+			t.Errorf("toast %q promises a restart for a switch that staged nothing", got)
+		}
+	}
+
+	imageToast := SameContentSwitchToast("Game Mode")
+	if !strings.Contains(imageToast, "Game Mode") || strings.Contains(strings.ToLower(imageToast), "restart") {
+		t.Errorf("SameContentSwitchToast(%q) = %q, want the target and no restart", "Game Mode", imageToast)
+	}
+}
+
 // The row must describe the capability without naming the supplementary
 // groups that carry it: a group name is an implementation detail no one
 // deciding whether to switch this on can act upon.

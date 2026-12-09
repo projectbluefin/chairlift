@@ -986,7 +986,7 @@ func (uh *UserHome) onDriverSwitchClicked(driver imageinfo.Driver, button *gtk.B
 		ctx, cancel := ublue.ImageSwitchContext()
 		defer cancel()
 
-		err := ublue.SwitchDriver(ctx, driver)
+		line, err := ublue.SwitchDriver(ctx, driver)
 
 		sgtk.RunOnMainThread(func() {
 			// Ends the admission before refreshAfterOSSwitch, whose check
@@ -999,6 +999,14 @@ func (uh *UserHome) onDriverSwitchClicked(driver imageinfo.Driver, button *gtk.B
 			if err != nil {
 				log.Printf("switching the graphics driver failed: %v", err)
 				uh.showPrivilegedFailure(err, "Couldn't switch the graphics driver")
+				return
+			}
+
+			if ubluehelper.AlreadyOnContent(line) {
+				// The target driver image carries the booted content, so
+				// nothing was staged. Keep the button usable and the row as
+				// it was instead of promising a restart.
+				uh.toastAdder.ShowToast(pageview.SameContentSwitchToast(driver.DisplayName()))
 				return
 			}
 
@@ -1047,7 +1055,7 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 		ctx, cancel := ublue.ImageSwitchContext()
 		defer cancel()
 
-		err := ublue.SwitchChannel(ctx, channel)
+		line, err := ublue.SwitchChannel(ctx, channel)
 
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
@@ -1067,6 +1075,15 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 				}
 				log.Printf("switching the release channel failed: %v", err)
 				uh.showPrivilegedFailure(err, "Couldn't change when this system gets updates")
+				return
+			}
+			if ubluehelper.AlreadyOnContent(line) {
+				// Both channels publish the content this host runs, so
+				// nothing was staged. Leave the switch where it was and say
+				// so instead of promising a restart that changes nothing.
+				toggle.set(!toTesting)
+				toggle.widget.SetSensitive(true)
+				uh.toastAdder.ShowToast(pageview.ChannelSwitchSameContentToast(!toTesting))
 				return
 			}
 

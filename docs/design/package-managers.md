@@ -234,7 +234,10 @@ tree for staged or previous versions. Other hosts use bootc reads. A bootc
 read it refuses to a non-root caller reports the
 operating-system source as unavailable, never as a failed check. Staging always
 retains the fixed OS-supplied entry point. A current composefs deployment is
-checked before invoking a stager that would otherwise fail on a no-op.
+checked before invoking a stager that would otherwise fail on a no-op. A tag
+re-pushed with the deployment's own layers is current content even though its
+manifest digest moved, and a switch refused because the target has the booted
+content reports a no-op instead of an error.
 
 [`updex`](../../internal/updex/updex.go) reads through the Go library and requires
 actual feature definitions for availability. An incomplete feature check is not

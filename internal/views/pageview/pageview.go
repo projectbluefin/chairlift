@@ -382,6 +382,28 @@ func ChannelSameBuildSubtitle(onTesting bool) string {
 	return "Early updates are currently on the same version you're running. Try again once a newer build is available."
 }
 
+// ChannelSwitchSameContentToast explains a channel switch that staged
+// nothing because the other channel currently publishes exactly the content
+// this host already runs. A re-pushed stream tag can make that true for a
+// while, and nothing about it calls for a restart. It names the updates the
+// host still gets, in the row's own words, because the switch did not move
+// the channel.
+func ChannelSwitchSameContentToast(stillOnTesting bool) string {
+	stillOn := "tested updates"
+	if stillOnTesting {
+		stillOn = "early updates"
+	}
+	return fmt.Sprintf("Already on this content — the other channel publishes the same system right now. You still get %s.", stillOn)
+}
+
+// SameContentSwitchToast explains an image switch that staged nothing
+// because the target carries exactly the content this host already runs.
+// Like a channel switch, the helper exits 0 for that no-op, so the row must
+// not claim a restart is due.
+func SameContentSwitchToast(target string) string {
+	return fmt.Sprintf("Already on this content — switching to %s would install the same system right now.", target)
+}
+
 // DeveloperRow returns the developer-tools switch row text. It names the
 // capability, never the supplementary groups that carry it: which groups an
 // account is added to is an implementation detail of how access is granted,

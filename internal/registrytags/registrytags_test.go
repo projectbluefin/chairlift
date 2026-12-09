@@ -89,11 +89,14 @@ func (f *fakeRegistry) seen() []string {
 	return append([]string(nil), f.requests...)
 }
 
-// fakeManifest is one tag's answer.
+// fakeManifest is one tag or digest's answer.
 type fakeManifest struct {
 	digest      string
 	contentType string
 	annotation  string
+	// layers, for a single-platform manifest, is the ordered layer digest
+	// list the caller compares against a deployment's own manifest.
+	layers []string
 	// platforms, for an index, lists "os/arch" -> child manifest digest.
 	platforms map[string]string
 }
@@ -157,6 +160,13 @@ func (f *fakeRegistry) handler(t *testing.T) http.Handler {
 		document := map[string]any{"schemaVersion": 2}
 		if manifest.annotation != "" {
 			document["annotations"] = map[string]string{createdAnnotation: manifest.annotation}
+		}
+		if len(manifest.layers) > 0 {
+			var layers []map[string]string
+			for _, digest := range manifest.layers {
+				layers = append(layers, map[string]string{"mediaType": "application/vnd.oci.image.layer.v1.tar+zstd", "digest": digest})
+			}
+			document["layers"] = layers
 		}
 		if len(manifest.platforms) > 0 {
 			var children []map[string]any
@@ -373,6 +383,88 @@ func TestTagAcceptsATagWithNoCreatedAnnotation(t *testing.T) {
 	}
 	if tag.Digest != "sha256:aaaa" {
 		t.Errorf("Digest = %q, want sha256:aaaa", tag.Digest)
+	}
+}
+
+// A tag can be re-pushed to a new manifest whose layers did not change. The
+// caller needs both the tag's answer and the deployment's own manifest, which
+// only its digest still names, so Manifest must accept either and preserve
+// layer order.
+func TestManifestResolvesTagsAndDigestsWithLayerOrder(t *testing.T) {
+	layers := []string{
+		"sha256:1111111111111111111111111111111111111111111111111111111111111111",
+		"sha256:2222222222222222222222222222222222222222222222222222222222222222",
+	}
+	digest := "sha256:" + strings.Repeat("a", 64)
+	fake := &fakeRegistry{
+		manifests: map[string]fakeManifest{
+			"stable": {
+				digest:      "sha256:tagged",
+				contentType: "application/vnd.oci.image.manifest.v1+json",
+				layers:      layers,
+			},
+			digest: {
+				digest:      digest,
+				contentType: "application/vnd.oci.image.manifest.v1+json",
+				layers:      layers,
+			},
+		},
+	}
+	client, repository := newFake(t, fake)
+
+	tag, err := client.Manifest(context.Background(), repository, "stable")
+	if err != nil {
+		t.Fatalf("Manifest(stable): %v", err)
+	}
+	if !reflect.DeepEqual(tag.Layers, layers) {
+		t.Errorf("tag Layers = %v, want %v", tag.Layers, layers)
+	}
+
+	byDigest, err := client.Manifest(context.Background(), repository, digest)
+	if err != nil {
+		t.Fatalf("Manifest(%s): %v", digest, err)
+	}
+	if !reflect.DeepEqual(byDigest.Layers, layers) {
+		t.Errorf("digest Layers = %v, want %v", byDigest.Layers, layers)
+	}
+}
+
+func TestManifestRejectsUnusableReferences(t *testing.T) {
+	fake := &fakeRegistry{}
+	client, repository := newFake(t, fake)
+
+	for _, reference := range []string{"", "a/b", "..", "with space", "sha256:xyz", "sha256:" + strings.Repeat("A", 64)} {
+		if _, err := client.Manifest(context.Background(), repository, reference); err == nil {
+			t.Errorf("Manifest accepted %q", reference)
+		}
+	}
+}
+
+// A layer without a digest cannot be compared, and dropping it would shorten
+// the list callers compare: two different manifests could then look equal
+// when one entry was lost. Reject the document so a caller keeps its
+// conservative answer instead of a false "same content".
+func TestManifestRejectsMalformedLayerLists(t *testing.T) {
+	client, repository := newFake(t, &fakeRegistry{
+		manifests: map[string]fakeManifest{
+			"truncated": {
+				digest:      "sha256:truncated",
+				contentType: "application/vnd.oci.image.manifest.v1+json",
+				layers:      []string{"sha256:aaaa", ""},
+			},
+			"mixed": {
+				digest:      "sha256:mixed",
+				contentType: "application/vnd.oci.image.manifest.v1+json",
+				layers:      []string{"sha256:aaaa"},
+				platforms:   map[string]string{"linux/amd64": "sha256:child"},
+			},
+		},
+	})
+
+	for _, reference := range []string{"truncated", "mixed"} {
+		if _, err := client.Manifest(context.Background(), repository, reference); err == nil {
+			t.Errorf("Manifest(%q) accepted a malformed layer list", reference)
+		}
 	}
 }
 

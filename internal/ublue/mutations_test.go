@@ -65,12 +65,12 @@ func TestExportedActionsSendTheirOwnCommandWord(t *testing.T) {
 	}{
 		{
 			name:     "SwitchChannel stable",
-			call:     func(ctx context.Context) error { return SwitchChannel(ctx, imageinfo.ChannelStable) },
+			call:     func(ctx context.Context) error { _, err := SwitchChannel(ctx, imageinfo.ChannelStable); return err },
 			wantArgs: []string{ubluehelper.CommandChannelSwitch, "stable"},
 		},
 		{
 			name:     "SwitchChannel testing",
-			call:     func(ctx context.Context) error { return SwitchChannel(ctx, imageinfo.ChannelTesting) },
+			call:     func(ctx context.Context) error { _, err := SwitchChannel(ctx, imageinfo.ChannelTesting); return err },
 			wantArgs: []string{ubluehelper.CommandChannelSwitch, "testing"},
 		},
 		{
@@ -122,17 +122,17 @@ func TestExportedActionsSendTheirOwnCommandWord(t *testing.T) {
 		},
 		{
 			name:     "SwitchDriver standard",
-			call:     func(ctx context.Context) error { return SwitchDriver(ctx, imageinfo.DriverStandard) },
+			call:     func(ctx context.Context) error { _, err := SwitchDriver(ctx, imageinfo.DriverStandard); return err },
 			wantArgs: []string{ubluehelper.CommandDriverSwitch, string(imageinfo.DriverStandard)},
 		},
 		{
 			name:     "SwitchDriver nvidia",
-			call:     func(ctx context.Context) error { return SwitchDriver(ctx, imageinfo.DriverNVIDIA) },
+			call:     func(ctx context.Context) error { _, err := SwitchDriver(ctx, imageinfo.DriverNVIDIA); return err },
 			wantArgs: []string{ubluehelper.CommandDriverSwitch, string(imageinfo.DriverNVIDIA)},
 		},
 		{
 			name:     "SwitchDriver nvidia-open",
-			call:     func(ctx context.Context) error { return SwitchDriver(ctx, imageinfo.DriverNVIDIAOpen) },
+			call:     func(ctx context.Context) error { _, err := SwitchDriver(ctx, imageinfo.DriverNVIDIAOpen); return err },
 			wantArgs: []string{ubluehelper.CommandDriverSwitch, string(imageinfo.DriverNVIDIAOpen)},
 		},
 	}
@@ -204,7 +204,7 @@ func TestSwitchChannelRejectionNeverReachesTheHelper(t *testing.T) {
 	journal.Reset()
 	t.Cleanup(journal.Reset)
 
-	err := SwitchChannel(context.Background(), imageinfo.Channel("gts"))
+	_, err := SwitchChannel(context.Background(), imageinfo.Channel("gts"))
 	if err == nil {
 		t.Fatal("SwitchChannel(\"gts\") error = nil, want a rejection")
 	}
@@ -223,7 +223,7 @@ func TestSwitchDriverRejectionNeverReachesTheHelper(t *testing.T) {
 	journal.Reset()
 	t.Cleanup(journal.Reset)
 
-	err := SwitchDriver(context.Background(), imageinfo.Driver("nouveau"))
+	_, err := SwitchDriver(context.Background(), imageinfo.Driver("nouveau"))
 	if err == nil {
 		t.Fatal("SwitchDriver(\"nouveau\") error = nil, want a rejection")
 	}
@@ -233,6 +233,48 @@ func TestSwitchDriverRejectionNeverReachesTheHelper(t *testing.T) {
 	}
 	if _, statErr := os.Stat(path); statErr == nil {
 		t.Error("rejected driver produced a journal entry; it must be refused before the helper is invoked")
+	}
+}
+
+// A switch the helper reports as a same-content no-op exits 0, so the line it
+// printed is the only signal that nothing was staged. Every image switch the
+// GUI offers must pass that line through; a caller that drops it reports a
+// restart that will apply nothing (#993).
+func TestSameContentLinePassesThroughEveryImageSwitch(t *testing.T) {
+	previousCommand := pkexecCommand
+	t.Cleanup(func() { pkexecCommand = previousCommand })
+	previousDryRun := dryrun.Enabled()
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(previousDryRun) })
+
+	dir := t.TempDir()
+	pkexecCommand = filepath.Join(dir, "fake-pkexec")
+	const line = "already on this content: ghcr.io/projectbluefin/dakota:stable — nothing to switch\n"
+	script := "#!/bin/sh\nprintf '%s' '" + line + "'\nexit 0\n"
+	if err := os.WriteFile(pkexecCommand, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(journal.PathEnv, filepath.Join(dir, "journal.jsonl"))
+	journal.Reset()
+	t.Cleanup(journal.Reset)
+
+	for _, test := range []struct {
+		name string
+		call func(context.Context) (string, error)
+	}{
+		{"SetGamingMode", func(ctx context.Context) (string, error) { return SetGamingMode(ctx, true) }},
+		{"SwitchDriver", func(ctx context.Context) (string, error) { return SwitchDriver(ctx, imageinfo.DriverNVIDIA) }},
+		{"SwitchChannel", func(ctx context.Context) (string, error) { return SwitchChannel(ctx, imageinfo.ChannelTesting) }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := test.call(context.Background())
+			if err != nil {
+				t.Fatalf("%s error = %v, want the helper's no-op reported as success", test.name, err)
+			}
+			if !ubluehelper.AlreadyOnContent(got) {
+				t.Fatalf("%s line = %q; want the helper's same-content notice", test.name, got)
+			}
+		})
 	}
 }
 

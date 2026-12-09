@@ -348,12 +348,26 @@ func IsSameRollbackRefusal(output string) bool {
 		(strings.Contains(output, "same fs-verity digest") && strings.Contains(output, "Rollback"))
 }
 
-// IsSameBootedRefusal reports whether an error or stderr output from `bootc switch`
-// is the composefs refusal indicating the target matches the currently booted
-// deployment's fs-verity digest.
+// IsSameBootedRefusal reports whether an error or stderr output from `bootc
+// switch` is the composefs refusal indicating the target carries exactly the
+// content this host already runs. That is a no-op rather than a failure: a
+// stream tag can be re-pushed or promoted so that two channels publish the
+// same image, and switching between them must not surface bootc's fs-verity
+// refusal as an error.
 func IsSameBootedRefusal(output string) bool {
 	return strings.Contains(output, "has the same fs-verity digest as the existing Some(Booted) deployment") ||
 		(strings.Contains(output, "same fs-verity digest") && strings.Contains(output, "Booted"))
+}
+
+// SameContentNotice is the prefix of the line SwitchImage prints when a
+// switch target already carries the booted content. Callers use it to report
+// a no-op in plain words instead of treating the switch as staged.
+const SameContentNotice = "already on this content"
+
+// AlreadyOnContent reports whether a helper result line is the no-op notice
+// from SameContentNotice.
+func AlreadyOnContent(line string) bool {
+	return strings.Contains(line, SameContentNotice)
 }
 
 // FactoryResetArgs returns the argv that replaces the running deployment

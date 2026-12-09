@@ -131,10 +131,10 @@ func parseStatus(data []byte) (*Status, error) {
 // hostRoot is the filesystem the composefs reader inspects. Tests replace it.
 var hostRoot fs.FS = os.DirFS("/")
 
-// registryTag resolves an image tag for the root-free update check. Tests
-// replace it so no gated test reaches a registry.
-var registryTag tagResolver = func(ctx context.Context, repository, tag string) (registrytags.Tag, error) {
-	return (&registrytags.Client{}).Tag(ctx, repository, tag)
+// registryTag resolves a tag or a manifest digest for the root-free update
+// check. Tests replace it so no gated test reaches a registry.
+var registryTag tagResolver = func(ctx context.Context, repository, reference string) (registrytags.Tag, error) {
+	return (&registrytags.Client{}).Manifest(ctx, repository, reference)
 }
 
 // GetStatus returns the current bootc host status without root: from
