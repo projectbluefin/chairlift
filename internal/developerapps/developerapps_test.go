@@ -31,6 +31,54 @@ func TestCatalogStartsWithLapce(t *testing.T) {
 	}
 }
 
+func TestCatalogPresentsGrokBuildForCursorPackage(t *testing.T) {
+	var found *App
+	for _, entry := range Catalog() {
+		if entry.Name == "Cursor" {
+			t.Fatalf("catalog still presents legacy display name Cursor: %+v", entry)
+		}
+		if entry.Package == "co.anysphere.cursor" {
+			app := entry
+			found = &app
+		}
+	}
+	if found == nil {
+		t.Fatal("catalog does not include co.anysphere.cursor")
+	}
+	if found.Name != "Grok Build" || found.Source != Flatpak || found.Remote != "flatpark" {
+		t.Fatalf("co.anysphere.cursor catalog entry = %+v, want Grok Build from FlatPark", *found)
+	}
+	if len(found.Architectures) != 2 || found.Architectures[0] != "amd64" || found.Architectures[1] != "arm64" {
+		t.Fatalf("Grok Build architectures = %v, want amd64 and arm64", found.Architectures)
+	}
+
+	packageCommands(t, "exit 7", `case "$*" in
+'--version') exit 0 ;;
+'list --user --app --columns=name,application,version,branch') exit 0 ;;
+'list --system --app --columns=name,application,version,branch') printf 'Cursor\tco.anysphere.cursor\t1.0\tstable\n' ;;
+'remotes --system --columns=name,options') printf 'flathub\tsystem\n' ;;
+*) exit 9 ;;
+esac
+`)
+	status := Inspect([]App{*found})[0]
+	if status.Err != nil || !status.Installed || !status.Available {
+		t.Fatalf("installed co.anysphere.cursor status for Grok Build = %+v, want installed and available", status)
+	}
+
+	packageCommands(t, "exit 7", `case "$*" in
+'--version') exit 0 ;;
+'list --user --app --columns=name,application,version,branch') exit 7 ;;
+'list --system --app --columns=name,application,version,branch') exit 0 ;;
+'remotes --system --columns=name,options') printf 'flatpark\tsystem\n' ;;
+*) exit 9 ;;
+esac
+`)
+	failed, err := Install(*found)
+	if err == nil || failed.Installed || failed.Available {
+		t.Fatalf("failed inventory for Grok Build: status=%+v err=%v", failed, err)
+	}
+}
+
 func TestExistingFlatpakInEitherScopeDoesNotRequireRemote(t *testing.T) {
 	packageCommands(t, "exit 7", `case "$*" in
 '--version') exit 0 ;;
