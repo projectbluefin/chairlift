@@ -93,7 +93,7 @@ for name in CHAIRLIFT_E2E_BUILD_DIR CHAIRLIFT_SCHEMA_DIR CHAIRLIFT_WALKTHROUGH_D
     esac
     ENVIRONMENT+=(-e "$name=$value")
 done
-for name in CHAIRLIFT_ATSPI_TAGS CHAIRLIFT_ATSPI_KNOWN_ISSUES CHAIRLIFT_ATSPI_WORKERS; do
+for name in CHAIRLIFT_ATSPI_TAGS CHAIRLIFT_ATSPI_KNOWN_ISSUES; do
     [ -n "${!name:-}" ] && ENVIRONMENT+=(-e "$name=${!name}")
 done
 
@@ -155,7 +155,61 @@ if [ "${CHAIRLIFT_DOCKER_INTEGRATION:-}" = 1 ]; then
     exit $?
 fi
 
-exec podman run --rm --pull=missing --security-opt label=disable \
+WORKERS="${CHAIRLIFT_ATSPI_WORKERS:-1}"
+if [ "$WORKERS" -gt 1 ] 2>/dev/null; then
+    VENV="$(podman run --rm --pull=missing --cap-drop=ALL --security-opt label=disable \
+        --tmpfs /tmp:rw,mode=1777 -e HOME=/tmp \
+        -v "$CACHE:$CACHE" -v "$ROOT:$ROOT:ro" \
+        -e CHAIRLIFT_CACHE="$CACHE" \
+        -e CHAIRLIFT_REQUIREMENTS="$REQUIREMENTS" \
+        -e CHAIRLIFT_REQ_HASH="$REQ_HASH" \
+        "$IMAGE" \
+        sh -c '
+            set -eu
+            IMAGE_PYTHON="$(python3 --version)"
+            VENV_KEY="$(printf "%s\n%s\n" "$IMAGE_PYTHON" "$CHAIRLIFT_REQ_HASH" | sha256sum | cut -c1-16)"
+            VENV="$CHAIRLIFT_CACHE/chairlift-atspi-venv-$VENV_KEY"
+            if [ ! -x "$VENV/bin/python" ]; then
+                rm -rf "$VENV.partial"
+                python3 -m venv --system-site-packages "$VENV.partial" \
+                    && "$VENV.partial/bin/python" -m pip install -q --require-hashes -r "$CHAIRLIFT_REQUIREMENTS" \
+                    || { rm -rf "$VENV.partial"; exit 1; }
+                rm -rf "$VENV"
+                mv -T "$VENV.partial" "$VENV"
+            fi
+            printf "%s" "$VENV"
+        ')"
+
+    PIDS=()
+    for ((i = 0; i < WORKERS; i++)); do
+        WORKER_ENV=(
+            -e CHAIRLIFT_ATSPI_PYTHON="$VENV/bin/python"
+            -e CHAIRLIFT_ATSPI_WORKER_INDEX="$i"
+            -e CHAIRLIFT_ATSPI_WORKER_COUNT="$WORKERS"
+        )
+        if [ -n "${CHAIRLIFT_ATSPI_OUT:-}" ]; then
+            mkdir -p "$CHAIRLIFT_ATSPI_OUT/worker-$i"
+            WORKER_ENV+=(-e CHAIRLIFT_ATSPI_OUT="$CHAIRLIFT_ATSPI_OUT/worker-$i")
+        fi
+        podman run --rm --pull=missing --cap-drop=ALL --security-opt label=disable \
+            --tmpfs /tmp:rw,mode=1777 \
+            --tmpfs /var/run:rw,mode=1777 \
+            --mount type=bind,source=/dev/null,destination=/proc/cmdline,ro \
+            --mount type=bind,source=/usr/bin/false,destination=/usr/libexec/bootc-update-stage,ro \
+            --tmpfs /usr/share/chairlift:ro,notmpcopyup \
+            "${MOUNTS[@]}" "${ENVIRONMENT[@]}" "${WORKER_ENV[@]}" \
+            -w "$ROOT" "$IMAGE" \
+            sh -c 'mkdir -p "$HOME" && exec go test "$@" ./test/e2e' sh "$@" &
+        PIDS+=($!)
+    done
+    status=0
+    for pid in "${PIDS[@]}"; do
+        wait "$pid" || status=1
+    done
+    exit "$status"
+fi
+
+exec podman run --rm --pull=missing --cap-drop=ALL --security-opt label=disable \
     --tmpfs /tmp:rw,mode=1777 \
     --tmpfs /var/run:rw,mode=1777 \
     --mount type=bind,source=/dev/null,destination=/proc/cmdline,ro \

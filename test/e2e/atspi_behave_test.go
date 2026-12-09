@@ -53,6 +53,14 @@ const atspiOutEnv = "CHAIRLIFT_ATSPI_OUT"
 // with its own D-Bus session, headless Mutter compositor, and scenario slice.
 const atspiWorkersEnv = "CHAIRLIFT_ATSPI_WORKERS"
 
+// atspiWorkerIndexEnv and atspiWorkerCountEnv allow an external orchestrator
+// (such as test/e2e/dakota.sh running one container per worker) to assign
+// this invocation's round-robin scenario slice.
+const (
+	atspiWorkerIndexEnv = "CHAIRLIFT_ATSPI_WORKER_INDEX"
+	atspiWorkerCountEnv = "CHAIRLIFT_ATSPI_WORKER_COUNT"
+)
+
 type atspiNavItem struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
@@ -119,6 +127,27 @@ func TestATSPIBehaveSuite(t *testing.T) {
 	var extraArgs []string
 	if tags := os.Getenv(atspiTagsEnv); tags != "" {
 		extraArgs = append(extraArgs, "--tags", tags)
+	}
+	if workers == 1 {
+		if rawCount := strings.TrimSpace(os.Getenv(atspiWorkerCountEnv)); rawCount != "" {
+			count, err := strconv.Atoi(rawCount)
+			if err != nil || count < 1 {
+				t.Fatalf("%s=%q must be a positive integer", atspiWorkerCountEnv, rawCount)
+			}
+			index := 0
+			if rawIdx := strings.TrimSpace(os.Getenv(atspiWorkerIndexEnv)); rawIdx != "" {
+				index, err = strconv.Atoi(rawIdx)
+				if err != nil || index < 0 || index >= count {
+					t.Fatalf("%s=%q must be in [0, %d)", atspiWorkerIndexEnv, rawIdx, count)
+				}
+			}
+			if count > 1 {
+				extraArgs = append(extraArgs,
+					"-D", fmt.Sprintf("chairlift_worker_index=%d", index),
+					"-D", fmt.Sprintf("chairlift_worker_count=%d", count),
+				)
+			}
+		}
 	}
 
 	deadline, hasDeadline := t.Deadline()
