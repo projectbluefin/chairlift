@@ -263,6 +263,9 @@ type UserHome struct {
 	stagedImageLoaded      bool
 	channelSwitchable      bool
 	channelSameAsBooted    bool
+	channelOnTesting       bool
+	channelTargetRef       string
+	channelCheckRefresh    actionstate.RefreshGate
 	driverSwitchable       bool
 	gameModeSwitchable     bool
 	developerOptions       []*developerOptionRow
@@ -491,6 +494,14 @@ func New(cfg *config.Config, caps capability.Set, toastAdder ToastAdder, updates
 // matching the repository's fail-closed rule.
 func (uh *UserHome) groupEnabled(page, group string) bool {
 	return capability.Compose(uh.config.IsGroupEnabled, uh.capabilities)(page, group)
+}
+
+// OnCheckFinished re-evaluates whether the counterpart release channel still
+// points to the booted build after an update check settles, so a channel
+// switch disabled while both channels matched re-enables once a newer build
+// lands.
+func (uh *UserHome) OnCheckFinished() {
+	uh.refreshChannelSameAsBooted()
 }
 
 // OnUpdateFinished refreshes the installed app inventories, the Compare pair,

@@ -382,6 +382,63 @@ func ChannelSameBuildSubtitle(onTesting bool) string {
 	return "Early updates are currently on the same version you're running. Try again once a newer build is available."
 }
 
+// ChannelSameBuildState describes the channel switch and row updates to apply
+// after checking whether the counterpart channel currently matches the booted
+// deployment.
+type ChannelSameBuildState struct {
+	SameAsBooted    bool
+	UpdateSwitch    bool
+	SwitchSensitive bool
+	UpdateRow       bool
+	RowActivatable  bool
+	RowSubtitle     string
+}
+
+// ResolveChannelSameBuild computes the channel row and switch transition after
+// a TargetMatchesBooted check completes.
+//
+// When same is true, the switch is always disabled and, unless a system switch
+// is already staged (hasPendingImage), the row becomes non-activatable with
+// the same-build explanation.
+//
+// When same is false and wasSame was true, the "same as booted" lock clears;
+// if no system switch is staged and the initial staged-deployment check has
+// settled (stagedLoaded), switch sensitivity, row activation, and the normal
+// subtitle are restored. If stagedLoaded is false, the pending or fail-closed
+// initial state stays intact until it settles.
+//
+// When same is false and wasSame was already false, no widget changes are
+// needed so existing subtitles (such as a fail-closed error or pending restart)
+// remain untouched.
+func ResolveChannelSameBuild(wasSame, same, onTesting, switchable, stagedLoaded, hasPendingImage bool) ChannelSameBuildState {
+	if same {
+		state := ChannelSameBuildState{
+			SameAsBooted:    true,
+			UpdateSwitch:    true,
+			SwitchSensitive: false,
+		}
+		if !hasPendingImage {
+			state.UpdateRow = true
+			state.RowActivatable = false
+			state.RowSubtitle = ChannelSameBuildSubtitle(onTesting)
+		}
+		return state
+	}
+	if !wasSame {
+		return ChannelSameBuildState{SameAsBooted: false}
+	}
+	state := ChannelSameBuildState{SameAsBooted: false}
+	if hasPendingImage || !stagedLoaded {
+		return state
+	}
+	state.UpdateSwitch = true
+	state.SwitchSensitive = switchable
+	state.UpdateRow = true
+	state.RowActivatable = switchable
+	state.RowSubtitle = ChannelRow(onTesting, switchable).Subtitle
+	return state
+}
+
 // ChannelSwitchSameContentToast explains a channel switch that staged
 // nothing because the other channel currently publishes exactly the content
 // this host already runs. A re-pushed stream tag can make that true for a

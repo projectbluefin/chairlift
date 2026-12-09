@@ -874,15 +874,33 @@ func (uh *UserHome) buildChannelGroup(page *adw.PreferencesPage, status ublue.St
 	uh.channelGroup = group
 	uh.channelRow = row
 	uh.channelSwitch = toggle.widget
+	uh.channelOnTesting = onTesting
 
-	if switchable && bootc.ComposefsBooted() {
+	if switchable {
 		if targetTag, ok := imageinfo.TargetTag(status.Ref, status.Tag, status.CanSwitchTo); ok && status.Ref != "" {
-			go uh.checkChannelSameAsBooted(status.Ref+":"+targetTag, onTesting)
+			uh.channelTargetRef = status.Ref + ":" + targetTag
+			uh.refreshChannelSameAsBooted()
 		}
 	}
 }
 
-func (uh *UserHome) checkChannelSameAsBooted(targetRef string, onTesting bool) {
+// refreshChannelSameAsBooted starts a generation-guarded background check of
+// whether the counterpart release channel currently resolves to the booted
+// deployment's digest. It runs on the GTK main thread at group construction
+// and again after each update check settles, so a switch disabled while both
+// channels matched re-enables once a newer build lands.
+func (uh *UserHome) refreshChannelSameAsBooted() {
+	if !uh.channelSwitchable || uh.channelTargetRef == "" || uh.pendingImage != "" {
+		return
+	}
+	if !bootc.ComposefsBooted() && !uh.channelSameAsBooted {
+		return
+	}
+	generation := uh.channelCheckRefresh.Begin()
+	go uh.checkChannelSameAsBooted(generation, uh.channelTargetRef, uh.channelOnTesting)
+}
+
+func (uh *UserHome) checkChannelSameAsBooted(generation uint64, targetRef string, onTesting bool) {
 	ctx, cancel := bootc.DefaultContext()
 	defer cancel()
 
@@ -899,23 +917,36 @@ func (uh *UserHome) checkChannelSameAsBooted(targetRef string, onTesting bool) {
 		log.Printf("views: checking whether %s matches booted deployment failed: %v", targetRef, err)
 		return
 	}
-	if !same {
-		return
-	}
 
 	sgtk.RunOnMainThread(func() {
-		uh.channelSameAsBooted = true
-		if uh.channelSwitch != nil {
-			uh.channelSwitch.SetSensitive(false)
-		}
-		if uh.pendingImage != "" {
-			return
-		}
-		if uh.channelRow != nil {
-			uh.channelRow.SetActivatableWidget(nil)
-			uh.channelRow.SetSubtitle(pageview.ChannelSameBuildSubtitle(onTesting))
-		}
+		uh.applyChannelSameAsBooted(generation, same, onTesting)
 	})
+}
+
+func (uh *UserHome) applyChannelSameAsBooted(generation uint64, same bool, onTesting bool) {
+	if !uh.channelCheckRefresh.IsCurrent(generation) {
+		return
+	}
+	state := pageview.ResolveChannelSameBuild(
+		uh.channelSameAsBooted,
+		same,
+		onTesting,
+		uh.channelSwitchable,
+		uh.stagedImageLoaded,
+		uh.pendingImage != "",
+	)
+	uh.channelSameAsBooted = state.SameAsBooted
+	if state.UpdateSwitch && uh.channelSwitch != nil {
+		uh.channelSwitch.SetSensitive(state.SwitchSensitive)
+	}
+	if state.UpdateRow && uh.channelRow != nil {
+		if state.RowActivatable && uh.channelSwitch != nil {
+			uh.channelRow.SetActivatableWidget(&uh.channelSwitch.Widget)
+		} else {
+			uh.channelRow.SetActivatableWidget(nil)
+		}
+		uh.channelRow.SetSubtitle(state.RowSubtitle)
+	}
 }
 
 // buildDriverRow adds the graphics-driver row to the Advanced group. The row
@@ -1049,6 +1080,7 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 		return
 	}
 
+	uh.channelCheckRefresh.Begin()
 	toggle.widget.SetSensitive(false)
 
 	go func() {

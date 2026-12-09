@@ -76,6 +76,126 @@ func TestChannelSameBuildSubtitle(t *testing.T) {
 	}
 }
 
+func TestResolveChannelSameBuild(t *testing.T) {
+	tests := []struct {
+		name            string
+		wasSame         bool
+		same            bool
+		onTesting       bool
+		switchable      bool
+		stagedLoaded    bool
+		hasPendingImage bool
+		want            ChannelSameBuildState
+	}{
+		{
+			name:         "same build disables switch and explains why",
+			wasSame:      false,
+			same:         true,
+			onTesting:    true,
+			switchable:   true,
+			stagedLoaded: true,
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(true),
+			},
+		},
+		{
+			name:            "same build preserves pending image row subtitle",
+			wasSame:         false,
+			same:            true,
+			onTesting:       false,
+			switchable:      true,
+			stagedLoaded:    true,
+			hasPendingImage: true,
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       false,
+			},
+		},
+		{
+			name:         "channels diverge after being same re-enables switch on testing",
+			wasSame:      true,
+			same:         false,
+			onTesting:    true,
+			switchable:   true,
+			stagedLoaded: true,
+			want: ChannelSameBuildState{
+				SameAsBooted:    false,
+				UpdateSwitch:    true,
+				SwitchSensitive: true,
+				UpdateRow:       true,
+				RowActivatable:  true,
+				RowSubtitle:     ChannelRow(true, true).Subtitle,
+			},
+		},
+		{
+			name:         "channels diverge after being same re-enables switch on stable",
+			wasSame:      true,
+			same:         false,
+			onTesting:    false,
+			switchable:   true,
+			stagedLoaded: true,
+			want: ChannelSameBuildState{
+				SameAsBooted:    false,
+				UpdateSwitch:    true,
+				SwitchSensitive: true,
+				UpdateRow:       true,
+				RowActivatable:  true,
+				RowSubtitle:     ChannelRow(false, true).Subtitle,
+			},
+		},
+		{
+			name:            "channels diverge with pending image clears flag without re-enabling",
+			wasSame:         true,
+			same:            false,
+			onTesting:       true,
+			switchable:      true,
+			stagedLoaded:    true,
+			hasPendingImage: true,
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+		{
+			name:         "channels diverge before initial staged check settles preserves fail-closed row",
+			wasSame:      true,
+			same:         false,
+			onTesting:    false,
+			switchable:   true,
+			stagedLoaded: false,
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+		{
+			name:         "channels still differ leaves row untouched",
+			wasSame:      false,
+			same:         false,
+			onTesting:    false,
+			switchable:   true,
+			stagedLoaded: true,
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ResolveChannelSameBuild(tc.wasSame, tc.same, tc.onTesting, tc.switchable, tc.stagedLoaded, tc.hasPendingImage)
+			if got != tc.want {
+				t.Errorf("ResolveChannelSameBuild(...) = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 // A same-content channel switch leaves the host on the updates it already
 // got. The toast must say so, in the row's own words, or the user reads
 // "already on this content" as "the switch worked" (#993).
