@@ -1079,10 +1079,13 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 			}
 			if ubluehelper.AlreadyOnContent(line) {
 				// Both channels publish the content this host runs, so
-				// nothing was staged. Leave the switch where it was and say
-				// so instead of promising a restart that changes nothing.
+				// nothing was staged. Leave the row in the same state as the
+				// same-booted refusal above: a retry would change nothing.
 				toggle.set(!toTesting)
-				toggle.widget.SetSensitive(true)
+				uh.channelSameAsBooted = true
+				toggle.widget.SetSensitive(false)
+				row.SetActivatableWidget(nil)
+				row.SetSubtitle(pageview.ChannelSameBuildSubtitle(!toTesting))
 				uh.toastAdder.ShowToast(pageview.ChannelSwitchSameContentToast(!toTesting))
 				return
 			}
