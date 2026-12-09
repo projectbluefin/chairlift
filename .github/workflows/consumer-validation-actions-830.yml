@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/consumer-validation-actions-830.yml
+      - .github/zizmor.yml
   workflow_dispatch:
 
 permissions: {}
