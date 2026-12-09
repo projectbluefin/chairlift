@@ -290,6 +290,69 @@ func TestHelpResourcesPreserveConfiguredOrder(t *testing.T) {
 	}
 }
 
+// The Bluefin-wide issue search cannot start a report: its "New issue" button
+// belongs to no Bluefin repository. A configured aggregate link therefore
+// resolves to the running image's repository, and every other tracker is
+// returned untouched so an administrator's destination is not rewritten.
+func TestReportIssueURLResolvesOnlyTheBluefinAggregate(t *testing.T) {
+	tests := []struct {
+		name       string
+		configured string
+		repo       string
+		want       string
+	}{
+		{
+			name:       "bluefin aggregate becomes the image's new-issue form",
+			configured: "https://issues.projectbluefin.io/",
+			repo:       "ublue-os/bluefin",
+			want:       "https://github.com/ublue-os/bluefin/issues/new/choose",
+		},
+		{
+			name:       "aggregate without a trailing slash",
+			configured: "https://issues.projectbluefin.io",
+			repo:       "projectbluefin/dakota",
+			want:       "https://github.com/projectbluefin/dakota/issues/new/choose",
+		},
+		{
+			name:       "unclassified image keeps the aggregate",
+			configured: "https://issues.projectbluefin.io/",
+			repo:       "",
+			want:       "https://issues.projectbluefin.io/",
+		},
+		{
+			name:       "malformed image repository keeps the aggregate",
+			configured: "https://issues.projectbluefin.io/",
+			repo:       "ublue-os",
+			want:       "https://issues.projectbluefin.io/",
+		},
+		{
+			name:       "a repository issue list is left as configured",
+			configured: "https://github.com/projectbluefin/dakota/issues",
+			repo:       "ublue-os/bluefin",
+			want:       "https://github.com/projectbluefin/dakota/issues",
+		},
+		{
+			name:       "another tracker is left as configured",
+			configured: "https://gitlab.gnome.org/GNOME/gtk/-/issues",
+			repo:       "ublue-os/bluefin",
+			want:       "https://gitlab.gnome.org/GNOME/gtk/-/issues",
+		},
+		{
+			name:       "an empty link stays empty so its row is dropped",
+			configured: "",
+			repo:       "ublue-os/bluefin",
+			want:       "",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ReportIssueURL(test.configured, test.repo); got != test.want {
+				t.Errorf("ReportIssueURL(%q, %q) = %q, want %q", test.configured, test.repo, got, test.want)
+			}
+		})
+	}
+}
+
 func TestMaintenanceCommandsPreservePrivilegeBoundary(t *testing.T) {
 	tests := []struct {
 		name string

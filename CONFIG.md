@@ -255,7 +255,7 @@ controls, without changing settings.
 
 - `help_resources_group`: Help and support resources
   - `website`: URL to the project website
-  - `issues`: URL to the issue tracker for bug reports and feature requests
+  - `issues`: URL the "Report a Problem" link opens. The Bluefin-wide `https://issues.projectbluefin.io/` search opens the running image's own new-issue form (Bluefin, Bluefin LTS, or Dakota) because that search cannot start a report in the right repository; every other URL opens exactly as configured
   - `chat`: URL to the documentation. The key is named `chat` for backward compatibility; the link is titled "Documentation"
 
 ## Example: Disabling Homebrew Features

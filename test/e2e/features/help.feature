@@ -40,6 +40,18 @@ Feature: Help destination
     And I open the "Report a Problem" Help link
     Then xdg-open was asked to open "https://example.test/issues?labels=help&state=open"
 
+  @config.help-issues-aggregate @stub.help-xdg-open
+  Scenario: The Bluefin-wide report link opens the running image's new-issue form
+    Given ChairLift is running
+    When I press "F1"
+    Then the Help resources are, in order
+      | title                | url                                                    |
+      | Browse Documentation | https://example.test/docs/                             |
+      | Report a Problem     | https://github.com/projectbluefin/dakota/issues/new/choose |
+      | Ask for Help         | https://example.test/ask/                              |
+    When I open the "Report a Problem" Help link
+    Then xdg-open was asked to open "https://github.com/projectbluefin/dakota/issues/new/choose"
+
   @config.help-links-partial
   Scenario: An empty link is dropped and the rest keep their order
     Given ChairLift is running

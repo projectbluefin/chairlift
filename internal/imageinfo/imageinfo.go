@@ -376,6 +376,25 @@ func (i Info) Variant() Variant {
 	}
 }
 
+// ReportRepo returns the GitHub repository that accepts bug reports for the
+// running image, or "" when ChairLift does not know where its reports go.
+// Each of the three images ChairLift classifies reports in its active
+// repository; the Bluefin LTS pin is ublue-os/bluefin-lts, the live project,
+// not the archived projectbluefin/bluefin-lts that built the older LTS
+// image. Any other bootc image keeps the tracker its configuration names.
+func (i Info) ReportRepo() string {
+	switch i.Variant() {
+	case VariantDakota:
+		return "projectbluefin/dakota"
+	case VariantBluefin:
+		return "ublue-os/bluefin"
+	case VariantBluefinLTS:
+		return "ublue-os/bluefin-lts"
+	default:
+		return ""
+	}
+}
+
 // gamingFlavor is the value ublue-os writes to image-flavor on the images
 // that ship the gaming stack preinstalled.
 const gamingFlavor = "gaming"
