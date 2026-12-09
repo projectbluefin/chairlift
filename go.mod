@@ -9,7 +9,7 @@ require (
 	github.com/frostyard/updex/v2 v2.4.1
 	github.com/leonelquinteros/gotext v1.8.0
 	golang.org/x/image v0.48.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
