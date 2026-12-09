@@ -27,7 +27,7 @@ jobs:
       # the released @v1 action. `dry-run: true` plus an age window no image
       # can meet keeps the step read-only even if dry-run forwarding breaks.
       - name: Preview cleanup with the proposed retention inputs
-        uses: projectbluefin/actions/bootc-build/ghcr-cleanup@75bbef49052cb12a6b634a13accdc1f659fa48e5
+        uses: projectbluefin/actions/bootc-build/ghcr-cleanup@670b6f0819b3563d7bfbcfcb1c00e2fe9743b0dd
         with:
           packages: finpilot
           older-than: 100 years
