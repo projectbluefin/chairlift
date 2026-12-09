@@ -796,6 +796,12 @@ func (w *Window) NavigateToDXModePage() {
 	w.navigateToPage(navigation.DXModeRoute)
 }
 
+// NavigateToFeaturesPage opens the Features page.
+// Both cold-start and running-instance --features requests use the same route.
+func (w *Window) NavigateToFeaturesPage() {
+	w.navigateToPage(navigation.FeaturesRoute)
+}
+
 // ShowMissingPrerequisite shows an error toast naming the prerequisite preventing
 // Goose Desktop / Ask Bluefin from launching.
 func (w *Window) ShowMissingPrerequisite(reason string) {

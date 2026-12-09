@@ -29,6 +29,7 @@ func TestRequestedByRecognisesEveryDryRunSpelling(t *testing.T) {
 		{[]string{"-s"}, false},
 		{[]string{"--setup"}, false},
 		{[]string{"--dx-mode"}, false},
+		{[]string{"--features"}, false},
 	}
 	for _, c := range cases {
 		if got := RequestedBy(c.args); got != c.want {

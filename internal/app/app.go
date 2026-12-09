@@ -42,6 +42,11 @@ const optionAgentMode = "agent-mode"
 // the primary instance.
 const optionDXMode = "dx-mode"
 
+// optionFeatures is the long name of the --features option, and with it the
+// key GLib uses for the option in the command-line dictionary it forwards to
+// the primary instance.
+const optionFeatures = "features"
+
 // optionAskBluefin is the long name of the --ask-bluefin option, and with it the
 // key GLib uses for the option in the command-line dictionary it forwards to
 // the primary instance.
@@ -63,6 +68,7 @@ type Application struct {
 	setupRequested      bool
 	agentModeRequested  bool
 	dxModeRequested     bool
+	featuresRequested   bool
 	askBluefinRequested bool
 	askBluefinReason    string
 }
@@ -170,6 +176,7 @@ func (a *Application) onCommandLine(cl *gio.ApplicationCommandLine) int32 {
 	agentMode := commandLineRequestsAgentMode(cl)
 	askBluefin := commandLineRequestsAskBluefin(cl)
 	dxMode := commandLineRequestsDXMode(cl)
+	features := commandLineRequestsFeatures(cl)
 	promptPath := commandLinePromptFile(cl)
 	running := a.window != nil
 
@@ -247,6 +254,7 @@ func (a *Application) onCommandLine(cl *gio.ApplicationCommandLine) int32 {
 	a.setupRequested = setup
 	a.agentModeRequested = agentMode
 	a.dxModeRequested = dxMode
+	a.featuresRequested = features
 
 	a.Activate()
 
@@ -262,6 +270,10 @@ func (a *Application) onCommandLine(cl *gio.ApplicationCommandLine) int32 {
 	// A running instance opens the Developer Mode detail directly for DX Mode.
 	if dxMode && running && a.window != nil {
 		a.window.NavigateToDXModePage()
+	}
+	// A running instance opens the Features page directly for --features.
+	if features && running && a.window != nil {
+		a.window.NavigateToFeaturesPage()
 	}
 	return 0
 }
@@ -307,6 +319,19 @@ func commandLineRequestsDXMode(cl *gio.ApplicationCommandLine) bool {
 		return false
 	}
 	return opts.Contains(optionDXMode)
+}
+
+// commandLineRequestsFeatures reports whether the invocation carried --features.
+// GLib keys the dictionary on the long option name.
+func commandLineRequestsFeatures(cl *gio.ApplicationCommandLine) bool {
+	if cl == nil {
+		return false
+	}
+	opts := cl.GetOptionsDict()
+	if opts == nil {
+		return false
+	}
+	return opts.Contains(optionFeatures)
 }
 
 // commandLineRequestsAskBluefin reports whether the invocation carried
@@ -369,6 +394,8 @@ func (a *Application) onActivate() {
 	win.CheckFirstRun(a.setupRequested)
 	if a.dxModeRequested {
 		win.NavigateToDXModePage()
+	} else if a.featuresRequested {
+		win.NavigateToFeaturesPage()
 	} else if a.agentModeRequested || a.askBluefinRequested {
 		win.NavigateToAgentsPage()
 		if a.askBluefinRequested && a.askBluefinReason != "" {
@@ -456,6 +483,14 @@ func (a *Application) registerOptions() {
 		glib.GOptionFlagNoneValue,
 		glib.GOptionArgNoneValue,
 		"Open the Developer Mode page.",
+		"",
+	)
+	a.AddMainOption(
+		optionFeatures,
+		0,
+		glib.GOptionFlagNoneValue,
+		glib.GOptionArgNoneValue,
+		"Open the Features page.",
 		"",
 	)
 }
