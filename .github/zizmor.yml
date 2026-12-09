@@ -24,6 +24,13 @@ rules:
         # internal/installcheck enforces that exact ref. Third parties stay SHA-pinned.
         projectbluefin/actions/bootc-build/setup-runner: ref-pin
         "*": hash-pin
+  impostor-commit:
+    ignore:
+      # Consumer-validation workflow runs projectbluefin/actions#830's head
+      # commit, which exists only in the contributor fork until that PR lands.
+      # The SHA is the reviewed PR head, not an impostor; remove this with the
+      # temporary workflow once actions#830 lands.
+      - consumer-validation-actions-830.yml:29
   dangerous-triggers:
     ignore:
       # Prow needs a write token for fork pull requests so it can label and
