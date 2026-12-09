@@ -262,6 +262,7 @@ type UserHome struct {
 	pendingImage           string
 	stagedImageLoaded      bool
 	channelSwitchable      bool
+	channelSameAsBooted    bool
 	driverSwitchable       bool
 	gameModeSwitchable     bool
 	developerOptions       []*developerOptionRow

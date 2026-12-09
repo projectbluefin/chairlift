@@ -65,6 +65,17 @@ func TestChannelSwitchResultAlwaysAsksForARestart(t *testing.T) {
 	}
 }
 
+func TestChannelSameBuildSubtitle(t *testing.T) {
+	testingMsg := ChannelSameBuildSubtitle(true)
+	if testingMsg != "Already on the same version as tested updates. You can switch back once a newer build is available." {
+		t.Errorf("ChannelSameBuildSubtitle(true) = %q", testingMsg)
+	}
+	stableMsg := ChannelSameBuildSubtitle(false)
+	if stableMsg != "Early updates are currently on the same version you're running. Try again once a newer build is available." {
+		t.Errorf("ChannelSameBuildSubtitle(false) = %q", stableMsg)
+	}
+}
+
 // The row must describe the capability without naming the supplementary
 // groups that carry it: a group name is an implementation detail no one
 // deciding whether to switch this on can act upon.

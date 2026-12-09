@@ -353,3 +353,29 @@ func ComposefsBooted() bool {
 	_, err := composefsBootedID(hostRoot)
 	return err == nil
 }
+
+// TargetMatchesBooted reports whether targetRef currently resolves in the
+// registry to the same manifest digest as the booted deployment. It returns
+// (false, nil) when status has no booted digest or targetRef is not tagged.
+func TargetMatchesBooted(ctx context.Context, status *Status, targetRef string) (bool, error) {
+	return targetMatchesBooted(ctx, status, targetRef, registryTag)
+}
+
+func targetMatchesBooted(ctx context.Context, status *Status, targetRef string, resolve tagResolver) (bool, error) {
+	if status == nil || !status.Booted() || status.Status.Booted.Digest() == "" {
+		return false, nil
+	}
+	repository, tag, ok := splitImageReference(targetRef)
+	if !ok {
+		return false, nil
+	}
+	resolved, err := resolve(ctx, repository, tag)
+	if err != nil {
+		return false, err
+	}
+	digest := resolved.Digest
+	if resolved.Platforms != nil {
+		digest = resolved.Platforms["linux/"+runtime.GOARCH]
+	}
+	return digest != "" && digest == status.Status.Booted.Digest(), nil
+}

@@ -862,7 +862,7 @@ func (uh *UserHome) buildChannelGroup(page *adw.PreferencesPage, status ublue.St
 	toggle = newGuardedSwitch(onTesting, func(state bool) {
 		uh.onChannelToggled(state, toggle, channelRow)
 	})
-	toggle.widget.SetSensitive(switchable && uh.stagedImageLoaded && uh.pendingImage == "")
+	toggle.widget.SetSensitive(switchable && !uh.channelSameAsBooted && uh.stagedImageLoaded && uh.pendingImage == "")
 
 	row.AddSuffix(&toggle.widget.Widget)
 	if switchable {
@@ -874,6 +874,48 @@ func (uh *UserHome) buildChannelGroup(page *adw.PreferencesPage, status ublue.St
 	uh.channelGroup = group
 	uh.channelRow = row
 	uh.channelSwitch = toggle.widget
+
+	if switchable && bootc.ComposefsBooted() {
+		if targetTag, ok := imageinfo.TargetTag(status.Ref, status.Tag, status.CanSwitchTo); ok && status.Ref != "" {
+			go uh.checkChannelSameAsBooted(status.Ref+":"+targetTag, onTesting)
+		}
+	}
+}
+
+func (uh *UserHome) checkChannelSameAsBooted(targetRef string, onTesting bool) {
+	ctx, cancel := bootc.DefaultContext()
+	defer cancel()
+
+	status, err := bootc.GetStatus(ctx)
+	if err != nil || status == nil {
+		if err != nil {
+			log.Printf("views: checking channel target against booted deployment failed: %v", err)
+		}
+		return
+	}
+
+	same, err := bootc.TargetMatchesBooted(ctx, status, targetRef)
+	if err != nil {
+		log.Printf("views: checking whether %s matches booted deployment failed: %v", targetRef, err)
+		return
+	}
+	if !same {
+		return
+	}
+
+	sgtk.RunOnMainThread(func() {
+		uh.channelSameAsBooted = true
+		if uh.channelSwitch != nil {
+			uh.channelSwitch.SetSensitive(false)
+		}
+		if uh.pendingImage != "" {
+			return
+		}
+		if uh.channelRow != nil {
+			uh.channelRow.SetActivatableWidget(nil)
+			uh.channelRow.SetSubtitle(pageview.ChannelSameBuildSubtitle(onTesting))
+		}
+	})
 }
 
 // buildDriverRow adds the graphics-driver row to the Advanced group. The row
@@ -1013,6 +1055,16 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 
 			if err != nil {
 				toggle.set(!toTesting)
+				if ubluehelper.IsSameBootedRefusal(err.Error()) {
+					uh.channelSameAsBooted = true
+					toggle.widget.SetSensitive(false)
+					row.SetActivatableWidget(nil)
+					subtitle := pageview.ChannelSameBuildSubtitle(!toTesting)
+					row.SetSubtitle(subtitle)
+					log.Printf("switching the release channel refused because target matches booted image: %v", err)
+					uh.toastAdder.ShowToast(subtitle)
+					return
+				}
 				log.Printf("switching the release channel failed: %v", err)
 				uh.showPrivilegedFailure(err, "Couldn't change when this system gets updates")
 				return
