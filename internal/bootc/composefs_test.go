@@ -295,3 +295,85 @@ func TestComposefsBootedReadsTheKernelCommandLine(t *testing.T) {
 		t.Error("ComposefsBooted() = true on an ostree host")
 	}
 }
+
+func TestTargetMatchesBooted(t *testing.T) {
+	status, err := readComposefsStatus(dakotaHost())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := "arm64"
+	if runtime.GOARCH == "arm64" {
+		other = "amd64"
+	}
+
+	t.Run("matching single-arch manifest digest", func(t *testing.T) {
+		resolve := func(_ context.Context, repo, tag string) (registrytags.Tag, error) {
+			if repo != "ghcr.io/projectbluefin/dakota-gaming" || tag != "stable" {
+				t.Fatalf("resolved %s:%s, want ghcr.io/projectbluefin/dakota-gaming:stable", repo, tag)
+			}
+			return registrytags.Tag{Name: tag, Digest: bootedDigest}, nil
+		}
+		got, err := targetMatchesBooted(context.Background(), status, "ghcr.io/projectbluefin/dakota-gaming:stable", resolve)
+		if err != nil || !got {
+			t.Fatalf("got (%v, %v), want (true, nil)", got, err)
+		}
+	})
+
+	t.Run("matching multi-arch index", func(t *testing.T) {
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			return registrytags.Tag{
+				Digest: "sha256:index",
+				Platforms: map[string]string{
+					"linux/" + runtime.GOARCH: bootedDigest,
+					"linux/" + other:          "sha256:otherarch",
+				},
+			}, nil
+		}
+		got, err := targetMatchesBooted(context.Background(), status, "ghcr.io/projectbluefin/dakota-gaming:stable", resolve)
+		if err != nil || !got {
+			t.Fatalf("got (%v, %v), want (true, nil)", got, err)
+		}
+	})
+
+	t.Run("different digest", func(t *testing.T) {
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			return registrytags.Tag{Digest: stagedDigest}, nil
+		}
+		got, err := targetMatchesBooted(context.Background(), status, "ghcr.io/projectbluefin/dakota-gaming:stable", resolve)
+		if err != nil || got {
+			t.Fatalf("got (%v, %v), want (false, nil)", got, err)
+		}
+	})
+
+	t.Run("nil status missing booted empty digest or untagged ref", func(t *testing.T) {
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			t.Fatal("resolver should not be called")
+			return registrytags.Tag{}, nil
+		}
+		for _, tc := range []struct {
+			name   string
+			status *Status
+			target string
+		}{
+			{"nil status", nil, "ghcr.io/projectbluefin/dakota-gaming:stable"},
+			{"missing booted", &Status{}, "ghcr.io/projectbluefin/dakota-gaming:stable"},
+			{"empty booted digest", &Status{Status: StatusInfo{Booted: &Deployment{Image: &ImageStatus{}}}}, "ghcr.io/projectbluefin/dakota-gaming:stable"},
+			{"untagged target", status, "ghcr.io/projectbluefin/dakota-gaming"},
+		} {
+			got, err := targetMatchesBooted(context.Background(), tc.status, tc.target, resolve)
+			if err != nil || got {
+				t.Errorf("%s: got (%v, %v), want (false, nil)", tc.name, got, err)
+			}
+		}
+	})
+
+	t.Run("registry error", func(t *testing.T) {
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			return registrytags.Tag{}, errors.New("dial tcp: no route to host")
+		}
+		got, err := targetMatchesBooted(context.Background(), status, "ghcr.io/projectbluefin/dakota-gaming:stable", resolve)
+		if err == nil || got {
+			t.Fatalf("got (%v, %v), want (false, error)", got, err)
+		}
+	})
+}

@@ -620,7 +620,7 @@ func (uh *UserHome) applyInitialStagedSettled() {
 		return
 	}
 	if uh.channelSwitch != nil {
-		uh.channelSwitch.SetSensitive(uh.channelSwitchable)
+		uh.channelSwitch.SetSensitive(uh.channelSwitchable && !uh.channelSameAsBooted)
 	}
 	if uh.driverButton != nil {
 		uh.driverButton.SetSensitive(uh.driverSwitchable)

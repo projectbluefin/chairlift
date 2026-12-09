@@ -348,6 +348,14 @@ func IsSameRollbackRefusal(output string) bool {
 		(strings.Contains(output, "same fs-verity digest") && strings.Contains(output, "Rollback"))
 }
 
+// IsSameBootedRefusal reports whether an error or stderr output from `bootc switch`
+// is the composefs refusal indicating the target matches the currently booted
+// deployment's fs-verity digest.
+func IsSameBootedRefusal(output string) bool {
+	return strings.Contains(output, "has the same fs-verity digest as the existing Some(Booted) deployment") ||
+		(strings.Contains(output, "same fs-verity digest") && strings.Contains(output, "Booted"))
+}
+
 // FactoryResetArgs returns the argv that replaces the running deployment
 // with a fresh install of the same image, discarding every local change:
 // `bootc install reset`.

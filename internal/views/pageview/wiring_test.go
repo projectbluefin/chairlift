@@ -488,6 +488,8 @@ func TestStagedDeploymentLocksAlternativeOSSwitches(t *testing.T) {
 		{"features_page.go", "onGameModeToggled", []string{"if uh.pendingImage != \"\" {", "A system switch is already waiting for a restart"}},
 		{"features_page.go", "runGameModeSwitchConfirmed", []string{"if uh.pendingImage != \"\" {", "uh.gameModeGate.Reset()", "A system switch is already waiting for a restart"}},
 		{"updates_page.go", "onChannelToggled", []string{"if uh.pendingImage != \"\" {", "A system switch is already waiting for a restart"}},
+		{"updates_page.go", "onChannelToggled", []string{"ubluehelper.IsSameBootedRefusal(err.Error())", "uh.channelSameAsBooted = true"}},
+		{"features_page.go", "applyInitialStagedSettled", []string{"uh.channelSwitchable && !uh.channelSameAsBooted"}},
 		{"updates_page.go", "onDriverSwitchClicked", []string{"if uh.pendingImage != \"\" {", "A system switch is already waiting for a restart"}},
 		{"features_page.go", "applyStagedImage", []string{
 			"target, isGaming, pending := imageinfo.PendingImageSwitch(",

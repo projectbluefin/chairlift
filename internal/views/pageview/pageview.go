@@ -372,6 +372,16 @@ func ChannelSwitchResultSubtitle(toTesting bool) string {
 	return "Restart to go back to tested updates."
 }
 
+// ChannelSameBuildSubtitle returns the early-updates row subtitle when the
+// counterpart channel currently points to the same OS build as the booted
+// deployment, so a composefs switch cannot run until a newer build lands.
+func ChannelSameBuildSubtitle(onTesting bool) string {
+	if onTesting {
+		return "Already on the same version as tested updates. You can switch back once a newer build is available."
+	}
+	return "Early updates are currently on the same version you're running. Try again once a newer build is available."
+}
+
 // DeveloperRow returns the developer-tools switch row text. It names the
 // capability, never the supplementary groups that carry it: which groups an
 // account is added to is an implementation detail of how access is granted,
