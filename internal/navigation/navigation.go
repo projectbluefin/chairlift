@@ -28,6 +28,11 @@ const AgentModeRoute = "agents"
 // intent reaches the Developer Mode detail directly.
 const DXModeRoute = "developer"
 
+// FeaturesRoute is the canonical sidebar route the --features launch intent
+// opens. internal/app resolves the launch decision through this constant, so
+// the launch intent and the sidebar row navigate the same surface.
+const FeaturesRoute = "features"
+
 // Kind classifies a route by the way a user enters it.
 type Kind string
 
