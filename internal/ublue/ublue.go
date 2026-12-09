@@ -226,8 +226,9 @@ func Detect() (Status, error) {
 
 // DeveloperState reports whether developer mode is active for a user with
 // the supplied group names, and returns the matching developer groups in
-// ubluehelper.DevGroups order. Membership in any one developer group counts
-// as active, mirroring bluefinctl's _check_devmode_active.
+// ubluehelper.DevGroups order. Membership in any Developer Mode-only group
+// counts as active; membership in the standalone Docker group alone does not,
+// because docker-enable grants that group without enabling Developer Mode.
 func DeveloperState(groups []string) (bool, []string) {
 	if len(groups) == 0 {
 		return false, nil
@@ -238,13 +239,19 @@ func DeveloperState(groups []string) (bool, []string) {
 		present[group] = true
 	}
 
+	dockerGroup, _ := ubluehelper.AccessGroup(ubluehelper.CommandDockerEnable)
+	active := false
 	matched := make([]string, 0, len(ubluehelper.DevGroups()))
 	for _, group := range ubluehelper.DevGroups() {
-		if present[group] {
-			matched = append(matched, group)
+		if !present[group] {
+			continue
+		}
+		matched = append(matched, group)
+		if group != dockerGroup {
+			active = true
 		}
 	}
-	if len(matched) == 0 {
+	if !active {
 		return false, nil
 	}
 	return true, matched
