@@ -897,10 +897,10 @@ func (uh *UserHome) refreshChannelSameAsBooted() {
 		return
 	}
 	generation := uh.channelCheckRefresh.Begin()
-	go uh.checkChannelSameAsBooted(generation, uh.channelTargetRef, uh.channelOnTesting)
+	go uh.checkChannelSameAsBooted(generation, uh.channelTargetRef, uh.channelOnTesting, uh.channelRefusedByHelper)
 }
 
-func (uh *UserHome) checkChannelSameAsBooted(generation uint64, targetRef string, onTesting bool) {
+func (uh *UserHome) checkChannelSameAsBooted(generation uint64, targetRef string, onTesting bool, refusedByHelper bool) {
 	ctx, cancel := bootc.DefaultContext()
 	defer cancel()
 
@@ -912,30 +912,47 @@ func (uh *UserHome) checkChannelSameAsBooted(generation uint64, targetRef string
 		return
 	}
 
-	same, err := bootc.TargetMatchesBooted(ctx, status, targetRef)
+	bootedDigest := ""
+	if status.Booted() {
+		bootedDigest = status.Status.Booted.Digest()
+	}
+	if bootedDigest == "" && !refusedByHelper {
+		sgtk.RunOnMainThread(func() {
+			uh.applyChannelSameAsBooted(generation, false, "", onTesting)
+		})
+		return
+	}
+
+	digest, err := bootc.ResolveTargetDigest(ctx, targetRef)
 	if err != nil {
 		log.Printf("views: checking whether %s matches booted deployment failed: %v", targetRef, err)
 		return
 	}
+	same := digest != "" && bootedDigest != "" && digest == bootedDigest
 
 	sgtk.RunOnMainThread(func() {
-		uh.applyChannelSameAsBooted(generation, same, onTesting)
+		uh.applyChannelSameAsBooted(generation, same, digest, onTesting)
 	})
 }
 
-func (uh *UserHome) applyChannelSameAsBooted(generation uint64, same bool, onTesting bool) {
+func (uh *UserHome) applyChannelSameAsBooted(generation uint64, same bool, targetDigest string, onTesting bool) {
 	if !uh.channelCheckRefresh.IsCurrent(generation) {
 		return
 	}
-	state := pageview.ResolveChannelSameBuild(
-		uh.channelSameAsBooted,
-		same,
-		onTesting,
-		uh.channelSwitchable,
-		uh.stagedImageLoaded,
-		uh.pendingImage != "",
-	)
+	state := pageview.ResolveChannelSameBuild(pageview.ChannelSameBuildInput{
+		WasSame:         uh.channelSameAsBooted,
+		Same:            same,
+		RefusedByHelper: uh.channelRefusedByHelper,
+		RefusedDigest:   uh.channelRefusedDigest,
+		TargetDigest:    targetDigest,
+		OnTesting:       onTesting,
+		Switchable:      uh.channelSwitchable,
+		StagedLoaded:    uh.stagedImageLoaded,
+		HasPendingImage: uh.pendingImage != "",
+	})
 	uh.channelSameAsBooted = state.SameAsBooted
+	uh.channelRefusedByHelper = state.RefusedByHelper
+	uh.channelRefusedDigest = state.RefusedDigest
 	if state.UpdateSwitch && uh.channelSwitch != nil {
 		uh.channelSwitch.SetSensitive(state.SwitchSensitive)
 	}
@@ -1082,12 +1099,25 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 
 	uh.channelCheckRefresh.Begin()
 	toggle.widget.SetSensitive(false)
+	targetRef := uh.channelTargetRef
 
 	go func() {
 		ctx, cancel := ublue.ImageSwitchContext()
 		defer cancel()
 
 		line, err := ublue.SwitchChannel(ctx, channel)
+		sameContent := (err != nil && ubluehelper.IsSameBootedRefusal(err.Error())) ||
+			(err == nil && ubluehelper.AlreadyOnContent(line))
+		var refusedDigest string
+		if sameContent && targetRef != "" {
+			resolveCtx, resolveCancel := bootc.DefaultContext()
+			defer resolveCancel()
+			if digest, resolveErr := bootc.ResolveTargetDigest(resolveCtx, targetRef); resolveErr == nil {
+				refusedDigest = digest
+			} else {
+				log.Printf("views: resolving %s digest after same-content refusal failed: %v", targetRef, resolveErr)
+			}
+		}
 
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
@@ -1097,6 +1127,8 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 				toggle.set(!toTesting)
 				if ubluehelper.IsSameBootedRefusal(err.Error()) {
 					uh.channelSameAsBooted = true
+					uh.channelRefusedByHelper = true
+					uh.channelRefusedDigest = refusedDigest
 					toggle.widget.SetSensitive(false)
 					row.SetActivatableWidget(nil)
 					subtitle := pageview.ChannelSameBuildSubtitle(!toTesting)
@@ -1115,6 +1147,8 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 				// same-booted refusal above: a retry would change nothing.
 				toggle.set(!toTesting)
 				uh.channelSameAsBooted = true
+				uh.channelRefusedByHelper = true
+				uh.channelRefusedDigest = refusedDigest
 				toggle.widget.SetSensitive(false)
 				row.SetActivatableWidget(nil)
 				row.SetSubtitle(pageview.ChannelSameBuildSubtitle(!toTesting))

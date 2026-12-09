@@ -848,14 +848,24 @@ func TestChannelSameAsBootedRechecksOnUpdateCheck(t *testing.T) {
 			"uh.channelCheckRefresh.Begin()",
 			"go uh.checkChannelSameAsBooted(",
 		}},
-		{"updates_page.go", "checkChannelSameAsBooted", []string{"uh.applyChannelSameAsBooted(generation, same, onTesting)"}},
+		{"updates_page.go", "checkChannelSameAsBooted", []string{
+			"bootc.ResolveTargetDigest(ctx, targetRef)",
+			"uh.applyChannelSameAsBooted(generation, same, digest, onTesting)",
+		}},
 		{"updates_page.go", "applyChannelSameAsBooted", []string{
 			"uh.channelCheckRefresh.IsCurrent(generation)",
 			"pageview.ResolveChannelSameBuild(",
 			"uh.channelSameAsBooted = state.SameAsBooted",
+			"uh.channelRefusedByHelper = state.RefusedByHelper",
+			"uh.channelRefusedDigest = state.RefusedDigest",
 			"uh.channelRow.SetActivatableWidget(&uh.channelSwitch.Widget)",
 		}},
-		{"updates_page.go", "onChannelToggled", []string{"uh.channelCheckRefresh.Begin()"}},
+		{"updates_page.go", "onChannelToggled", []string{
+			"uh.channelCheckRefresh.Begin()",
+			"bootc.ResolveTargetDigest(",
+			"uh.channelRefusedByHelper = true",
+			"uh.channelRefusedDigest = refusedDigest",
+		}},
 	} {
 		body := functionBody(check.file, check.function)
 		for _, snippet := range check.required {

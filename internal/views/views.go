@@ -263,6 +263,8 @@ type UserHome struct {
 	stagedImageLoaded      bool
 	channelSwitchable      bool
 	channelSameAsBooted    bool
+	channelRefusedByHelper bool
+	channelRefusedDigest   string
 	channelOnTesting       bool
 	channelTargetRef       string
 	channelCheckRefresh    actionstate.RefreshGate

@@ -413,6 +413,29 @@ func ComposefsBooted() bool {
 	return err == nil
 }
 
+// ResolveTargetDigest resolves targetRef in the registry to the manifest digest
+// for the current architecture. It returns ("", nil) when targetRef is not
+// tagged or has no manifest for this architecture.
+func ResolveTargetDigest(ctx context.Context, targetRef string) (string, error) {
+	return resolveTargetDigest(ctx, targetRef, registryTag)
+}
+
+func resolveTargetDigest(ctx context.Context, targetRef string, resolve tagResolver) (string, error) {
+	repository, tag, ok := splitImageReference(targetRef)
+	if !ok {
+		return "", nil
+	}
+	resolved, err := resolve(ctx, repository, tag)
+	if err != nil {
+		return "", err
+	}
+	digest := resolved.Digest
+	if resolved.Platforms != nil {
+		digest = resolved.Platforms["linux/"+runtime.GOARCH]
+	}
+	return digest, nil
+}
+
 // TargetMatchesBooted reports whether targetRef currently resolves in the
 // registry to the same manifest digest as the booted deployment. It returns
 // (false, nil) when status has no booted digest or targetRef is not tagged.
@@ -424,17 +447,9 @@ func targetMatchesBooted(ctx context.Context, status *Status, targetRef string, 
 	if status == nil || !status.Booted() || status.Status.Booted.Digest() == "" {
 		return false, nil
 	}
-	repository, tag, ok := splitImageReference(targetRef)
-	if !ok {
-		return false, nil
-	}
-	resolved, err := resolve(ctx, repository, tag)
+	digest, err := resolveTargetDigest(ctx, targetRef, resolve)
 	if err != nil {
 		return false, err
-	}
-	digest := resolved.Digest
-	if resolved.Platforms != nil {
-		digest = resolved.Platforms["linux/"+runtime.GOARCH]
 	}
 	return digest != "" && digest == status.Status.Booted.Digest(), nil
 }

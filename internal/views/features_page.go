@@ -633,6 +633,10 @@ func (uh *UserHome) applyInitialStagedSettled() {
 	if uh.channelSwitch != nil {
 		uh.channelSwitch.SetSensitive(uh.channelSwitchable && !uh.channelSameAsBooted)
 	}
+	if uh.channelRow != nil && uh.channelSwitch != nil && uh.channelSwitchable && !uh.channelSameAsBooted {
+		uh.channelRow.SetActivatableWidget(&uh.channelSwitch.Widget)
+		uh.channelRow.SetSubtitle(pageview.ChannelRow(uh.channelOnTesting, uh.channelSwitchable).Subtitle)
+	}
 	if uh.driverButton != nil {
 		uh.driverButton.SetSensitive(uh.driverSwitchable)
 	}

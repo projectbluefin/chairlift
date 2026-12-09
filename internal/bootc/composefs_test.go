@@ -436,3 +436,57 @@ func TestTargetMatchesBooted(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveTargetDigest(t *testing.T) {
+	other := "arm64"
+	if runtime.GOARCH == "arm64" {
+		other = "amd64"
+	}
+
+	t.Run("single-arch digest", func(t *testing.T) {
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			return registrytags.Tag{Digest: bootedDigest}, nil
+		}
+		got, err := resolveTargetDigest(context.Background(), "ghcr.io/projectbluefin/dakota-gaming:stable", resolve)
+		if err != nil || got != bootedDigest {
+			t.Fatalf("got (%q, %v), want (%q, nil)", got, err, bootedDigest)
+		}
+	})
+
+	t.Run("multi-arch index selects current architecture", func(t *testing.T) {
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			return registrytags.Tag{
+				Digest: "sha256:index",
+				Platforms: map[string]string{
+					"linux/" + runtime.GOARCH: stagedDigest,
+					"linux/" + other:          "sha256:otherarch",
+				},
+			}, nil
+		}
+		got, err := resolveTargetDigest(context.Background(), "ghcr.io/projectbluefin/dakota-gaming:stable", resolve)
+		if err != nil || got != stagedDigest {
+			t.Fatalf("got (%q, %v), want (%q, nil)", got, err, stagedDigest)
+		}
+	})
+
+	t.Run("untagged reference returns empty without calling resolver", func(t *testing.T) {
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			t.Fatal("resolver should not be called")
+			return registrytags.Tag{}, nil
+		}
+		got, err := resolveTargetDigest(context.Background(), "ghcr.io/projectbluefin/dakota-gaming", resolve)
+		if err != nil || got != "" {
+			t.Fatalf("got (%q, %v), want (\"\", nil)", got, err)
+		}
+	})
+
+	t.Run("registry error propagates", func(t *testing.T) {
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			return registrytags.Tag{}, errors.New("network unreachable")
+		}
+		got, err := resolveTargetDigest(context.Background(), "ghcr.io/projectbluefin/dakota-gaming:stable", resolve)
+		if err == nil || got != "" {
+			t.Fatalf("got (%q, %v), want (\"\", error)", got, err)
+		}
+	})
+}
