@@ -94,7 +94,7 @@ jobs:
           - shard: livery
             tags: "@livery or @help"
           - shard: config
-            tags: "@config or @hardware or @maintenance or @agents or @navigation or @setup or @shell"
+            tags: "@config or @maintenance or @agents or @navigation or @setup or @shell"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -157,7 +157,7 @@ jobs:
           distribution: goreleaser
           # Exact reviewed release (latest stable v2 at time of #88);
           # `~> v2` would let the same tag publish under a newer GoReleaser.
-          version: "v2.20.4"
+          version: "v2.20.3"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

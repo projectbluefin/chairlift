@@ -76,16 +76,29 @@ func TestChannelSameBuildSubtitle(t *testing.T) {
 	}
 }
 
-// A same-content channel switch leaves the host on the channel it already
-// followed. The toast must say so, or the user reads "already on this
-// content" as "the switch worked" (#993).
-func TestChannelSwitchSameContentToastNamesTheChannelStillInUse(t *testing.T) {
-	got := ChannelSwitchSameContentToast("stable")
-	if !strings.Contains(got, "still on stable") {
-		t.Errorf("ChannelSwitchSameContentToast(%q) = %q, want the channel still in use", "stable", got)
-	}
-	if strings.Contains(strings.ToLower(got), "restart") {
-		t.Errorf("toast %q promises a restart for a switch that staged nothing", got)
+// A same-content channel switch leaves the host on the updates it already
+// got. The toast must say so, in the row's own words, or the user reads
+// "already on this content" as "the switch worked" (#993).
+func TestChannelSwitchSameContentToastNamesTheUpdatesStillOn(t *testing.T) {
+	for _, test := range []struct {
+		stillOnTesting bool
+		want           string
+	}{
+		{false, "tested updates"},
+		{true, "early updates"},
+	} {
+		got := ChannelSwitchSameContentToast(test.stillOnTesting)
+		if !strings.Contains(got, test.want) {
+			t.Errorf("ChannelSwitchSameContentToast(%v) = %q, want %q", test.stillOnTesting, got, test.want)
+		}
+		for _, tag := range []string{"stable", "testing"} {
+			if strings.Contains(got, tag) {
+				t.Errorf("ChannelSwitchSameContentToast(%v) = %q, want the row's words, not the raw tag %q", test.stillOnTesting, got, tag)
+			}
+		}
+		if strings.Contains(strings.ToLower(got), "restart") {
+			t.Errorf("toast %q promises a restart for a switch that staged nothing", got)
+		}
 	}
 
 	imageToast := SameContentSwitchToast("Game Mode")

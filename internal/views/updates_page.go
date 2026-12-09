@@ -1083,11 +1083,7 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 				// so instead of promising a restart that changes nothing.
 				toggle.set(!toTesting)
 				toggle.widget.SetSensitive(true)
-				stillOn := imageinfo.ChannelTesting
-				if toTesting {
-					stillOn = imageinfo.ChannelStable
-				}
-				uh.toastAdder.ShowToast(pageview.ChannelSwitchSameContentToast(string(stillOn)))
+				uh.toastAdder.ShowToast(pageview.ChannelSwitchSameContentToast(!toTesting))
 				return
 			}
 

@@ -347,11 +347,19 @@ func (c *Client) Manifest(ctx context.Context, ref, reference string) (Tag, erro
 		return Tag{}, fmt.Errorf("resolving %s: registry sent an unreadable manifest: %w", reference, err)
 	}
 
+	// Layers are this platform's filesystem; manifests are other platforms.
+	// A document claiming both is not a shape callers can compare, and a
+	// layer without a digest would silently shorten the list they do compare,
+	// letting two different manifests look equal when one entry was dropped.
+	if len(document.Layers) > 0 && len(document.Manifests) > 0 {
+		return Tag{}, fmt.Errorf("resolving %s: registry sent a manifest with both layers and manifests", reference)
+	}
 	resolved := Tag{Name: reference, Digest: response.Header.Get("Docker-Content-Digest")}
 	for _, layer := range document.Layers {
-		if layer.Digest != "" {
-			resolved.Layers = append(resolved.Layers, layer.Digest)
+		if layer.Digest == "" {
+			return Tag{}, fmt.Errorf("resolving %s: registry sent a layer without a digest", reference)
 		}
+		resolved.Layers = append(resolved.Layers, layer.Digest)
 	}
 	for _, child := range document.Manifests {
 		if child.Platform == nil || child.Digest == "" {

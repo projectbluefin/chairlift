@@ -264,6 +264,7 @@ func TestSameContentLinePassesThroughEveryImageSwitch(t *testing.T) {
 	}{
 		{"SetGamingMode", func(ctx context.Context) (string, error) { return SetGamingMode(ctx, true) }},
 		{"SwitchDriver", func(ctx context.Context) (string, error) { return SwitchDriver(ctx, imageinfo.DriverNVIDIA) }},
+		{"SwitchChannel", func(ctx context.Context) (string, error) { return SwitchChannel(ctx, imageinfo.ChannelTesting) }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := test.call(context.Background())

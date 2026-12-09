@@ -380,13 +380,20 @@ func ChannelSameBuildSubtitle(onTesting bool) string {
 		return "Already on the same version as tested updates. You can switch back once a newer build is available."
 	}
 	return "Early updates are currently on the same version you're running. Try again once a newer build is available."
+}
+
 // ChannelSwitchSameContentToast explains a channel switch that staged
 // nothing because the other channel currently publishes exactly the content
 // this host already runs. A re-pushed stream tag can make that true for a
-// while, and nothing about it calls for a restart. It names the channel the
-// host still follows, because the switch did not move it.
-func ChannelSwitchSameContentToast(stillOn string) string {
-	return fmt.Sprintf("Already on this content — the other channel publishes the same system right now. You are still on %s.", stillOn)
+// while, and nothing about it calls for a restart. It names the updates the
+// host still gets, in the row's own words, because the switch did not move
+// the channel.
+func ChannelSwitchSameContentToast(stillOnTesting bool) string {
+	stillOn := "tested updates"
+	if stillOnTesting {
+		stillOn = "early updates"
+	}
+	return fmt.Sprintf("Already on this content — the other channel publishes the same system right now. You still get %s.", stillOn)
 }
 
 // SameContentSwitchToast explains an image switch that staged nothing

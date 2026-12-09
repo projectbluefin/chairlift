@@ -440,6 +440,34 @@ func TestManifestRejectsUnusableReferences(t *testing.T) {
 	}
 }
 
+// A layer without a digest cannot be compared, and dropping it would shorten
+// the list callers compare: two different manifests could then look equal
+// when one entry was lost. Reject the document so a caller keeps its
+// conservative answer instead of a false "same content".
+func TestManifestRejectsMalformedLayerLists(t *testing.T) {
+	client, repository := newFake(t, &fakeRegistry{
+		manifests: map[string]fakeManifest{
+			"truncated": {
+				digest:      "sha256:truncated",
+				contentType: "application/vnd.oci.image.manifest.v1+json",
+				layers:      []string{"sha256:aaaa", ""},
+			},
+			"mixed": {
+				digest:      "sha256:mixed",
+				contentType: "application/vnd.oci.image.manifest.v1+json",
+				layers:      []string{"sha256:aaaa"},
+				platforms:   map[string]string{"linux/amd64": "sha256:child"},
+			},
+		},
+	})
+
+	for _, reference := range []string{"truncated", "mixed"} {
+		if _, err := client.Manifest(context.Background(), repository, reference); err == nil {
+			t.Errorf("Manifest(%q) accepted a malformed layer list", reference)
+		}
+	}
+}
+
 func TestTagReportsAnUnpublishedTagAsUnknown(t *testing.T) {
 	fake := &fakeRegistry{manifests: map[string]fakeManifest{}}
 	client, repository := newFake(t, fake)
