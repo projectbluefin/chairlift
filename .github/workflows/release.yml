@@ -38,6 +38,8 @@ jobs:
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
+          install-only: true
+          skip-cache: true
 
       - name: Run host-independent quality gate
         run: make ci
@@ -56,11 +58,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Free disk space for Dakota
-        uses: projectbluefin/actions/bootc-build/setup-runner@v1
-        with:
-          storage-backend: remove-software
-          update-podman: "false"
+      - name: Ensure disk space for Dakota
+        uses: ./.github/actions/ensure-disk-space
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -100,11 +99,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Free disk space for Dakota
-        uses: projectbluefin/actions/bootc-build/setup-runner@v1
-        with:
-          storage-backend: remove-software
-          update-podman: "false"
+      - name: Ensure disk space for Dakota
+        uses: ./.github/actions/ensure-disk-space
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -113,6 +109,7 @@ jobs:
       - name: Run AT-SPI suite shard on Dakota
         env:
           ATSPI_TAGS: ${{ matrix.tags }}
+          ATSPI_WORKERS: "2"
         run: make e2e-atspi
 
   goreleaser:

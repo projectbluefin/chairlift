@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -46,6 +48,10 @@ const atspiTagsEnv = "CHAIRLIFT_ATSPI_TAGS"
 // atspiOutEnv keeps the run's artifacts (JUnit XML, logs, failure tree dumps
 // and screenshots) in a named directory the E2E workflow uploads.
 const atspiOutEnv = "CHAIRLIFT_ATSPI_OUT"
+
+// atspiWorkersEnv runs N parallel behave workers inside the container, each
+// with its own D-Bus session, headless Mutter compositor, and scenario slice.
+const atspiWorkersEnv = "CHAIRLIFT_ATSPI_WORKERS"
 
 type atspiNavItem struct {
 	Name  string `json:"name"`
@@ -103,19 +109,92 @@ func TestATSPIBehaveSuite(t *testing.T) {
 		t.Fatalf("create %s: %v", outDir, err)
 	}
 
-	args := []string{app, outDir}
-	if tags := os.Getenv(atspiTagsEnv); tags != "" {
-		args = append(args, "--tags", tags)
-	}
-
-	cmd := exec.Command(script, args...)
-	cmd.Dir = repoRoot(t)
-	cmd.Env = append(os.Environ(),
+	workers := atspiWorkers(t)
+	baseEnv := append(os.Environ(),
 		"CHAIRLIFT_NAVIGATION="+string(navJSON),
 		"CHAIRLIFT_SHORTCUTS="+string(shortcutJSON),
 		"CHAIRLIFT_APP_NAME="+branding.AppName,
 		atspiPythonEnv+"="+python,
 	)
+	var extraArgs []string
+	if tags := os.Getenv(atspiTagsEnv); tags != "" {
+		extraArgs = append(extraArgs, "--tags", tags)
+	}
+
+	deadline, hasDeadline := t.Deadline()
+	timeout := atspiRunTimeout(time.Now(), deadline, hasDeadline)
+
+	if workers == 1 {
+		outStr, runErr := runATSPIWorker(t, script, app, outDir, extraArgs, baseEnv, timeout)
+		t.Logf("behave output:\n%s", outStr)
+		if runErr != nil {
+			t.Fatalf("AT-SPI behave suite failed: %v\nartifacts: %s\n%s", runErr, outDir, tailFile(filepath.Join(outDir, "behave.log"), 20000))
+		}
+		assertATSPIExecutedScenarios(t, outDir, 1)
+		return
+	}
+
+	type workerResult struct {
+		index  int
+		dir    string
+		err    error
+		output string
+	}
+	results := make([]workerResult, workers)
+	var wg sync.WaitGroup
+	for i := range workers {
+		workerDir := filepath.Join(outDir, fmt.Sprintf("worker-%d", i))
+		if err := os.MkdirAll(workerDir, 0o755); err != nil {
+			t.Fatalf("create %s: %v", workerDir, err)
+		}
+		workerArgs := append([]string(nil), extraArgs...)
+		workerArgs = append(workerArgs,
+			"-D", fmt.Sprintf("chairlift_worker_index=%d", i),
+			"-D", fmt.Sprintf("chairlift_worker_count=%d", workers),
+		)
+		wg.Add(1)
+		go func(idx int, dir string, wArgs []string) {
+			defer wg.Done()
+			outStr, err := runATSPIWorker(t, script, app, dir, wArgs, baseEnv, timeout)
+			results[idx] = workerResult{index: idx, dir: dir, err: err, output: outStr}
+		}(i, workerDir, workerArgs)
+	}
+	wg.Wait()
+
+	failed := false
+	for _, res := range results {
+		t.Logf("worker-%d behave output:\n%s", res.index, res.output)
+		if res.err != nil {
+			failed = true
+			t.Errorf("AT-SPI worker-%d failed: %v\nartifacts: %s\n%s", res.index, res.err, res.dir, tailFile(filepath.Join(res.dir, "behave.log"), 20000))
+		}
+	}
+	if failed {
+		t.FailNow()
+	}
+
+	assertATSPIExecutedScenarios(t, outDir, workers)
+}
+
+func atspiWorkers(t *testing.T) int {
+	t.Helper()
+	raw := strings.TrimSpace(os.Getenv(atspiWorkersEnv))
+	if raw == "" {
+		return 1
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		t.Fatalf("%s=%q must be a positive integer", atspiWorkersEnv, raw)
+	}
+	return n
+}
+
+func runATSPIWorker(t *testing.T, script, app, outDir string, extraArgs, baseEnv []string, timeout time.Duration) (string, error) {
+	t.Helper()
+	args := append([]string{app, outDir}, extraArgs...)
+	cmd := exec.Command(script, args...)
+	cmd.Dir = repoRoot(t)
+	cmd.Env = baseEnv
 	// A private session: startup's Homebrew readers outlive each scenario's
 	// application in their own process groups, so only a session-wide drain
 	// catches them before the output directory is removed.
@@ -134,14 +213,8 @@ func TestATSPIBehaveSuite(t *testing.T) {
 		}
 	})
 
-	deadline, hasDeadline := t.Deadline()
-	runErr := runWithTimeout(cmd, atspiRunTimeout(time.Now(), deadline, hasDeadline))
-	t.Logf("behave output:\n%s", output.String())
-	if runErr != nil {
-		t.Fatalf("AT-SPI behave suite failed: %v\nartifacts: %s\n%s", runErr, outDir, tailFile(filepath.Join(outDir, "behave.log"), 20000))
-	}
-
-	assertATSPIExecutedScenarios(t, outDir)
+	runErr := runWithTimeout(cmd, timeout)
+	return output.String(), runErr
 }
 
 // TestATSPIFeaturesHaveNoUndefinedSteps parses every feature with behave's
@@ -315,14 +388,18 @@ type junitTestSuite struct {
 	Skipped  int    `xml:"skipped,attr"`
 }
 
-func assertATSPIExecutedScenarios(t *testing.T, outDir string) {
+func assertATSPIExecutedScenarios(t *testing.T, outDir string, workers int) {
 	t.Helper()
-	files, err := filepath.Glob(filepath.Join(outDir, "junit", "*.xml"))
+	pattern := filepath.Join(outDir, "junit", "*.xml")
+	if workers > 1 {
+		pattern = filepath.Join(outDir, "worker-*", "junit", "*.xml")
+	}
+	files, err := filepath.Glob(pattern)
 	if err != nil {
 		t.Fatalf("finding junit XML files: %v", err)
 	}
 	if len(files) == 0 {
-		t.Fatalf("AT-SPI suite produced no JUnit XML files under %s/junit", outDir)
+		t.Fatalf("AT-SPI suite produced no JUnit XML files matching %s", pattern)
 	}
 	totalExecuted := 0
 	for _, file := range files {

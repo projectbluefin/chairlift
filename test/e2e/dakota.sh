@@ -48,30 +48,7 @@ mkdir -p "$CACHE" "$GOMODCACHE" "$GOCACHE"
 
 command -v podman >/dev/null || { echo "podman is required" >&2; exit 1; }
 
-# The venv is keyed on the pinned requirements and the image's interpreter,
-# so a bumped pin or a Python upgrade in the Dakota image gets a fresh venv
-# instead of silently running against the old one.
-IMAGE_PYTHON="$(podman run --rm --pull=missing "$IMAGE" python3 --version)"
-VENV_KEY="$(printf '%s\n%s\n' "$IMAGE_PYTHON" "$(sha256sum "$REQUIREMENTS" | cut -d' ' -f1)" | sha256sum | cut -c1-16)"
-VENV="$CACHE/chairlift-atspi-venv-$VENV_KEY"
-# Its absolute interpreter symlink may be valid only inside Dakota, not on the host.
-if ! podman run --rm --pull=missing --userns=keep-id --security-opt label=disable \
-    -v "$CACHE:$CACHE:ro" "$IMAGE" test -x "$VENV/bin/python"; then
-    # Built with the container's interpreter so its site-packages (PyGObject,
-    # pyatspi) are the ones the suite sees; into a temporary directory first
-    # so an interrupted build never leaves a half-made venv under the key.
-    rm -rf "$VENV.partial"
-    podman run --rm --pull=missing --userns=keep-id --security-opt label=disable \
-        --tmpfs /tmp:rw,mode=1777 -e HOME=/tmp \
-        -v "$CACHE:$CACHE" -v "$ROOT:$ROOT:ro" "$IMAGE" \
-        sh -c "python3 -m venv --system-site-packages '$VENV.partial' && '$VENV.partial/bin/python' -m pip install -q --require-hashes -r '$REQUIREMENTS'" \
-        || { rm -rf "$VENV.partial"; exit 1; }
-    # The suite only ever runs `python -m behave`, which resolves the venv
-    # from its own location, so the rename is safe.
-    # Replace an unusable cache; never nest .partial inside an existing venv.
-    rm -rf "$VENV"
-    mv -T "$VENV.partial" "$VENV"
-fi
+REQ_HASH="$(sha256sum "$REQUIREMENTS" | cut -d' ' -f1)"
 
 CONTAINER_GOROOT="$GOROOT"
 if [ "${CHAIRLIFT_DOCKER_INTEGRATION:-}" = 1 ]; then
@@ -90,7 +67,6 @@ ENVIRONMENT=(
     -e PATH="$CONTAINER_GOROOT/bin:/usr/bin:/usr/sbin" -e GOROOT="$CONTAINER_GOROOT"
     -e GOMODCACHE="$GOMODCACHE" -e GOCACHE="$GOCACHE"
     -e GOTOOLCHAIN=local
-    -e CHAIRLIFT_ATSPI_PYTHON="$VENV/bin/python"
     -e CHAIRLIFT_REQUIRE_ATSPI=1
 )
 # Directories and settings a Makefile target hands in. A directory outside the
@@ -117,7 +93,7 @@ for name in CHAIRLIFT_E2E_BUILD_DIR CHAIRLIFT_SCHEMA_DIR CHAIRLIFT_WALKTHROUGH_D
     esac
     ENVIRONMENT+=(-e "$name=$value")
 done
-for name in CHAIRLIFT_ATSPI_TAGS CHAIRLIFT_ATSPI_KNOWN_ISSUES; do
+for name in CHAIRLIFT_ATSPI_TAGS CHAIRLIFT_ATSPI_KNOWN_ISSUES CHAIRLIFT_ATSPI_WORKERS; do
     [ -n "${!name:-}" ] && ENVIRONMENT+=(-e "$name=${!name}")
 done
 
@@ -131,6 +107,20 @@ if [ "${CHAIRLIFT_DOCKER_INTEGRATION:-}" = 1 ]; then
         echo "Docker integration requires rootless Podman; refusing privileged host-root container" >&2
         exit 1
     }
+    IMAGE_PYTHON="$(podman run --rm --pull=missing "$IMAGE" python3 --version)"
+    VENV_KEY="$(printf '%s\n%s\n' "$IMAGE_PYTHON" "$REQ_HASH" | sha256sum | cut -c1-16)"
+    VENV="$CACHE/chairlift-atspi-venv-$VENV_KEY"
+    if ! podman run --rm --pull=missing --userns=keep-id --security-opt label=disable \
+        -v "$CACHE:$CACHE:ro" "$IMAGE" test -x "$VENV/bin/python"; then
+        rm -rf "$VENV.partial"
+        podman run --rm --pull=missing --userns=keep-id --security-opt label=disable \
+            --tmpfs /tmp:rw,mode=1777 -e HOME=/tmp \
+            -v "$CACHE:$CACHE" -v "$ROOT:$ROOT:ro" "$IMAGE" \
+            sh -c "python3 -m venv --system-site-packages '$VENV.partial' && '$VENV.partial/bin/python' -m pip install -q --require-hashes -r '$REQUIREMENTS'" \
+            || { rm -rf "$VENV.partial"; exit 1; }
+        rm -rf "$VENV"
+        mv -T "$VENV.partial" "$VENV"
+    fi
     MOUNTS+=(
         -v "$ROOT:/opt/chairlift-checkout"
         -v "$GOMODCACHE:/opt/chairlift-gomodcache"
@@ -165,12 +155,31 @@ if [ "${CHAIRLIFT_DOCKER_INTEGRATION:-}" = 1 ]; then
     exit $?
 fi
 
-exec podman run --rm --pull=missing --userns=keep-id --security-opt label=disable \
+exec podman run --rm --pull=missing --security-opt label=disable \
     --tmpfs /tmp:rw,mode=1777 \
     --tmpfs /var/run:rw,mode=1777 \
     --mount type=bind,source=/dev/null,destination=/proc/cmdline,ro \
     --mount type=bind,source=/usr/bin/false,destination=/usr/libexec/bootc-update-stage,ro \
     --tmpfs /usr/share/chairlift:ro,notmpcopyup \
     "${MOUNTS[@]}" "${ENVIRONMENT[@]}" \
+    -e CHAIRLIFT_CACHE="$CACHE" \
+    -e CHAIRLIFT_REQUIREMENTS="$REQUIREMENTS" \
+    -e CHAIRLIFT_REQ_HASH="$REQ_HASH" \
     -w "$ROOT" "$IMAGE" \
-    sh -c 'mkdir -p "$HOME" && exec go test "$@" ./test/e2e' sh "$@"
+    sh -c '
+        set -eu
+        IMAGE_PYTHON="$(python3 --version)"
+        VENV_KEY="$(printf "%s\n%s\n" "$IMAGE_PYTHON" "$CHAIRLIFT_REQ_HASH" | sha256sum | cut -c1-16)"
+        VENV="$CHAIRLIFT_CACHE/chairlift-atspi-venv-$VENV_KEY"
+        if [ ! -x "$VENV/bin/python" ]; then
+            rm -rf "$VENV.partial"
+            HOME=/tmp python3 -m venv --system-site-packages "$VENV.partial" \
+                && HOME=/tmp "$VENV.partial/bin/python" -m pip install -q --require-hashes -r "$CHAIRLIFT_REQUIREMENTS" \
+                || { rm -rf "$VENV.partial"; exit 1; }
+            rm -rf "$VENV"
+            mv -T "$VENV.partial" "$VENV"
+        fi
+        export CHAIRLIFT_ATSPI_PYTHON="$VENV/bin/python"
+        mkdir -p "$HOME"
+        exec go test "$@" ./test/e2e
+    ' sh "$@"
