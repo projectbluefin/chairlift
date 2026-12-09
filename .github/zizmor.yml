@@ -20,8 +20,9 @@ rules:
   unpinned-uses:
     config:
       policies:
-        # AGENTS.md requires managed @v1 for this shared production interface;
+        # AGENTS.md requires managed @v1 for these shared production interfaces;
         # internal/installcheck enforces that exact ref. Third parties stay SHA-pinned.
+        projectbluefin/actions/actions/find-alert-issue: ref-pin
         projectbluefin/actions/bootc-build/setup-runner: ref-pin
         "*": hash-pin
   dangerous-triggers:
