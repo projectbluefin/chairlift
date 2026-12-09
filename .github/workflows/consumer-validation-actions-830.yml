@@ -16,7 +16,7 @@ permissions: {}
 
 jobs:
   ghcr-cleanup-preview:
-    name: ghcr-cleanup #830 preview
+    name: "ghcr-cleanup #830 preview"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
