@@ -26,11 +26,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Free disk space for Dakota
-        uses: projectbluefin/actions/bootc-build/setup-runner@v1
-        with:
-          storage-backend: remove-software
-          update-podman: "false"
+      - name: Ensure disk space for Dakota
+        uses: ./.github/actions/ensure-disk-space
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

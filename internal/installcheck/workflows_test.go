@@ -130,6 +130,7 @@ func TestWorkflowUsesLeastPrivilege(t *testing.T) {
 	}
 
 	expected := map[string]map[string]string{
+		"changes":      {"contents": "read"},
 		"lint":         {"contents": "read"},
 		"unit-test":    {"contents": "read"},
 		"race-test":    {"contents": "read"},
@@ -302,7 +303,9 @@ func TestReleaseWorkflowGatedOnRequiredChecks(t *testing.T) {
 				Uses string            `yaml:"uses"`
 				Env  map[string]string `yaml:"env"`
 				With struct {
-					Cache *bool `yaml:"cache"`
+					Cache       *bool `yaml:"cache"`
+					InstallOnly *bool `yaml:"install-only"`
+					SkipCache   *bool `yaml:"skip-cache"`
 				} `yaml:"with"`
 			} `yaml:"steps"`
 		} `yaml:"jobs"`
@@ -322,14 +325,23 @@ func TestReleaseWorkflowGatedOnRequiredChecks(t *testing.T) {
 		t.Errorf("gate job permissions = %v, want contents: read", gateJob.Permissions)
 	}
 	gateRunsMakeCI := false
+	gateInstallsLintOnly := false
 	for _, step := range gateJob.Steps {
 		if strings.Contains(step.Run, "make ci") {
 			gateRunsMakeCI = true
-			break
+		}
+		if strings.HasPrefix(step.Uses, "golangci/golangci-lint-action@") {
+			if step.With.InstallOnly == nil || !*step.With.InstallOnly || step.With.SkipCache == nil || !*step.With.SkipCache {
+				t.Errorf("release.yml gate golangci-lint-action must set install-only: true and skip-cache: true")
+			}
+			gateInstallsLintOnly = true
 		}
 	}
 	if !gateRunsMakeCI {
 		t.Errorf("gate job steps must execute 'make ci'")
+	}
+	if !gateInstallsLintOnly {
+		t.Errorf("gate job must install golangci-lint with install-only: true and skip-cache: true")
 	}
 
 	e2eJob, ok := config.Jobs["e2e"]
