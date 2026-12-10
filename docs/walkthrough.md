@@ -532,7 +532,9 @@ date if only the date is known.
 
 Three links, each shown only when it is configured: **Browse Documentation**
 (the `website` URL), **Report a Problem** (the `issues` URL, where bug reports
-go), and **Ask for Help** (the `chat` URL, Ask Bluefin on Bluefin).
+go; the Bluefin-wide issue search the image ships opens the running image's
+own new-issue form instead), and **Ask for Help** (the `chat` URL, Ask Bluefin
+on Bluefin).
 
 A **Diagnostics** group offers a **System Diagnostics** row that copies
 details about this computer — OS, image, system version, full build digest,
