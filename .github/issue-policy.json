@@ -1,0 +1,21 @@
+{
+  "repository": "projectbluefin/chairlift",
+  "display_name": "ChairLift",
+  "mode": "verify-after-ship",
+  "comment_marker": "<!-- chairlift-issue-lifecycle:v1 -->",
+  "delivery": {
+    "type": "release"
+  },
+  "bug_fields": ["what happened?", "expected behavior", "reproduction steps", "chairlift version", "host os image and version"],
+  "main_ci_workflows": [".github/workflows/test.yml"],
+  "stages": {
+    "awaiting-release": {
+      "color": "fbca04",
+      "description": "The accepted fix is merged; delivery to the affected installation is pending."
+    },
+    "needs-verification": {
+      "color": "c2e0c6",
+      "description": "Verified delivery evidence is recorded; the reporter should test the fix."
+    }
+  }
+}
