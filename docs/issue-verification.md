@@ -11,8 +11,8 @@ A maintainer (a human, never the bot) records the receipt in an issue comment
 before selecting `needs-verification`:
 
 ```text
-Fix revision: <merged commit or pull request>
-Release/build: <stable vYY.MM.N release or workflow run>
+Fix revision: <full 40-hex merge commit SHA>
+Release/build: <https:// URL of the stable vYY.MM.N release or workflow run>
 Package: <Homebrew cask or tap>
 Version: <installed ChairLift version containing the fix>
 Verify: <what the reporter should try>

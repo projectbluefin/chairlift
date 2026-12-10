@@ -12,11 +12,6 @@ on:
   schedule:
     - cron: '37 * * * *'
   workflow_dispatch:
-    inputs:
-      apply:
-        description: Apply the reviewed preview (false reads only)
-        type: boolean
-        default: false
 
 permissions: {}
 
