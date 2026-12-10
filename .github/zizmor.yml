@@ -24,6 +24,8 @@ rules:
         # internal/installcheck enforces that exact ref. Third parties stay SHA-pinned.
         projectbluefin/actions/actions/find-alert-issue: ref-pin
         projectbluefin/actions/bootc-build/setup-runner: ref-pin
+        projectbluefin/actions/.github/workflows/reusable-issue-lifecycle.yml: ref-pin
+        projectbluefin/actions/.github/workflows/reusable-issue-policy-preview.yml: ref-pin
         "*": hash-pin
   dangerous-triggers:
     ignore:
@@ -35,6 +37,9 @@ rules:
       # PR screenshots: pull request code never runs beside the write token;
       # internal/installcheck/prscreenshots_test.go enforces that split.
       - pr-screenshots.yml:28 # issue_comment
+      # Issue lifecycle: comments only re-run the label reconcile. The reusable
+      # workflow checks out the default branch, never pull request code.
+      - issue-lifecycle.yml:10 # issue_comment
       # Release screenshots: fires only after the tag-push goreleaser workflow
       # and builds the released tag, never pull request code.
       - release-screenshots.yml:32 # workflow_run
