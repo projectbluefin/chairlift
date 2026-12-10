@@ -54,7 +54,12 @@ jobs:
 
       - name: Check for existing alert issue
         id: find
-        uses: projectbluefin/actions/actions/find-alert-issue@6f33e16bf3ba4e35d152b869777b5cea96951e2c # v1
+        # v1 is a moving tag in projectbluefin/actions, so this SHA pin stops
+        # matching the tag as soon as v1 advances; zizmor's online
+        # ref-version-mismatch audit calls that a medium finding. The frozen
+        # call site is the point of this pin, and Renovate's first-party digest
+        # rule moves the SHA deliberately, so keep the exception.
+        uses: projectbluefin/actions/actions/find-alert-issue@6f33e16bf3ba4e35d152b869777b5cea96951e2c # v1 # zizmor: ignore[ref-version-mismatch]
         with:
           title: "[CI] ${{ github.event.workflow_run.name }} failed"
 
