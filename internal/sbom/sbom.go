@@ -33,6 +33,7 @@ type spdxDocument struct {
 	Packages []struct {
 		Name        string `json:"name"`
 		VersionInfo string `json:"versionInfo"`
+		SourceInfo  string `json:"sourceInfo"`
 	} `json:"packages"`
 }
 
@@ -47,6 +48,11 @@ type spdxDocument struct {
 // parse would render an empty changelog on every machine with nothing
 // anywhere in the chain reporting a failure. finupdate shipped exactly that
 // bug and documents it in its own source.
+//
+// On the SPDX path, Parse skips versionless entries (versionInfo == "")
+// across all SPDX documents — they have no version to compare and can
+// collide with versioned entries of the same name — as well as BuildStream
+// non-package sourceInfo entries (local, patch, patch_queue, go_mod_vendor).
 func Parse(data []byte) (Packages, error) {
 	packages := make(Packages)
 
@@ -68,7 +74,7 @@ func Parse(data []byte) (Packages, error) {
 		return nil, fmt.Errorf("parsing SBOM: %w", err)
 	}
 	for _, pkg := range spdx.Packages {
-		if pkg.Name == "" {
+		if pkg.Name == "" || isNonPackageSPDX(pkg.SourceInfo, pkg.VersionInfo) {
 			continue
 		}
 		packages[pkg.Name] = pkg.VersionInfo
@@ -77,6 +83,22 @@ func Parse(data []byte) (Packages, error) {
 		return nil, fmt.Errorf("SBOM contains no packages in either Syft or SPDX form")
 	}
 	return packages, nil
+}
+
+// isNonPackageSPDX reports whether an SPDX package entry should be excluded
+// from the package map: any versionless SPDX entry (such as BuildStream
+// element wrapper nodes or unversioned SPDX entries) as well as BuildStream
+// build-input sourceInfo types (local, patch, patch_queue, go_mod_vendor).
+func isNonPackageSPDX(sourceInfo, versionInfo string) bool {
+	if versionInfo == "" {
+		return true
+	}
+	switch sourceInfo {
+	case "local", "patch", "patch_queue", "go_mod_vendor":
+		return true
+	default:
+		return false
+	}
 }
 
 // Change is one package that differs between two images.
@@ -416,13 +438,36 @@ func hasAlnum(s string) bool {
 }
 
 // isHash reports whether a version is a git commit or content hash rather
-// than a version number.
+// than a version number. It also recognizes algorithm-prefixed digests such
+// as "sha256:<hex>" and BuildStream CAS digests such as "<hex>/<byte-size>".
 func isHash(version string) bool {
+	if colon := strings.IndexByte(version, ':'); colon > 0 {
+		alg := version[:colon]
+		switch alg {
+		case "sha256", "sha512", "sha384", "sha1", "md5":
+			version = version[colon+1:]
+		}
+	}
+	if slash := strings.IndexByte(version, '/'); slash >= 0 {
+		size := version[slash+1:]
+		if len(size) > 0 && isAllDigits(size) {
+			version = version[:slash]
+		}
+	}
 	if len(version) < 32 {
 		return false
 	}
 	for _, r := range version {
 		if !unicode.Is(unicode.Hex_Digit, r) {
+			return false
+		}
+	}
+	return true
+}
+
+func isAllDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if !isDigit(s[i]) {
 			return false
 		}
 	}
