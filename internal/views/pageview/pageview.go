@@ -4,6 +4,7 @@ package pageview
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -262,6 +263,9 @@ func FeaturesEmptyState(bluefinGroups, printers, optionalFeatures bool) (Row, bo
 // project website" on the documentation. "Ask for Help" rather than "Ask
 // Bluefin" because the Ask Bluefin menu entry opens Troubleshooting on the
 // Agents page, a different destination.
+//
+// issues is the destination of the "Report a Problem" row, already resolved
+// by ReportIssueURL.
 func HelpResources(website, issues, chat string) []HelpResource {
 	candidates := []HelpResource{
 		{Title: "Browse Documentation", URL: website},
@@ -275,6 +279,32 @@ func HelpResources(website, issues, chat string) []HelpResource {
 		}
 	}
 	return resources
+}
+
+// bluefinAggregateIssues is the Bluefin-wide issue search the image
+// configuration ships as its "Report a Problem" link. It redirects to a
+// GitHub cross-repository search, whose "New issue" button belongs to no
+// Bluefin repository and can therefore open the signed-in person's own
+// projects instead. ChairLift resolves that link to the running image's
+// repository, whose new-issue form belongs to the right project.
+const bluefinAggregateIssues = "issues.projectbluefin.io"
+
+// ReportIssueURL returns where the "Report a Problem" link opens. configured
+// is the help_resources_group.issues value and imageRepo is the GitHub
+// repository that accepts reports for the running image ("" when unknown;
+// see imageinfo.Info.ReportRepo). The Bluefin-wide aggregate search resolves
+// to imageRepo's new-issue form. Every other value is returned exactly as
+// configured, because only that aggregate is known not to start a report.
+func ReportIssueURL(configured, imageRepo string) string {
+	u, err := url.Parse(strings.TrimSpace(configured))
+	if err != nil || !strings.EqualFold(u.Hostname(), bluefinAggregateIssues) {
+		return configured
+	}
+	parts := strings.Split(strings.Trim(strings.TrimSpace(imageRepo), "/"), "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return configured
+	}
+	return "https://github.com/" + parts[0] + "/" + parts[1] + "/issues/new/choose"
 }
 
 // MaintenanceCommand returns the invocation for a configured maintenance action.

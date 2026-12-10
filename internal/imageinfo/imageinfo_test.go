@@ -197,6 +197,30 @@ func TestVariantCoversEverySupportedImage(t *testing.T) {
 	}
 }
 
+// ReportRepo names only the three images ChairLift classifies. A report on
+// any other host would otherwise be filed against a repository its author
+// does not maintain, so unknown images keep their configured tracker.
+func TestReportRepoAnswersOnlyForClassifiedImages(t *testing.T) {
+	tests := []struct {
+		name string
+		info Info
+		want string
+	}{
+		{name: "dakota", info: parseOrFatal(t, dakotaDescriptor), want: "projectbluefin/dakota"},
+		{name: "bluefin", info: parseOrFatal(t, bluefinDescriptor), want: "ublue-os/bluefin"},
+		{name: "bluefin nvidia and dx stay on bluefin", info: Info{Name: "bluefin-nvidia-open", Ref: "docker://ghcr.io/ublue-os/bluefin-nvidia-open:stable"}, want: "ublue-os/bluefin"},
+		{name: "bluefin lts", info: parseOrFatal(t, bluefinLTSDescriptor), want: "ublue-os/bluefin-lts"},
+		{name: "unknown image", info: Info{Name: "aurora", Ref: "docker://ghcr.io/ublue-os/aurora"}, want: ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := test.info.ReportRepo(); got != test.want {
+				t.Errorf("ReportRepo() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 // Gaming image classification supports both the image switch and branding,
 // including descriptors with only a flavor, name, or reference signal.
 func TestGamingImagesAreRecognizedFromTheDescriptor(t *testing.T) {
