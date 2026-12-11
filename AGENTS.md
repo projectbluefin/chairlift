@@ -129,6 +129,8 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
   `make bump` tags stable `vYY.MM.N`, starting at 1 each month. Homebrew ships
   the GUI; fixed helpers/policies arrive separately through the OS image.
 - Third-party workflow actions use reviewed full commit SHAs; shared
-  `projectbluefin/actions` interfaces use managed `@v1`. Cross-repo writes use
+  `projectbluefin/actions` interfaces use managed `@v1`, except the
+  issue-writing CI alert helper (`find-alert-issue` in `ci-alert.yml`), which
+  is pinned to a reviewed commit. Cross-repo writes use
   existing provisioned App credentials, never PATs or new secrets. `ublue-os/*`
   is read-only. Do not copy cross-repository factory policy into local docs.

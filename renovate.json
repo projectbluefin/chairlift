@@ -36,7 +36,7 @@
       "automerge": true
     },
     {
-      "description": "Keep first-party projectbluefin/** actions on the managed @v1 tag that AGENTS.md and .github/zizmor.yml require. This rule must not carry matchUpdateTypes: Renovate decides on digest pinning during lookup, before an update has a type, and skips any rule with matchUpdateTypes at that stage. It overrides the inherited config:best-practices helpers:pinGitHubActionDigests rule that produced #840.",
+      "description": "Do not convert first-party projectbluefin/** @v1 refs to digests; AGENTS.md and .github/zizmor.yml require managed @v1, except find-alert-issue in ci-alert.yml, which is already pinned to a commit and takes digest updates from the first-party rule above. This rule must not carry matchUpdateTypes: Renovate decides on digest pinning during lookup, before an update has a type, and skips any rule with matchUpdateTypes at that stage. It overrides the inherited config:best-practices helpers:pinGitHubActionDigests rule that produced #840.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["projectbluefin/**"],
       "pinDigests": false

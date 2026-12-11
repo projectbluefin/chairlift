@@ -20,8 +20,10 @@ rules:
   unpinned-uses:
     config:
       policies:
-        # AGENTS.md requires managed @v1 for these shared production interfaces;
-        # internal/installcheck enforces that exact ref. Third parties stay SHA-pinned.
+        # AGENTS.md requires managed @v1 for these shared production interfaces,
+        # except the issue-writing find-alert-issue helper, which is pinned to a
+        # reviewed commit. internal/installcheck accepts either form here; third
+        # parties stay SHA-pinned.
         projectbluefin/actions/actions/find-alert-issue: ref-pin
         projectbluefin/actions/bootc-build/setup-runner: ref-pin
         projectbluefin/actions/.github/workflows/reusable-issue-lifecycle.yml: ref-pin
