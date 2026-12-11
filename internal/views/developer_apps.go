@@ -1,10 +1,12 @@
 package views
 
 import (
+	"context"
 	"fmt"
 	"log"
 
 	"github.com/projectbluefin/chairlift/internal/developerapps"
+	"github.com/projectbluefin/chairlift/internal/devtools"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/views/actionstate"
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
@@ -73,7 +75,31 @@ func developerAppSubtitle(app developerapps.App) string {
 		}
 		source = fmt.Sprintf("Flatpak (%s) · system scope", remote)
 	}
-	return app.Description + " · " + source
+	return app.Description + " · " + source + developerAppExtensionNote(app.ID)
+}
+
+func developerAppExtensionNote(id string) string {
+	switch id {
+	case "vscode":
+		return " · Includes Bluefin DX extensions (ms-vscode-remote.remote-containers, ms-vscode-remote.remote-ssh, ms-azuretools.vscode-containers)"
+	case "vscodium", "antigravity":
+		return " · Includes ms-azuretools.vscode-containers extension"
+	default:
+		return ""
+	}
+}
+
+func editorKindForApp(id string) (devtools.EditorKind, bool) {
+	switch id {
+	case "vscode":
+		return devtools.EditorVSCode, true
+	case "vscodium":
+		return devtools.EditorVSCodium, true
+	case "antigravity":
+		return devtools.EditorAntigravity, true
+	default:
+		return "", false
+	}
 }
 
 func (uh *UserHome) renderDeveloperApp(item *developerAppRow) {
@@ -145,6 +171,11 @@ func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 	preview := dryrun.Enabled()
 	go func() {
 		state, err := developerapps.Install(item.app)
+		var extErr error
+		editorKind, hasExtensions := editorKindForApp(item.app.ID)
+		if err == nil && hasExtensions {
+			extErr = devtools.SetupEditor(context.Background(), editorKind, nil)
+		}
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
 			view.refresh.Begin() // Reject any inventory snapshot predating completion.
@@ -159,8 +190,13 @@ func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 				log.Printf("views: installing %s: %v", item.app.Name, err)
 				item.row.SetSubtitle(developerAppSubtitle(item.app) + " · Couldn't install. Try again.")
 				uh.toastAdder.ShowErrorToast("Couldn't install " + item.app.Name + ". Details are in the log.")
+			case extErr != nil:
+				log.Printf("views: installing %s extensions: %v", item.app.Name, extErr)
+				uh.toastAdder.ShowErrorToast(item.app.Name + " is installed, but couldn't install extensions. Details are in the log.")
 			case preview:
 				uh.toastAdder.ShowToast("[DRY-RUN] Preview: would install " + item.app.Name + " — no changes made")
+			case hasExtensions:
+				uh.toastAdder.ShowToast(item.app.Name + " and its extensions are installed.")
 			default:
 				uh.toastAdder.ShowToast(item.app.Name + " is installed.")
 			}
