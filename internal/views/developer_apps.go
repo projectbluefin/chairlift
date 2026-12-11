@@ -1,8 +1,6 @@
 package views
 
 import (
-	"context"
-	"fmt"
 	"log"
 
 	"github.com/projectbluefin/chairlift/internal/developerapps"
@@ -45,7 +43,7 @@ func (uh *UserHome) buildDeveloperAppsGroup(page *adw.PreferencesPage) {
 		row := adw.NewActionRow()
 		row.SetUseMarkup(false)
 		row.SetTitle(app.Name)
-		row.SetSubtitle(developerAppSubtitle(app))
+		row.SetSubtitle(pageview.DeveloperAppSubtitle(app))
 		button := gtk.NewButtonWithLabel("Checking…")
 		button.SetValign(gtk.AlignCenterValue)
 		button.SetSensitive(false)
@@ -63,47 +61,8 @@ func (uh *UserHome) buildDeveloperAppsGroup(page *adw.PreferencesPage) {
 	uh.refreshDeveloperApps()
 }
 
-func developerAppSubtitle(app developerapps.App) string {
-	source := string(app.Source)
-	if app.Source == developerapps.Flatpak {
-		remote := app.Remote
-		switch remote {
-		case "flatpark":
-			remote = "FlatPark"
-		case "flathub":
-			remote = "Flathub"
-		}
-		source = fmt.Sprintf("Flatpak (%s) · system scope", remote)
-	}
-	return app.Description + " · " + source + developerAppExtensionNote(app.ID)
-}
-
-func developerAppExtensionNote(id string) string {
-	switch id {
-	case "vscode":
-		return " · Includes Bluefin DX extensions (ms-vscode-remote.remote-containers, ms-vscode-remote.remote-ssh, ms-azuretools.vscode-containers)"
-	case "vscodium", "antigravity":
-		return " · Includes ms-azuretools.vscode-containers extension"
-	default:
-		return ""
-	}
-}
-
-func editorKindForApp(id string) (devtools.EditorKind, bool) {
-	switch id {
-	case "vscode":
-		return devtools.EditorVSCode, true
-	case "vscodium":
-		return devtools.EditorVSCodium, true
-	case "antigravity":
-		return devtools.EditorAntigravity, true
-	default:
-		return "", false
-	}
-}
-
 func (uh *UserHome) renderDeveloperApp(item *developerAppRow) {
-	text := developerAppSubtitle(item.app)
+	text := pageview.DeveloperAppSubtitle(item.app)
 	switch {
 	case item.status.Installed:
 		setPackageButtonLabel(item.button, "Installed", item.app.Name)
@@ -147,50 +106,6 @@ func (uh *UserHome) refreshDeveloperApps() {
 	}()
 }
 
-type developerAppInstallOutcome struct {
-	state         developerapps.Status
-	err           error
-	extErr        error
-	preview       bool
-	hasExtensions bool
-}
-
-func runDeveloperAppInstall(
-	app developerapps.App,
-	preview bool,
-	install func(developerapps.App) (developerapps.Status, error),
-	setupEditor func(context.Context, devtools.EditorKind, func(string)) error,
-) developerAppInstallOutcome {
-	state, err := install(app)
-	var extErr error
-	editorKind, hasExtensions := editorKindForApp(app.ID)
-	if err == nil && hasExtensions && !preview {
-		extErr = setupEditor(context.Background(), editorKind, nil)
-	}
-	return developerAppInstallOutcome{
-		state:         state,
-		err:           err,
-		extErr:        extErr,
-		preview:       preview,
-		hasExtensions: hasExtensions,
-	}
-}
-
-func developerAppInstallToast(appName string, outcome developerAppInstallOutcome) (message string, isError bool) {
-	switch {
-	case outcome.err != nil:
-		return "Couldn't install " + appName + ". Details are in the log.", true
-	case outcome.preview:
-		return "[DRY-RUN] Preview: would install " + appName + " — no changes made", false
-	case outcome.extErr != nil:
-		return appName + " is installed, but couldn't install extensions. Details are in the log.", true
-	case outcome.hasExtensions:
-		return appName + " and its extensions are installed.", false
-	default:
-		return appName + " is installed.", false
-	}
-}
-
 func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 	if item.status.Err != nil {
 		uh.refreshDeveloperApps()
@@ -214,29 +129,29 @@ func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 	setActivitySpinner(item.spinner, true)
 	preview := dryrun.Enabled()
 	go func() {
-		outcome := runDeveloperAppInstall(item.app, preview, developerapps.Install, devtools.SetupEditor)
+		outcome := pageview.RunDeveloperAppInstall(item.app, preview, developerapps.Install, devtools.SetupEditor)
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
 			view.refresh.Begin() // Reject any inventory snapshot predating completion.
 			view.installing = false
 			uh.developerGate.Reset()
 			setActivitySpinner(item.spinner, false)
-			item.status = outcome.state
+			item.status = outcome.State
 			uh.renderDeveloperApp(item)
 			uh.setDeveloperSensitive(true)
-			if outcome.err != nil {
-				log.Printf("views: installing %s: %v", item.app.Name, outcome.err)
-				item.row.SetSubtitle(developerAppSubtitle(item.app) + " · Couldn't install. Try again.")
-			} else if outcome.extErr != nil {
-				log.Printf("views: installing %s extensions: %v", item.app.Name, outcome.extErr)
+			if outcome.Err != nil {
+				log.Printf("views: installing %s: %v", item.app.Name, outcome.Err)
+				item.row.SetSubtitle(pageview.DeveloperAppSubtitle(item.app) + " · Couldn't install. Try again.")
+			} else if outcome.ExtErr != nil {
+				log.Printf("views: installing %s extensions: %v", item.app.Name, outcome.ExtErr)
 			}
-			msg, isErr := developerAppInstallToast(item.app.Name, outcome)
+			msg, isErr := pageview.DeveloperAppInstallToast(item.app.Name, outcome)
 			if isErr {
 				uh.toastAdder.ShowErrorToast(msg)
 			} else {
 				uh.toastAdder.ShowToast(msg)
 			}
-			if outcome.err == nil && !preview && item.app.Source == developerapps.Homebrew {
+			if outcome.Err == nil && !preview && item.app.Source == developerapps.Homebrew {
 				uh.homebrewInventoryChanged()
 			} else {
 				uh.refreshDeveloperApps()
