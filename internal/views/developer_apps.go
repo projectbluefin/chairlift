@@ -1,10 +1,10 @@
 package views
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/projectbluefin/chairlift/internal/developerapps"
+	"github.com/projectbluefin/chairlift/internal/devtools"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/views/actionstate"
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
@@ -43,7 +43,7 @@ func (uh *UserHome) buildDeveloperAppsGroup(page *adw.PreferencesPage) {
 		row := adw.NewActionRow()
 		row.SetUseMarkup(false)
 		row.SetTitle(app.Name)
-		row.SetSubtitle(developerAppSubtitle(app))
+		row.SetSubtitle(pageview.DeveloperAppSubtitle(app))
 		button := gtk.NewButtonWithLabel("Checking…")
 		button.SetValign(gtk.AlignCenterValue)
 		button.SetSensitive(false)
@@ -61,23 +61,8 @@ func (uh *UserHome) buildDeveloperAppsGroup(page *adw.PreferencesPage) {
 	uh.refreshDeveloperApps()
 }
 
-func developerAppSubtitle(app developerapps.App) string {
-	source := string(app.Source)
-	if app.Source == developerapps.Flatpak {
-		remote := app.Remote
-		switch remote {
-		case "flatpark":
-			remote = "FlatPark"
-		case "flathub":
-			remote = "Flathub"
-		}
-		source = fmt.Sprintf("Flatpak (%s) · system scope", remote)
-	}
-	return app.Description + " · " + source
-}
-
 func (uh *UserHome) renderDeveloperApp(item *developerAppRow) {
-	text := developerAppSubtitle(item.app)
+	text := pageview.DeveloperAppSubtitle(item.app)
 	switch {
 	case item.status.Installed:
 		setPackageButtonLabel(item.button, "Installed", item.app.Name)
@@ -144,27 +129,29 @@ func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 	setActivitySpinner(item.spinner, true)
 	preview := dryrun.Enabled()
 	go func() {
-		state, err := developerapps.Install(item.app)
+		outcome := pageview.RunDeveloperAppInstall(item.app, preview, developerapps.Install, devtools.SetupEditor)
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
 			view.refresh.Begin() // Reject any inventory snapshot predating completion.
 			view.installing = false
 			uh.developerGate.Reset()
 			setActivitySpinner(item.spinner, false)
-			item.status = state
+			item.status = outcome.State
 			uh.renderDeveloperApp(item)
 			uh.setDeveloperSensitive(true)
-			switch {
-			case err != nil:
-				log.Printf("views: installing %s: %v", item.app.Name, err)
-				item.row.SetSubtitle(developerAppSubtitle(item.app) + " · Couldn't install. Try again.")
-				uh.toastAdder.ShowErrorToast("Couldn't install " + item.app.Name + ". Details are in the log.")
-			case preview:
-				uh.toastAdder.ShowToast("[DRY-RUN] Preview: would install " + item.app.Name + " — no changes made")
-			default:
-				uh.toastAdder.ShowToast(item.app.Name + " is installed.")
+			if outcome.Err != nil {
+				log.Printf("views: installing %s: %v", item.app.Name, outcome.Err)
+				item.row.SetSubtitle(pageview.DeveloperAppSubtitle(item.app) + " · Couldn't install. Try again.")
+			} else if outcome.ExtErr != nil {
+				log.Printf("views: installing %s extensions: %v", item.app.Name, outcome.ExtErr)
 			}
-			if err == nil && !preview && item.app.Source == developerapps.Homebrew {
+			msg, isErr := pageview.DeveloperAppInstallToast(item.app.Name, outcome)
+			if isErr {
+				uh.toastAdder.ShowErrorToast(msg)
+			} else {
+				uh.toastAdder.ShowToast(msg)
+			}
+			if outcome.Err == nil && !preview && item.app.Source == developerapps.Homebrew {
 				uh.homebrewInventoryChanged()
 			} else {
 				uh.refreshDeveloperApps()
