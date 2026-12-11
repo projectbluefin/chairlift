@@ -1,6 +1,6 @@
 module github.com/projectbluefin/chairlift
 
-go 1.27.4
+go 1.27.5
 
 require (
 	codeberg.org/puregotk/puregotk v0.0.0-20261003054014-d92056b0aa41
