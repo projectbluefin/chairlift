@@ -156,6 +156,96 @@ func TestProbeActiveStopsWhenListenersCannotBeChecked(t *testing.T) {
 	}
 }
 
+// PAPPL may bind one listener per address family. A loopback IPv4 listener
+// next to a wildcard IPv6 one still serves the LAN, so every listener on the
+// port is checked, not only the first.
+func TestProbeActiveStopsWhenAnyListenerIsBeyondLoopback(t *testing.T) {
+	for _, hosts := range [][]string{{"127.0.0.1", "0.0.0.0"}, {"::1", "::"}, {"127.0.0.1", "*"}} {
+		t.Run(strings.Join(hosts, ","), func(t *testing.T) {
+			_, calls := stubUnitDir(t)
+			stubListeners(t, hosts...)
+			app := Select(Families()[1])
+			runSystemctlOutput = func(context.Context, ...string) (string, error) { return "active", nil }
+
+			word, err := ProbeActive(context.Background(), app)
+			if word != "failed" || err == nil {
+				t.Errorf("ProbeActive = %q, %v; want failed when one listener is not loopback", word, err)
+			}
+			if got, want := strings.Join(*calls, "|"), "stop "+app.ServiceName(); got != want {
+				t.Errorf("systemctl calls = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// An active unit whose application never binds its port within the grace
+// period is not ready, and its boundary is unproven, so it is stopped.
+func TestProbeActiveStopsWhenNothingListensAfterTheGrace(t *testing.T) {
+	_, calls := stubUnitDir(t)
+	stubListeners(t)
+	app := Select(Families()[1])
+	runSystemctlOutput = func(context.Context, ...string) (string, error) { return "active", nil }
+
+	word, err := ProbeActive(context.Background(), app)
+	if word != "failed" || err == nil {
+		t.Errorf("ProbeActive = %q, %v; want failed when nothing listens", word, err)
+	}
+	if got, want := strings.Join(*calls, "|"), "stop "+app.ServiceName(); got != want {
+		t.Errorf("systemctl calls = %q, want %q", got, want)
+	}
+}
+
+// A just-started application binds after a moment: the check waits for it
+// instead of stopping a unit that would have been ready.
+func TestProbeActiveWaitsForALateLoopbackListener(t *testing.T) {
+	_, calls := stubUnitDir(t)
+	previousHosts, previousGrace, previousPoll := listenerHosts, listenerGrace, listenerPoll
+	asked := 0
+	listenerHosts = func(context.Context, int) ([]string, error) {
+		asked++
+		if asked < 3 {
+			return nil, nil
+		}
+		return []string{"127.0.0.1"}, nil
+	}
+	listenerGrace, listenerPoll = time.Minute, time.Millisecond
+	t.Cleanup(func() {
+		listenerHosts, listenerGrace, listenerPoll = previousHosts, previousGrace, previousPoll
+	})
+	app := Select(Families()[1])
+	runSystemctlOutput = func(context.Context, ...string) (string, error) { return "active", nil }
+
+	word, err := ProbeActive(context.Background(), app)
+	if err != nil || word != "active" {
+		t.Fatalf("ProbeActive = %q, %v; want active once the loopback listener binds", word, err)
+	}
+	if asked != 3 {
+		t.Errorf("listeners read %d times, want 3", asked)
+	}
+	if len(*calls) != 0 {
+		t.Errorf("a unit that bound loopback late was stopped: %v", *calls)
+	}
+}
+
+// If stopping an unsafe unit also fails, the answer is still a failure and
+// the error carries both the boundary problem and the stop failure.
+func TestProbeActiveReportsAFailedStopOfAnUnsafeUnit(t *testing.T) {
+	_, _ = stubUnitDir(t)
+	stubListeners(t, "0.0.0.0")
+	app := Select(Families()[1])
+	runSystemctlOutput = func(context.Context, ...string) (string, error) { return "active", nil }
+	stopErr := errors.New("no user manager")
+	runSystemctl = func(context.Context, ...string) error { return stopErr }
+
+	word, err := ProbeActive(context.Background(), app)
+	if word != "failed" {
+		t.Errorf("ProbeActive = %q, want failed", word)
+	}
+	if err == nil || !strings.Contains(err.Error(), "not loopback") || !strings.Contains(err.Error(), stopErr.Error()) {
+		t.Errorf("ProbeActive error = %v; want the listener cause and the stop failure", err)
+	}
+}
+
 func TestListenerHostsFromSSKeepsOnlyTheAppPort(t *testing.T) {
 	output := strings.Join([]string{
 		"LISTEN 0 4096 127.0.0.1:18030 0.0.0.0:*",
