@@ -478,6 +478,36 @@ func TestDetectUsesThePackageProbe(t *testing.T) {
 	}
 }
 
+func TestBazziteHostCapabilitiesWithHomebrew(t *testing.T) {
+	t.Cleanup(func() { probe = systemProbe() })
+
+	SetProbe(ProbeFromPresent(Flatpak, Homebrew, Distrobox, Podman, ImageDescriptor))
+	got := Detect()
+
+	supported := [][2]string{
+		{"updates_page", "brew_updates_group"},
+		{"updates_page", "brew_trust_group"},
+		{"updates_page", "flatpak_updates_group"},
+		{"applications_page", "brew_group"},
+		{"applications_page", "brew_bundles_group"},
+		{"agents_page", "agents_group"},
+		{"agents_page", "troubleshooting_group"},
+		{"features_page", "bluefin_cli_group"},
+		{"features_page", "dx_group"},
+		{"features_page", "printers_group"},
+		{"features_page", "compass_group"},
+		{"livery_page", "wallpapers_group"},
+	}
+	for _, pair := range supported {
+		if !got.Supports(pair[0], pair[1]) {
+			t.Errorf("Supports(%q, %q) = false, want true on Bazzite with Homebrew", pair[0], pair[1])
+		}
+	}
+	if got.Supports("updates_page", "bootc_updates_group") {
+		t.Error("Supports(updates_page, bootc_updates_group) = true, want false without bootc-stage")
+	}
+}
+
 // firstGatedPrerequisite returns the first table entry that names a
 // capability, failing the test if the table has none.
 func firstGatedPrerequisite(t *testing.T) Prerequisite {

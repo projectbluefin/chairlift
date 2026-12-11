@@ -173,6 +173,20 @@ func TestVariantCoversEverySupportedImage(t *testing.T) {
 			wantSupport: true,
 		},
 		{
+			name:        "bazzite kde",
+			info:        Info{Name: "bazzite", Tag: "stable", Ref: "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite"},
+			want:        VariantBazzite,
+			wantDisplay: "Bazzite",
+			wantSupport: false,
+		},
+		{
+			name:        "bazzite gnome",
+			info:        Info{Name: "bazzite-gnome", Tag: "stable", Ref: "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-gnome"},
+			want:        VariantBazzite,
+			wantDisplay: "Bazzite",
+			wantSupport: false,
+		},
+		{
 			name:        "aurora is unsupported",
 			info:        Info{Name: "aurora", Ref: "docker://ghcr.io/ublue-os/aurora"},
 			want:        VariantUnknown,
@@ -210,6 +224,8 @@ func TestReportRepoAnswersOnlyForClassifiedImages(t *testing.T) {
 		{name: "bluefin", info: parseOrFatal(t, bluefinDescriptor), want: "ublue-os/bluefin"},
 		{name: "bluefin nvidia and dx stay on bluefin", info: Info{Name: "bluefin-nvidia-open", Ref: "docker://ghcr.io/ublue-os/bluefin-nvidia-open:stable"}, want: "ublue-os/bluefin"},
 		{name: "bluefin lts", info: parseOrFatal(t, bluefinLTSDescriptor), want: "ublue-os/bluefin-lts"},
+		{name: "bazzite", info: Info{Name: "bazzite", Ref: "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite"}, want: "ublue-os/bazzite"},
+		{name: "bazzite gnome", info: Info{Name: "bazzite-gnome", Ref: "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-gnome"}, want: "ublue-os/bazzite"},
 		{name: "unknown image", info: Info{Name: "aurora", Ref: "docker://ghcr.io/ublue-os/aurora"}, want: ""},
 	}
 	for _, test := range tests {
@@ -304,6 +320,32 @@ func TestGamingImagesAreRecognizedFromTheDescriptor(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "bazzite kde ships gaming stack",
+			info: parseOrFatal(t, `{
+			  "image-name": "bazzite",
+			  "image-vendor": "ublue-os",
+			  "image-ref": "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite",
+			  "image-tag": "stable",
+			  "image-branch": "stable",
+			  "base-image-name": "kinoite",
+			  "fedora-version": "45"
+			}`),
+			want: true,
+		},
+		{
+			name: "bazzite gnome ships gaming stack",
+			info: parseOrFatal(t, `{
+			  "image-name": "bazzite-gnome",
+			  "image-vendor": "ublue-os",
+			  "image-ref": "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-gnome",
+			  "image-tag": "stable",
+			  "image-branch": "stable",
+			  "base-image-name": "silverblue",
+			  "fedora-version": "45"
+			}`),
+			want: true,
+		},
+		{
 			name: "empty descriptor fields offer the toggle",
 			info: Info{Name: "dakota", Ref: "docker://ghcr.io/projectbluefin/dakota:latest"},
 			want: false,
@@ -316,6 +358,22 @@ func TestGamingImagesAreRecognizedFromTheDescriptor(t *testing.T) {
 				t.Errorf("IsGaming() = %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestBazziteChannelSwitchIsDisabled(t *testing.T) {
+	bazzite := Info{
+		Name: "bazzite",
+		Tag:  "stable",
+		Ref:  "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite",
+	}
+	if got := bazzite.Channel(); got != ChannelUnknown {
+		t.Errorf("Channel() = %v, want %v", got, ChannelUnknown)
+	}
+	for _, target := range []Channel{ChannelTesting, ChannelStable} {
+		if ref, ok := bazzite.SwitchTarget(target); ok || ref != "" {
+			t.Errorf("SwitchTarget(%v) = (%q, %v), want (\"\", false)", target, ref, ok)
+		}
 	}
 }
 

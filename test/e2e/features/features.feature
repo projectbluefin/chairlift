@@ -926,6 +926,16 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Then the switch in the "Game Mode" row is on
     And I see "Game Mode"
 
+  @stub.updates-image-bazzite @stub.features-gaming-none
+  @env.CHAIRLIFT_CAPABILITIES=flatpak,brew,distrobox,podman,image-descriptor
+  Scenario: Bazzite hides the Gaming group while keeping Developer and Bluefin CLI
+    Given ChairLift is running
+    When I open the "Features" page
+    Then the Features page shows no "Gaming" group
+    And I do not see "Game Mode"
+    And the Features page shows a "Developer" group
+    And I see "Bluefin CLI"
+
   @config.features-no-desktop @stub.features-no-descriptor @stub.features-gaming-none
   Scenario: Without a Bluefin descriptor Developer and Gaming are not offered
     Given ChairLift is running

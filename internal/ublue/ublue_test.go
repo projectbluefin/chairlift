@@ -521,6 +521,35 @@ func TestDetectReportsWhenTheImageShipsTheGamingStack(t *testing.T) {
 	}
 }
 
+func TestDetectClassifiesBazzite(t *testing.T) {
+	info := imageinfo.Info{
+		Name: "bazzite",
+		Tag:  "stable",
+		Ref:  "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite",
+	}
+	stubDetection(t, info, nil, nil)
+
+	got, err := Detect()
+	if err != nil {
+		t.Fatalf("Detect() error = %v, want nil", err)
+	}
+	if !got.Available {
+		t.Error("Detect() Available = false, want true")
+	}
+	if got.Variant != imageinfo.VariantBazzite {
+		t.Errorf("Detect() Variant = %v, want %v", got.Variant, imageinfo.VariantBazzite)
+	}
+	if !got.Gaming {
+		t.Error("Detect() Gaming = false, want true")
+	}
+	if got.CanSwitchTo != imageinfo.ChannelUnknown {
+		t.Errorf("Detect() CanSwitchTo = %v, want %v", got.CanSwitchTo, imageinfo.ChannelUnknown)
+	}
+	if got.CanSwitchGaming {
+		t.Error("Detect() CanSwitchGaming = true, want false")
+	}
+}
+
 // The driver recommendation must only appear where a switch is both possible
 // and useful, so Detect is asserted across the hardware/image matrix rather
 // than only on the machine the tests happen to run on.

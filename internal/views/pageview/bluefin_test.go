@@ -6,7 +6,29 @@ import (
 	"testing"
 
 	"github.com/projectbluefin/chairlift/internal/devtools"
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 )
+
+func TestShowGamingAndChannelGroupsHideBazzite(t *testing.T) {
+	tests := []struct {
+		variant imageinfo.Variant
+		want    bool
+	}{
+		{imageinfo.VariantBazzite, false},
+		{imageinfo.VariantBluefin, true},
+		{imageinfo.VariantBluefinLTS, true},
+		{imageinfo.VariantDakota, true},
+		{imageinfo.VariantUnknown, true},
+	}
+	for _, tc := range tests {
+		if got := ShowGamingGroup(tc.variant); got != tc.want {
+			t.Errorf("ShowGamingGroup(%q) = %v, want %v", tc.variant, got, tc.want)
+		}
+		if got := ShowChannelGroup(tc.variant); got != tc.want {
+			t.Errorf("ShowChannelGroup(%q) = %v, want %v", tc.variant, got, tc.want)
+		}
+	}
+}
 
 // The switch replaces the operating system, so no state may leave that
 // unsaid, and none may leak the tag the machine happens to run.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/projectbluefin/chairlift/internal/devtools"
 	"github.com/projectbluefin/chairlift/internal/gpu"
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 	"github.com/projectbluefin/chairlift/internal/pkexec"
 )
 
@@ -542,6 +543,20 @@ func DeveloperResultSubtitle(enabled bool) string {
 		return "Log out and back in to finish turning this on."
 	}
 	return "Log out and back in to finish turning this off."
+}
+
+// ShowGamingGroup reports whether the Gaming preference group should be shown
+// for the running OS variant. Bazzite ships its own gaming stack and has no
+// non-gaming switch target, so the group is omitted there.
+func ShowGamingGroup(variant imageinfo.Variant) bool {
+	return variant != imageinfo.VariantBazzite
+}
+
+// ShowChannelGroup reports whether the Release Channel / Advanced group should
+// be shown for the running OS variant. Channel switching is left off on
+// Bazzite.
+func ShowChannelGroup(variant imageinfo.Variant) bool {
+	return variant != imageinfo.VariantBazzite
 }
 
 // DockerControlAllowed follows the requested direction, including after a

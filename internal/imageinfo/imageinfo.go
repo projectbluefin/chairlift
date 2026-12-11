@@ -53,6 +53,7 @@ const (
 	VariantDakota     Variant = "dakota"
 	VariantBluefin    Variant = "bluefin"
 	VariantBluefinLTS Variant = "bluefin-lts"
+	VariantBazzite    Variant = "bazzite"
 	VariantUnknown    Variant = "unknown"
 )
 
@@ -65,6 +66,8 @@ func (v Variant) DisplayName() string {
 		return "Bluefin"
 	case VariantBluefinLTS:
 		return "Bluefin LTS"
+	case VariantBazzite:
+		return "Bazzite"
 	default:
 		return "Unknown"
 	}
@@ -371,6 +374,8 @@ func (i Info) Variant() Variant {
 		return VariantDakota
 	case strings.Contains(haystack, "bluefin"):
 		return VariantBluefin
+	case strings.Contains(haystack, "bazzite"):
+		return VariantBazzite
 	default:
 		return VariantUnknown
 	}
@@ -390,6 +395,8 @@ func (i Info) ReportRepo() string {
 		return "ublue-os/bluefin"
 	case VariantBluefinLTS:
 		return "ublue-os/bluefin-lts"
+	case VariantBazzite:
+		return "ublue-os/bazzite"
 	default:
 		return ""
 	}
@@ -415,6 +422,9 @@ const gamingSuffix = "-gaming"
 // case-insensitively, and the suffix is checked against the image name and
 // the clean ref so a descriptor carrying only one of them still matches.
 func (i Info) IsGaming() bool {
+	if i.Variant() == VariantBazzite {
+		return true
+	}
 	if strings.EqualFold(strings.TrimSpace(i.Flavor), gamingFlavor) {
 		return true
 	}
