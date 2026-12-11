@@ -341,16 +341,19 @@ func (uh *UserHome) buildBluefinGroups(page *adw.PreferencesPage) bool {
 		status.CanSwitchTo != imageinfo.ChannelUnknown, status.Developer,
 		dxEnabled, gamingEnabled)
 
-	if gamingEnabled {
+	built := false
+	if gamingEnabled && pageview.ShowGamingGroup(status.Variant) {
 		uh.buildGamingGroup(page, status)
+		built = true
 	}
 
 	// Optional user tools remain discoverable even without installed access
 	// actions; the privileged switch stays insensitive and explains why.
 	if dxEnabled {
 		uh.buildDeveloperEntryRow(page, status)
+		built = true
 	}
-	return true
+	return built
 }
 
 // buildDeveloperGroup builds the developer-tools switch.

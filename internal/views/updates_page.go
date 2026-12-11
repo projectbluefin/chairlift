@@ -791,7 +791,7 @@ func (uh *UserHome) renderSystemVersion(generation uint64, status *bootc.Status)
 // the things a person changes casually.
 func (uh *UserHome) buildImageIdentityGroup(page *adw.PreferencesPage) {
 	status := ublue.StatusCached()
-	if !status.Available {
+	if !status.Available || !pageview.ShowChannelGroup(status.Variant) {
 		return
 	}
 

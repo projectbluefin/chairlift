@@ -64,10 +64,13 @@ Feature: Updates
     And the Updates header displays the "Bluefin" logo
 
   @stub.updates-image-bazzite @stub.updates-flatpak-current @stub.updates-brew-current
-  Scenario: On Bazzite the Updates header displays the Bazzite logo
+  @env.CHAIRLIFT_CAPABILITIES=flatpak,brew,distrobox,podman,image-descriptor
+  Scenario: On Bazzite the Updates header displays the Bazzite logo and hides channel switching
     Given ChairLift is running
     Then the Updates header displays the "Bazzite" logo
     And the Updates status starts with "Up to date · checked at"
+    And I do not see "Get Updates Early"
+    And I do not see "Graphics Driver"
 
   @stub.updates-image-aurora @stub.updates-flatpak-current @stub.updates-brew-current
   Scenario: On Aurora the Updates header displays the Aurora logo
