@@ -147,6 +147,50 @@ func (uh *UserHome) refreshDeveloperApps() {
 	}()
 }
 
+type developerAppInstallOutcome struct {
+	state         developerapps.Status
+	err           error
+	extErr        error
+	preview       bool
+	hasExtensions bool
+}
+
+func runDeveloperAppInstall(
+	app developerapps.App,
+	preview bool,
+	install func(developerapps.App) (developerapps.Status, error),
+	setupEditor func(context.Context, devtools.EditorKind, func(string)) error,
+) developerAppInstallOutcome {
+	state, err := install(app)
+	var extErr error
+	editorKind, hasExtensions := editorKindForApp(app.ID)
+	if err == nil && hasExtensions && !preview {
+		extErr = setupEditor(context.Background(), editorKind, nil)
+	}
+	return developerAppInstallOutcome{
+		state:         state,
+		err:           err,
+		extErr:        extErr,
+		preview:       preview,
+		hasExtensions: hasExtensions,
+	}
+}
+
+func developerAppInstallToast(appName string, outcome developerAppInstallOutcome) (message string, isError bool) {
+	switch {
+	case outcome.err != nil:
+		return "Couldn't install " + appName + ". Details are in the log.", true
+	case outcome.preview:
+		return "[DRY-RUN] Preview: would install " + appName + " — no changes made", false
+	case outcome.extErr != nil:
+		return appName + " is installed, but couldn't install extensions. Details are in the log.", true
+	case outcome.hasExtensions:
+		return appName + " and its extensions are installed.", false
+	default:
+		return appName + " is installed.", false
+	}
+}
+
 func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 	if item.status.Err != nil {
 		uh.refreshDeveloperApps()
@@ -170,37 +214,29 @@ func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 	setActivitySpinner(item.spinner, true)
 	preview := dryrun.Enabled()
 	go func() {
-		state, err := developerapps.Install(item.app)
-		var extErr error
-		editorKind, hasExtensions := editorKindForApp(item.app.ID)
-		if err == nil && hasExtensions {
-			extErr = devtools.SetupEditor(context.Background(), editorKind, nil)
-		}
+		outcome := runDeveloperAppInstall(item.app, preview, developerapps.Install, devtools.SetupEditor)
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
 			view.refresh.Begin() // Reject any inventory snapshot predating completion.
 			view.installing = false
 			uh.developerGate.Reset()
 			setActivitySpinner(item.spinner, false)
-			item.status = state
+			item.status = outcome.state
 			uh.renderDeveloperApp(item)
 			uh.setDeveloperSensitive(true)
-			switch {
-			case err != nil:
-				log.Printf("views: installing %s: %v", item.app.Name, err)
+			if outcome.err != nil {
+				log.Printf("views: installing %s: %v", item.app.Name, outcome.err)
 				item.row.SetSubtitle(developerAppSubtitle(item.app) + " · Couldn't install. Try again.")
-				uh.toastAdder.ShowErrorToast("Couldn't install " + item.app.Name + ". Details are in the log.")
-			case extErr != nil:
-				log.Printf("views: installing %s extensions: %v", item.app.Name, extErr)
-				uh.toastAdder.ShowErrorToast(item.app.Name + " is installed, but couldn't install extensions. Details are in the log.")
-			case preview:
-				uh.toastAdder.ShowToast("[DRY-RUN] Preview: would install " + item.app.Name + " — no changes made")
-			case hasExtensions:
-				uh.toastAdder.ShowToast(item.app.Name + " and its extensions are installed.")
-			default:
-				uh.toastAdder.ShowToast(item.app.Name + " is installed.")
+			} else if outcome.extErr != nil {
+				log.Printf("views: installing %s extensions: %v", item.app.Name, outcome.extErr)
 			}
-			if err == nil && !preview && item.app.Source == developerapps.Homebrew {
+			msg, isErr := developerAppInstallToast(item.app.Name, outcome)
+			if isErr {
+				uh.toastAdder.ShowErrorToast(msg)
+			} else {
+				uh.toastAdder.ShowToast(msg)
+			}
+			if outcome.err == nil && !preview && item.app.Source == developerapps.Homebrew {
 				uh.homebrewInventoryChanged()
 			} else {
 				uh.refreshDeveloperApps()
