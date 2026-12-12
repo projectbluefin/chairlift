@@ -834,15 +834,59 @@ def step_printer_rows_off(context):
 PRINTER_USB_ROW_TITLE = "USB Printer"
 
 
+def _usb_pickers(context):
+    groups = _groups(context, PRINTERS_GROUP)
+    assert groups, f"no {PRINTERS_GROUP!r} group on the Features page"
+    return atspi.find_all(
+        groups[0],
+        lambda n: atspi.role(n) == "combo box"
+        and atspi.name(n) == PRINTER_USB_ROW_TITLE,
+    )
+
+
 @then("the Printers group shows no USB Printer picker")
 def step_no_usb_picker(context):
     # Each family's picker is built with the group, before the "printers group
     # built" log line, and shows only while its driver is on (#1025). With
     # every family off, none of the four may be showing.
-    groups = _groups(context, PRINTERS_GROUP)
-    assert groups, f"no {PRINTERS_GROUP!r} group on the Features page"
-    pickers = atspi.find_all(groups[0], lambda n: atspi.name(n) == PRINTER_USB_ROW_TITLE)
-    assert not pickers, f"a {PRINTER_USB_ROW_TITLE!r} picker is showing while every driver is off: {atspi.describe(pickers)}"
+    pickers = _usb_pickers(context)
+    assert not pickers, (
+        f"a {PRINTER_USB_ROW_TITLE!r} picker is showing while every driver "
+        f"is off: {atspi.describe(pickers)}"
+    )
+
+
+@then('only the "{row}" row shows a USB Printer picker')
+def step_only_usb_picker_for_row(context, row):
+    pickers = _usb_pickers(context)
+    assert len(pickers) == 1, (
+        f"expected only {row!r} to show a {PRINTER_USB_ROW_TITLE!r} picker, "
+        f"found {len(pickers)}: {atspi.describe(pickers)}"
+    )
+
+    # Adw.ComboRow also publishes its same-named title as a child label, so
+    # match the control role above. In the PreferencesGroup's accessible list
+    # each USB row follows its driver's switch row; the preceding switch row
+    # therefore identifies this picker's family.
+    group = _groups(context, PRINTERS_GROUP)[0]
+    nodes = list(atspi.search_nodes(group))
+    picker_index = next(
+        i
+        for i, node in enumerate(nodes)
+        if atspi.role(node) == "combo box"
+        and atspi.name(node) == PRINTER_USB_ROW_TITLE
+    )
+    family_rows = [
+        node
+        for node in nodes[:picker_index]
+        if atspi.role(node) in atspi.ROW_ROLES
+        and atspi.find_all(node, lambda child: atspi.role(child) == "switch")
+    ]
+    owner = atspi.label_text(family_rows[-1]) if family_rows else ""
+    assert owner == row, (
+        f"the visible {PRINTER_USB_ROW_TITLE!r} picker follows "
+        f"{owner!r}, not {row!r}"
+    )
 
 
 @then("no printer quadlet was written")
