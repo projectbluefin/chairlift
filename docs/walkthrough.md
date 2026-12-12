@@ -344,8 +344,8 @@ that don't work on their own. Each runs as a small container in your own account
 this computer can use it: other computers on your network can't print to it
 or reach its settings page. When one is running, its row names the local web
 page where you add and manage printers, with a **Manage** button that opens
-it in your default browser. Under each driver, **USB Printer** chooses the
-printer plugged into this computer that the driver may use. The choice is
+it in your default browser. Once a driver is turned on, **USB Printer** appears
+under it and chooses the printer plugged into this computer that the driver may use. The choice is
 remembered, and the driver finds the printer again each time you log in,
 even after a reboot gives it a new place. If you plug it back in while
 logged in, pick the printer again. One printer can belong to only one driver. Turning a driver on checks that its image was

@@ -992,6 +992,7 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
       | HP Printers (HPLIP)  |
       | Gutenprint Printers  |
     And the application log contains "views: printers group built families=4"
+    And the Printers group shows no USB Printer picker
     And the systemctl tool was never asked to mutate
     And no printer quadlet was written
     And the action journal is empty

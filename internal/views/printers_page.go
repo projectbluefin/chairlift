@@ -164,6 +164,14 @@ func (uh *UserHome) showPrinterAppState(pr *printerRow, state printerapp.State) 
 	pr.admin.SetVisible(state.On())
 	pr.admin.SetSensitive(state == printerapp.StateReady)
 	pr.admin.SetTooltipText(pageview.PrinterAdminButtonTooltip(state))
+
+	// The USB picker follows the same rule: it shows only while this driver
+	// is on. The saved choice is untouched, so turning the driver back on
+	// shows the same printer. The picker is built after the first render, so
+	// buildPrinterUSBRow applies the initial state itself.
+	if pr.usb != nil {
+		pr.usb.SetVisible(state.On())
+	}
 }
 
 // probePrinterApp asks systemd and diagnostics whether an installed unit's
@@ -283,6 +291,7 @@ func (uh *UserHome) buildPrinterUSBRow(group *adw.PreferencesGroup, pr *printerR
 		}
 	}
 	pr.usb.ConnectStateFlagsChanged(&pr.usbHover)
+	pr.usb.SetVisible(pr.state.On())
 	group.Add(&pr.usb.Widget)
 }
 
