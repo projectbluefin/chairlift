@@ -67,6 +67,7 @@ so they cost nothing on any other host.
 - **Top Bar Icon**: a mark in the top bar — CNCF, Linux Foundation,
   GNOME, freedesktop.org, Apache, Rust, Universal Blue, Bazzite, Aurora, or
   the Open Gaming Collective, which is the default on a gaming image
+  (Bazzite starts on its own mark)
 - **Files Icon**: your CNCF project's own color icon on the Files icon —
   search all 214 projects that publish artwork, from Kubernetes to bootc
 - **Rotate at Login**: the two foundation sections can advance one step each

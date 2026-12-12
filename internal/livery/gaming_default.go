@@ -17,8 +17,9 @@ var panelGroupEnabled = func() bool {
 	return cfg.IsGroupEnabled("livery_page", "livery_foundation_group")
 }
 
-// EnsureGamingPanelDefault puts the Open Gaming Collective mark on the panel
-// of a gaming image that has never been configured.
+// EnsureGamingPanelDefault puts the image's default mark (DefaultFoundationID:
+// the Open Gaming Collective's, or Bazzite's own on Bazzite) on the panel of a
+// gaming image that has never been configured.
 //
 // Load only resolves which foundation the page preselects; panel-enabled
 // defaults to false, so without this the mark never reached the panel until
@@ -33,10 +34,11 @@ var panelGroupEnabled = func() bool {
 // configuration disables the Livery page's livery_foundation_group, since the
 // user would then have no switch to turn the mark back off.
 func EnsureGamingPanelDefault(ctx context.Context) error {
-	if !detectGaming() {
+	image := detectImage()
+	if !image.IsGaming() {
 		return nil
 	}
-	return EnsurePanelDefault(ctx, GamingDefaultID)
+	return EnsurePanelDefault(ctx, DefaultFoundationID(image))
 }
 
 // EnsurePanelDefault applies an embedded mark only to an unconfigured panel.
