@@ -28,6 +28,8 @@ package livery
 import (
 	"embed"
 	"fmt"
+
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 )
 
 // assets holds the vendored foundation marks. They are embedded rather than
@@ -73,6 +75,7 @@ var foundations = []Foundation{
 	// a foundational entry in its own right and the selection that restores
 	// the stock look.
 	{ID: "universal-blue", Name: "Universal Blue"},
+	// Bazzite is the default on Bazzite itself; see DefaultFoundationID.
 	{ID: "bazzite", Name: "Bazzite"},
 	{ID: "aurora", Name: "Aurora"},
 	// The Open Gaming Collective is the default on a gaming image; see
@@ -89,19 +92,29 @@ const DefaultID = "cncf"
 // GamingDefaultID is the mark a gaming image starts from.
 const GamingDefaultID = "open-gaming-collective"
 
-// DefaultFoundationID returns the starting mark for this machine.
+// BazziteDefaultID is the mark Bazzite starts from.
+const BazziteDefaultID = "bazzite"
+
+// DefaultFoundationID returns the starting mark for the booted image.
 //
-// A gaming image gets the Open Gaming Collective, because that is the
-// community whose work the image ships — the same reasoning that puts
-// Universal Blue's own mark in the list. It is a *default*, so it applies
-// only where the user has not chosen for themselves: switching to a gaming
-// image adopts the mark, and someone who has deliberately picked CNCF keeps
-// CNCF.
-func DefaultFoundationID(gaming bool) string {
-	if gaming {
+// The rule is "show whose work the image ships" — the same reasoning that
+// puts Universal Blue's own mark in the list. A gaming image of this project
+// (dakota-gaming) gets the Open Gaming Collective, the community whose gaming
+// stack it carries. Bazzite is classified as a gaming image too, but it is
+// its own distribution with its own mark in the catalog, so it gets that
+// mark instead (issue #1031); it is checked first because IsGaming is true
+// for it. It is a *default*, so it applies only where the user has not
+// chosen for themselves: switching images adopts the new mark, and someone
+// who has deliberately picked CNCF keeps CNCF.
+func DefaultFoundationID(image imageinfo.Info) string {
+	switch {
+	case image.Variant() == imageinfo.VariantBazzite:
+		return BazziteDefaultID
+	case image.IsGaming():
 		return GamingDefaultID
+	default:
+		return DefaultID
 	}
-	return DefaultID
 }
 
 // CustomID is the sentinel selection meaning "use the user's own SVG",
