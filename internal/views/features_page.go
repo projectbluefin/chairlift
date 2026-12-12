@@ -336,13 +336,14 @@ func (uh *UserHome) buildBluefinGroups(page *adw.PreferencesPage) bool {
 	// asserts on this line to confirm the captured session really built the
 	// Bluefin-family rows, rather than capturing a page where they were
 	// silently hidden and calling the frame "rendered".
+	showGaming := gamingEnabled && pageview.ShowGamingGroup(status.Variant)
 	log.Printf("views: bluefin groups built variant=%s tag=%s channel=%s switchable=%v developer=%v dx_group=%v gaming_group=%v",
 		status.Variant, status.Tag, status.Channel,
 		status.CanSwitchTo != imageinfo.ChannelUnknown, status.Developer,
-		dxEnabled, gamingEnabled)
+		dxEnabled, showGaming)
 
 	built := false
-	if gamingEnabled && pageview.ShowGamingGroup(status.Variant) {
+	if showGaming {
 		uh.buildGamingGroup(page, status)
 		built = true
 	}

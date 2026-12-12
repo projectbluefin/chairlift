@@ -23,73 +23,33 @@ shown in the real application, captured by `make screenshots`.
 
 ## Features
 
-### 📦 Homebrew Package Management
+### Homebrew Package Management
 
 - **Manage Installed Packages**: Browse installed formulae and casks, uninstall
   either type, and pin or unpin formulae with confirmed, refresh-safe actions
-- **Search & Install**: Search formulae and casks, confirm the selected package
-  type, and install with loading, error, refresh, and dry-run states
 - **Update & Upgrade**: Keep Homebrew up-to-date and upgrade outdated packages individually
 - **App Collections**: Install a curated set of apps and tools in one step
 - **Tap Trust Management**: Homebrew 6's per-tap trust model hides packages installed from untrusted taps; Control Center detects them and lets you trust a tap (and resume its updates) with one click, without requiring root
 
-### 🤖 Agents
+### Agents
 
 - **Agent Mode**: one switch installs [llmman](https://github.com/llmmanorg/llmman)
-  from Homebrew and runs it as a systemd
-  user service on `127.0.0.1:17434`, with its web shell and prompt history
-  off. llmman picks the engine for your hardware; apps opened afterwards find
-  it through `OLLAMA_HOST`. Turning it off keeps the software and models.
-  Nothing needs administrator authentication
+  from Homebrew and runs it as a systemd user service on `127.0.0.1:17434`, with its web shell and prompt history off. llmman picks the engine for your hardware; apps opened afterwards find   it through `OLLAMA_HOST`. Turning it off keeps the software and models. 
 
-### 🖥️ Bluefin, Bluefin LTS & Dakota
+### Bluefin, Bluefin LTS & Dakota
 
-On [Bluefin](https://projectbluefin.io), Bluefin LTS, and Dakota, Control Center adds
+On [Bluefin](https://projectbluefin.io) Control Center adds
 three switches ported from [bluefinctl](https://github.com/projectbluefin/bluefinctl).
 Each hides itself on a system without `/usr/share/ublue-os/image-info.json`,
 so they cost nothing on any other host.
 
 - **Testing Channel**: Stage a `bootc switch` between the stable and testing
-  release streams, then restart to apply. Control Center resolves the target
-  reference from a per-image table rather than a tag suffix, so it never
-  targets a tag the image does not publish — which also means the switch is
-  correctly unavailable on Bluefin Stable's `latest`/`stable`/`gts`/`beta`
-  streams, where no testing image exists. Downstream images add themselves
-  through `channels.yml`; see [`channels.example.yml`](channels.example.yml)
+  release streams, then restart to apply. 
 - **Developer Mode**: Join the container, VM, and serial-device groups
   (`docker`, `incus-admin`, `libvirt`, `dialout`), effective at next login.
-  This is group membership, not a rebase to a `-dx` image. A distribution may
-  also configure it to install the Pulp feed reader and stage a curated list
-  of developer feeds in your home folder once you switch it on — both are off
-  by default, and turning Developer Mode back off never removes the reader, the
-  staged file, or anything you imported from it.
-- **Gaming Mode**: One switch installs ProtonPlus, Protontricks, GOverlay,
-  and MangoHud as system-wide Flatpaks from Flathub — nothing is layered onto
-  the system image, so a system update never has to reconcile it. Switching
-  it off removes them again, leaving any copy the image ships in place.
-  MangoHud is a Vulkan layer extending the freedesktop runtime rather than an
-  application, and is inventoried as such, so it is installed once and
-  removed again with the rest of the stack
+- **Gaming Mode**: One switch stages a `bootc swtich` to a gaming image with an Open Gaming Collective kernel. 
 
-### 🔄 Unified Updates
-
-The Updates page leads with the system's status — "Up to date · checked at …", or
-how many updates are waiting — above an **Update Sources** list naming the five
-kinds of thing it can update: Applications, Developer Tools, Printer Drivers,
-System Components, and Operating System. Only the sources this computer can
-actually manage are listed, so one it cannot use — a backing tool that is not
-here, or a source switched off for the whole machine by the image or by an
-administrator — is absent rather than explained at length; **Preferences**
-still lists every source, with its switch off and the reason. One primary
-action covers all of them: **Check Again**
-when nothing is pending, **Update All** when something is, and **Retry Failed**
-when a source did not finish. Once an OS image is staged, the **Operating
-System** row carries its own **Restart Now** suffix instead.
-A source that fails does not stop the others, and the restart prompt appears
-only when an image was actually staged, so a system that was already current
-never asks for a reboot.
-
-### 🔁 Automatic Updates & Rollback
+### Automatic Updates & Rollback
 
 - **Automatic Updates**: one switch for whether the system updates itself in
   the background. Hidden on systems without the unattended-update timer
@@ -98,7 +58,7 @@ never asks for a reboot.
 - **Published versions**: under Recovery, list the versions of your release
   stream the image registry still offers from the last 90 days (read-only)
 
-### 🎨 Livery
+### Livery
 
 - **App Launcher Icon**: your own mark on GNOME's Show Applications button or
   the configured KDE Plasma Kickoff applet — searchable across all
@@ -112,14 +72,8 @@ never asks for a reboot.
 - **Rotate at Login**: the two foundation sections can advance one step each
   time you sign in. Any section also accepts an SVG of your own
 
-### 🔧 Updates & Maintenance
+### Updates & Maintenance
 
-- **System Updates**: On bootc-based systems, download and stage the next OS image update (applied on restart) and view booted/staged/rollback deployment status
-- **Update Now**: on hosts carrying the integrated updater, one row runs a
-  full system update immediately instead of waiting for the background timer
-- **Homebrew Updates**: Check for and install package updates; actions show
-  progress, reject repeated clicks, and refresh the outdated rows and sidebar
-  badge after successful live operations
 - **Outdated Packages**: View and upgrade packages that have newer versions available
 - **Free Up Space**: one button removes cached downloads and supporting
   software nothing uses any more, leaving your apps, files, and containers

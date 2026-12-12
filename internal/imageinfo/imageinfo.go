@@ -45,7 +45,9 @@ type Info struct {
 // Variant identifies which supported OS is running.
 type Variant string
 
-// The supported variants. VariantUnknown covers every other bootc image,
+// The classified variants. Only Dakota, Bluefin and Bluefin LTS are
+// Supported(); Bazzite is recognised for branding, bug reports and group
+// gating but stays unsupported. VariantUnknown covers every other bootc image,
 // including Aurora and uCore: ChairLift still renders read-only status for
 // those, but hides the channel switch, because the tag mapping below is not
 // known to be correct for them.
@@ -383,7 +385,7 @@ func (i Info) Variant() Variant {
 
 // ReportRepo returns the GitHub repository that accepts bug reports for the
 // running image, or "" when ChairLift does not know where its reports go.
-// Each of the three images ChairLift classifies reports in its active
+// Each image ChairLift classifies reports in its active
 // repository; the Bluefin LTS pin is ublue-os/bluefin-lts, the live project,
 // not the archived projectbluefin/bluefin-lts that built the older LTS
 // image. Any other bootc image keeps the tracker its configuration names.
@@ -416,7 +418,8 @@ const gamingSuffix = "-gaming"
 // rest of the stack as system packages. This classification drives the Game
 // Mode image switch and the default gaming panel mark, not Flatpak management.
 //
-// Two signals are accepted because only the first is authoritative and it is
+// Bazzite always ships the gaming stack, so its variant alone answers true.
+// Otherwise two signals are accepted because only the first is authoritative and it is
 // not present on every descriptor: the descriptor's own image-flavor, and the
 // "-gaming" suffix on the image name. Either one is enough. Both are compared
 // case-insensitively, and the suffix is checked against the image name and
