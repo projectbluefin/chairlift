@@ -128,7 +128,7 @@ tools it holds, and every one of them carries a checkbox on its right edge,
 so you choose what you want rather than a whole collection at once. A
 **Select All** button at the end of the collection's title checks everything
 in it in one press, and each entry says where it comes from — **from
-Homebrew**, **from Brew Tap** or **from Flathub**. An app that is already on
+Homebrew**, **from Brew Tap**, **from Flathub** or **from FlatPark**. An app that is already on
 the system is checked and cannot be chosen again, and says **Installed from
 …** instead.
 

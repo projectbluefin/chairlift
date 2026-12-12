@@ -51,18 +51,6 @@ func FlatpakSource(remote string) string {
 	}
 }
 
-// FlatpakEntryInstalled reports whether a collection's flatpak entry is
-// already on the system: an application of the id is present and it came
-// from the remote the entry names — the comparison `brew bundle` makes
-// for its flatpak entries, so an app installed from another remote reads
-// as not installed. An entry without a remote names the Flathub default.
-func FlatpakEntryInstalled(entryRemote, origin string) bool {
-	if entryRemote == "" {
-		entryRemote = FlathubRemote
-	}
-	return origin == entryRemote
-}
-
 // ContentsSource returns the source a collection entry comes from, derived
 // from the entry's kind and the shape of its token.
 //

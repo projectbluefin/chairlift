@@ -266,26 +266,6 @@ func TestPlanInstallTreatsAnExplicitFlathubRemoteAsDefault(t *testing.T) {
 	}
 }
 
-// A flatpak entry is installed when the observed origin is the remote the
-// entry names — the comparison `brew bundle` makes — so an app present
-// from another remote reads as not installed.
-func TestFlatpakEntryInstalledMatchesTheEntryRemote(t *testing.T) {
-	for _, tc := range []struct {
-		entryRemote, origin string
-		want                bool
-	}{
-		{"", "flathub", true},
-		{"", "flatpark", false},
-		{FlatParkRemote, FlatParkRemote, true},
-		{FlatParkRemote, FlathubRemote, false},
-		{FlathubRemote, FlathubRemote, true},
-	} {
-		if got := FlatpakEntryInstalled(tc.entryRemote, tc.origin); got != tc.want {
-			t.Errorf("FlatpakEntryInstalled(%q, %q) = %v, want %v", tc.entryRemote, tc.origin, got, tc.want)
-		}
-	}
-}
-
 // An entry that is already on the system is never installed again: its
 // checkbox is disabled, and installing it would only repeat work.
 func TestPlanInstallSkipsInstalledEntries(t *testing.T) {

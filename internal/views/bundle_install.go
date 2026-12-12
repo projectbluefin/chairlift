@@ -169,12 +169,10 @@ func (i bundleInventory) lookup(item homebrew.BundleItem) (installed bool, sourc
 		if !ok {
 			return false, "", true
 		}
-		// A flatpak entry names the remote it wants the application from
-		// (upstream brew bundle's Flathub default); the entry counts as
-		// installed only when the observed origin is that remote — the
-		// same comparison brew bundle makes — so a copy of the app from
-		// another remote reads as not installed.
-		return bundleview.FlatpakEntryInstalled(item.Remote, origin), origin, true
+		// Installed means the application id is present, whatever remote it
+		// came from — what `brew bundle install` checks before it installs.
+		// The origin still names the label: FlatPark shows as FlatPark.
+		return true, origin, true
 	default:
 		return false, "", true
 	}
