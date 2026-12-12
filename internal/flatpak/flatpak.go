@@ -416,6 +416,28 @@ func InstallMany(appIDs []string) error {
 	return err
 }
 
+// InstallManyRemote installs several applications in one Flatpak
+// transaction from the remote the Brewfile entries name:
+// `flatpak install -y --system <remote> <id>…`. As with InstallMany the
+// scope is always the system installation — Bluefin's policy is
+// system-wide Flatpaks, and the remotes an entry may name are the ones
+// the image configures as system remotes, where a `--user` install cannot
+// resolve a ref.
+//
+// An empty list is a no-op: flatpak refuses an install with no ref, so
+// the caller must never reach it.
+func InstallManyRemote(remote string, appIDs []string) error {
+	if len(appIDs) == 0 {
+		return nil
+	}
+
+	args := []string{"install", "-y", "--system", remote}
+	args = append(args, appIDs...)
+
+	_, err := runFlatpakCommand(args...)
+	return err
+}
+
 // Uninstall removes a Flatpak application
 func Uninstall(appID string, user bool) error {
 	args := []string{"uninstall", "-y"}

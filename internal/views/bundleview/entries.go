@@ -19,6 +19,9 @@ const (
 	SourceBrewTap = "Brew Tap"
 	// SourceFlathub is a Flatpak application from the Flathub remote.
 	SourceFlathub = "Flathub"
+	// SourceFlatPark is a Flatpak application from the FlatPark remote
+	// the Bluefin-family images ship as a system remote.
+	SourceFlatPark = "FlatPark"
 	// SourceAppStore is an App Store application.
 	SourceAppStore = "the App Store"
 	// SourceVSCode is a VS Code extension.
@@ -28,6 +31,37 @@ const (
 // FlathubRemote is the remote Flatpak reports for an application installed
 // from Flathub.
 const FlathubRemote = "flathub"
+
+// FlatParkRemote is the remote Flatpak reports for an application
+// installed from FlatPark.
+const FlatParkRemote = "flatpark"
+
+// FlatpakSource maps the remote a flatpak entry names onto the source
+// vocabulary. An empty remote is upstream brew bundle's Flathub default,
+// as is a literal "flathub"; a remote the vocabulary has no word for
+// yields "", so a row carries no invented label.
+func FlatpakSource(remote string) string {
+	switch remote {
+	case "", FlathubRemote:
+		return SourceFlathub
+	case FlatParkRemote:
+		return SourceFlatPark
+	default:
+		return ""
+	}
+}
+
+// FlatpakEntryInstalled reports whether a collection's flatpak entry is
+// already on the system: an application of the id is present and it came
+// from the remote the entry names — the comparison `brew bundle` makes
+// for its flatpak entries, so an app installed from another remote reads
+// as not installed. An entry without a remote names the Flathub default.
+func FlatpakEntryInstalled(entryRemote, origin string) bool {
+	if entryRemote == "" {
+		entryRemote = FlathubRemote
+	}
+	return origin == entryRemote
+}
 
 // ContentsSource returns the source a collection entry comes from, derived
 // from the entry's kind and the shape of its token.
@@ -42,7 +76,7 @@ func ContentsSource(item homebrew.BundleItem) string {
 		}
 		return SourceHomebrew
 	case homebrew.BundleItemFlatpak:
-		return SourceFlathub
+		return FlatpakSource(item.Remote)
 	case homebrew.BundleItemMas:
 		return SourceAppStore
 	case homebrew.BundleItemVSCode:
@@ -72,10 +106,7 @@ func ObservedSource(kind homebrew.BundleItemKind, observed string) string {
 			return SourceBrewTap
 		}
 	case homebrew.BundleItemFlatpak:
-		if observed == FlathubRemote {
-			return SourceFlathub
-		}
-		return ""
+		return FlatpakSource(observed)
 	default:
 		return ""
 	}
@@ -255,10 +286,14 @@ type InstallPlan struct {
 	// which keeps the tap and trust declarations the file carries.
 	BundlePaths []string
 	// Formulae, Casks and Flatpaks are the individual installs of a
-	// partially selected collection.
-	Formulae []string
-	Casks    []string
-	Flatpaks []string
+	// partially selected collection. Flatpaks are the entries that did
+	// not pin a remote (upstream brew bundle's Flathub default);
+	// RemoteFlatpaks batches the ones that did, one transaction per
+	// remote.
+	Formulae       []string
+	Casks          []string
+	Flatpaks       []string
+	RemoteFlatpaks map[string][]string
 	// Pending counts the entries the plan installs: the entries that are
 	// checked and not already on the system.
 	Pending int
@@ -266,7 +301,8 @@ type InstallPlan struct {
 
 // Empty reports whether the plan asks for nothing.
 func (p InstallPlan) Empty() bool {
-	return len(p.BundlePaths) == 0 && len(p.Formulae) == 0 && len(p.Casks) == 0 && len(p.Flatpaks) == 0
+	return len(p.BundlePaths) == 0 && len(p.Formulae) == 0 && len(p.Casks) == 0 &&
+		len(p.Flatpaks) == 0 && len(p.RemoteFlatpaks) == 0
 }
 
 // PlanInstall derives what a collection's selection installs.
@@ -282,15 +318,16 @@ func PlanInstall(entries []EntryState, memberPaths []string) InstallPlan {
 	selections := make([]Selection, 0, len(entries))
 	var pending []EntryState
 	type entryKey struct {
-		kind homebrew.BundleItemKind
-		name string
+		kind   homebrew.BundleItemKind
+		name   string
+		remote string
 	}
 	seenPending := make(map[entryKey]bool, len(entries))
 	for _, entry := range entries {
 		selectable := Selectable(entry.Item.Kind)
 		selections = append(selections, Selection{Selectable: selectable, Checked: entry.Checked})
 		if selectable && entry.Checked && !entry.Installed {
-			key := entryKey{kind: entry.Item.Kind, name: entry.Item.Name}
+			key := entryKey{kind: entry.Item.Kind, name: entry.Item.Name, remote: entry.Item.Remote}
 			if !seenPending[key] {
 				seenPending[key] = true
 				pending = append(pending, entry)
@@ -315,7 +352,14 @@ func PlanInstall(entries []EntryState, memberPaths []string) InstallPlan {
 		case homebrew.BundleItemCask:
 			plan.Casks = append(plan.Casks, entry.Item.Name)
 		case homebrew.BundleItemFlatpak:
-			plan.Flatpaks = append(plan.Flatpaks, entry.Item.Name)
+			if entry.Item.Remote == "" || entry.Item.Remote == FlathubRemote {
+				plan.Flatpaks = append(plan.Flatpaks, entry.Item.Name)
+				continue
+			}
+			if plan.RemoteFlatpaks == nil {
+				plan.RemoteFlatpaks = make(map[string][]string)
+			}
+			plan.RemoteFlatpaks[entry.Item.Remote] = append(plan.RemoteFlatpaks[entry.Item.Remote], entry.Item.Name)
 		}
 	}
 	plan.Pending = len(pending)

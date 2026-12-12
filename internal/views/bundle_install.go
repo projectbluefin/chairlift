@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/projectbluefin/chairlift/internal/dryrun"
@@ -167,7 +169,12 @@ func (i bundleInventory) lookup(item homebrew.BundleItem) (installed bool, sourc
 		if !ok {
 			return false, "", true
 		}
-		return true, origin, true
+		// A flatpak entry names the remote it wants the application from
+		// (upstream brew bundle's Flathub default); the entry counts as
+		// installed only when the observed origin is that remote — the
+		// same comparison brew bundle makes — so a copy of the app from
+		// another remote reads as not installed.
+		return bundleview.FlatpakEntryInstalled(item.Remote, origin), origin, true
 	default:
 		return false, "", true
 	}
@@ -444,7 +451,17 @@ func installBundleEntries(item *bundleItemRow, plan bundleview.InstallPlan, outc
 	if err := homebrew.InstallMany(plan.Casks, true); err != nil {
 		return err
 	}
-	return flatpak.InstallMany(plan.Flatpaks)
+	if err := flatpak.InstallMany(plan.Flatpaks); err != nil {
+		return err
+	}
+	// One transaction per named remote, in a deterministic order so the
+	// progress text reads the same on every run.
+	for _, remote := range slices.Sorted(maps.Keys(plan.RemoteFlatpaks)) {
+		if err := flatpak.InstallManyRemote(remote, plan.RemoteFlatpaks[remote]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // prepareBundleEntry makes one tap-qualified entry installable and records
