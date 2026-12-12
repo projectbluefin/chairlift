@@ -121,7 +121,7 @@ unattended-update switch is `updates_page.automatic_updates_group`.
 - `flatpak_updates_group`: Available Flatpak application updates (user and system)
 - `brew_updates_group`: Homebrew package updates and outdated packages, plus the Docker engine when turning on Docker installed it from Homebrew bottles
 - `brew_trust_group`: Untrusted Homebrew taps with installed packages (Homebrew 6 tap trust); only shown when there is something to trust
-- `channel_group`: Release channel and graphics-driver switching. Both replace the operating system and require a restart, so they sit with updates. Shown only when `/usr/share/ublue-os/image-info.json` is present
+- `channel_group`: Release channel and graphics-driver switching. Both replace the operating system and require a restart, so they sit with updates. Shown only when `/usr/share/ublue-os/image-info.json` is present. Downstream images add their own stable/testing pairs through a `channels.yml` table at `/etc/chairlift/channels.yml` or `/usr/share/chairlift/channels.yml`; see [`channels.example.yml`](channels.example.yml)
 - `bootc_status_group`: Compact system-version readout, with build identifiers behind a details row (when available)
 
 ### Applications Page (`applications_page`)
