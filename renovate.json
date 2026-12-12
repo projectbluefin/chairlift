@@ -68,6 +68,15 @@
       "matchFileNames": [".github/workflows/release.yml"],
       "additionalBranchPrefix": "human-merge-paths-",
       "automerge": false
+    },
+    {
+      "description": "Keep golangci/golangci-lint version updates together across release.yml and test.yml. The combined PR still changes a human-merge path, so Renovate leaves it for a person instead of automerging it.",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-releases"],
+      "matchPackageNames": ["golangci/golangci-lint"],
+      "groupName": "golangci-lint",
+      "additionalBranchPrefix": "",
+      "automerge": false
     }
   ]
 }
