@@ -188,11 +188,11 @@ func Load(ctx context.Context) (State, error) {
 		return State{}, err
 	}
 
-	// A gaming image defaults to the Open Gaming Collective's mark. This is
-	// read here rather than baked in so that switching images adopts the new
-	// default at the next load, without touching a selection the user made
-	// for themselves.
-	gaming := detectGaming()
+	// The panel default depends on the booted image; see DefaultFoundationID.
+	// It is read here rather than baked in so that switching images adopts
+	// the new default at the next load, without touching a selection the
+	// user made for themselves.
+	panelDefault := DefaultFoundationID(detectImage())
 
 	s := State{
 		AppGridEnabled: parseBool(values[KeyAppGridEnabled]),
@@ -200,7 +200,7 @@ func Load(ctx context.Context) (State, error) {
 		AppGridCustom:  values[KeyAppGridCustom],
 
 		PanelEnabled:   parseBool(values[KeyPanelEnabled]),
-		PanelID:        resolveID(values[KeyPanelID], gaming),
+		PanelID:        resolveID(values[KeyPanelID], panelDefault),
 		PanelCustom:    values[KeyPanelCustom],
 		PanelRotate:    parseBool(values[KeyPanelRotate]),
 		SavedPanelIcon: values[KeySavedPanelIcon],
@@ -217,26 +217,30 @@ func Load(ctx context.Context) (State, error) {
 }
 
 // resolveID repairs a foundation selection, falling back to this machine's
-// default for any value that is neither a shipped foundation nor the custom
-// sentinel.
-func resolveID(raw string, gaming bool) string {
+// default (fallback) for any value that is neither a shipped foundation nor
+// the custom sentinel.
+func resolveID(raw, fallback string) string {
 	if raw == CustomID {
 		return raw
 	}
 	if _, ok := Lookup(raw); !ok {
-		return DefaultFoundationID(gaming)
+		return fallback
 	}
 	return raw
 }
 
-// detectGaming is an injection seam for the image probe, so the gaming
-// default is testable on any host rather than only on a gaming one.
+// detectImage is an injection seam for the image probe, so the per-image
+// panel default is testable on any host rather than only on the image itself.
 //
-// A host with no ublue-os descriptor is simply not a gaming image, which is
-// the same answer the error path needs.
-var detectGaming = func() bool {
+// A host with no ublue-os descriptor is an ordinary image: the zero Info is
+// neither a gaming image nor any named variant, which is the same answer the
+// error path needs.
+var detectImage = func() imageinfo.Info {
 	info, err := imageinfo.Detect()
-	return err == nil && info.IsGaming()
+	if err != nil {
+		return imageinfo.Info{}
+	}
+	return info
 }
 
 // resolveCNCFID repairs a dock selection, falling back to the default

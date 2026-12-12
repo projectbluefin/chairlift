@@ -16,6 +16,7 @@ import (
 
 	"github.com/projectbluefin/chairlift/internal/deskenv"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 )
 
 // fakeCommands replaces the external-call seam with a recorder, so the
@@ -1024,10 +1025,10 @@ func TestUserValueDetectsARealOverride(t *testing.T) {
 // TestGamingImageDefaultsToTheOpenGamingCollective asserts a gaming image
 // adopts the collective's mark, and that an ordinary image does not.
 func TestGamingImageDefaultsToTheOpenGamingCollective(t *testing.T) {
-	if got := DefaultFoundationID(true); got != GamingDefaultID {
+	if got := DefaultFoundationID(gamingImage); got != GamingDefaultID {
 		t.Errorf("gaming default = %q, want %q", got, GamingDefaultID)
 	}
-	if got := DefaultFoundationID(false); got != DefaultID {
+	if got := DefaultFoundationID(ordinaryImage); got != DefaultID {
 		t.Errorf("ordinary default = %q, want %q", got, DefaultID)
 	}
 	for _, id := range []string{GamingDefaultID, DefaultID} {
@@ -1037,17 +1038,36 @@ func TestGamingImageDefaultsToTheOpenGamingCollective(t *testing.T) {
 	}
 }
 
+// TestBazziteDefaultsToItsOwnMark pins the panel default on Bazzite.
+//
+// Bazzite is a gaming image, so before issue #1031 it fell into the Open
+// Gaming Collective default unnoticed. The rule the gaming default rests on
+// is "show whose work the image ships", and on Bazzite that is Bazzite, whose
+// mark the catalog already carries. Both desktop editions are covered because
+// they are classified by different image names.
+func TestBazziteDefaultsToItsOwnMark(t *testing.T) {
+	const want = "bazzite"
+	if _, ok := Lookup(want); !ok {
+		t.Fatalf("%q is not in the catalog", want)
+	}
+	for name, image := range map[string]imageinfo.Info{"KDE": bazziteKDE, "GNOME": bazziteGNOME} {
+		if got := DefaultFoundationID(image); got != want {
+			t.Errorf("Bazzite %s default = %q, want %q", name, got, want)
+		}
+	}
+}
+
 // TestADeliberateSelectionSurvivesOnAGamingImage asserts the gaming default
 // applies only where the user has not chosen: adopting a new default must
 // never overwrite a mark someone picked.
 func TestADeliberateSelectionSurvivesOnAGamingImage(t *testing.T) {
-	if got := resolveID("rust", true); got != "rust" {
+	if got := resolveID("rust", GamingDefaultID); got != "rust" {
 		t.Errorf("resolveID kept %q, want the user's own selection", got)
 	}
-	if got := resolveID("", true); got != GamingDefaultID {
+	if got := resolveID("", GamingDefaultID); got != GamingDefaultID {
 		t.Errorf("unset selection on a gaming image = %q, want %q", got, GamingDefaultID)
 	}
-	if got := resolveID("retired-foundation", false); got != DefaultID {
+	if got := resolveID("retired-foundation", DefaultID); got != DefaultID {
 		t.Errorf("stale selection = %q, want %q", got, DefaultID)
 	}
 }
@@ -1117,14 +1137,16 @@ func TestLoadAppliesTheGamingDefaultForTheBootedImage(t *testing.T) {
 
 	for _, tc := range []struct {
 		name   string
-		gaming bool
+		image  imageinfo.Info
 		chosen string
 		want   string
 	}{
-		{"fresh gaming image", true, "", GamingDefaultID},
-		{"fresh ordinary image", false, "", DefaultID},
-		{"explicit CNCF on gaming image", true, "cncf", "cncf"},
-		{"explicit custom on gaming image", true, CustomID, CustomID},
+		{"fresh gaming image", gamingImage, "", GamingDefaultID},
+		{"fresh ordinary image", ordinaryImage, "", DefaultID},
+		{"explicit CNCF on gaming image", gamingImage, "cncf", "cncf"},
+		{"explicit custom on gaming image", gamingImage, CustomID, CustomID},
+		{"fresh Bazzite image", bazziteKDE, "", "bazzite"},
+		{"explicit CNCF on Bazzite", bazziteKDE, "cncf", "cncf"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := newFakeCommands(t)
@@ -1136,9 +1158,7 @@ func TestLoadAppliesTheGamingDefaultForTheBootedImage(t *testing.T) {
 			}
 			fake.reply["gsettings list-recursively"] = reply
 
-			original := detectGaming
-			detectGaming = func() bool { return tc.gaming }
-			t.Cleanup(func() { detectGaming = original })
+			useImage(t, tc.image)
 
 			state, err := Load(context.Background())
 			if err != nil {

@@ -29,11 +29,9 @@ func rotateState(t *testing.T, values map[string]string) *fakeCommands {
 	}
 	f.reply["gsettings list-recursively "+SchemaID] = b.String()
 
-	// The gaming probe reads the booted image's descriptor, which a test host
+	// The image probe reads the booted image's descriptor, which a test host
 	// does not have; pin it so the panel default is the ordinary one.
-	originalGaming := detectGaming
-	detectGaming = func() bool { return false }
-	t.Cleanup(func() { detectGaming = originalGaming })
+	useImage(t, ordinaryImage)
 
 	useTempDataHome(t)
 	return f

@@ -465,9 +465,9 @@ On GNOME, **Top Bar Icon** puts a foundation's logo in the top bar:
 CNCF, the Linux Foundation, GNOME, freedesktop.org, Apache, Rust, Universal
 Blue, Bazzite, Aurora, the Open Gaming Collective, ASUS, or Framework. ASUS
 shows the Republic of Gamers eye. This section is omitted
-on Plasma, which has no corresponding top-bar surface. On a gaming image the
-collective's logo is the one you start with, since that is whose work the
-image ships — pick any other and it stays picked.
+on Plasma, which has no corresponding top-bar surface. The logo you start with
+is whose work the image ships: on a gaming image it is the collective's, and on
+Bazzite it is Bazzite's own — pick any other and it stays picked.
 Apache uses the foundation's current official oak-leaf logo, shown in monochrome
 like the other symbolic choices.
 
