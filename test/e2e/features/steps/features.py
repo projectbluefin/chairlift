@@ -834,15 +834,38 @@ def step_printer_rows_off(context):
 PRINTER_USB_ROW_TITLE = "USB Printer"
 
 
+def _usb_pickers(context):
+    groups = _groups(context, PRINTERS_GROUP)
+    assert groups, f"no {PRINTERS_GROUP!r} group on the Features page"
+    return atspi.find_all(
+        groups[0], lambda n: atspi.name(n) == PRINTER_USB_ROW_TITLE
+    )
+
+
 @then("the Printers group shows no USB Printer picker")
 def step_no_usb_picker(context):
     # Each family's picker is built with the group, before the "printers group
     # built" log line, and shows only while its driver is on (#1025). With
     # every family off, none of the four may be showing.
-    groups = _groups(context, PRINTERS_GROUP)
-    assert groups, f"no {PRINTERS_GROUP!r} group on the Features page"
-    pickers = atspi.find_all(groups[0], lambda n: atspi.name(n) == PRINTER_USB_ROW_TITLE)
-    assert not pickers, f"a {PRINTER_USB_ROW_TITLE!r} picker is showing while every driver is off: {atspi.describe(pickers)}"
+    pickers = _usb_pickers(context)
+    assert not pickers, (
+        f"a {PRINTER_USB_ROW_TITLE!r} picker is showing while every driver "
+        f"is off: {atspi.describe(pickers)}"
+    )
+
+
+@then('only the "{row}" row shows a USB Printer picker')
+def step_only_usb_picker_for_row(context, row):
+    pickers = _usb_pickers(context)
+    assert len(pickers) == 1, (
+        f"expected only {row!r} to show a {PRINTER_USB_ROW_TITLE!r} picker, "
+        f"found {len(pickers)}: {atspi.describe(pickers)}"
+    )
+    description = atspi.description(pickers[0])
+    assert description == row, (
+        f"the visible {PRINTER_USB_ROW_TITLE!r} picker belongs to "
+        f"{description!r}, not {row!r}"
+    )
 
 
 @then("no printer quadlet was written")
