@@ -838,7 +838,9 @@ def _usb_pickers(context):
     groups = _groups(context, PRINTERS_GROUP)
     assert groups, f"no {PRINTERS_GROUP!r} group on the Features page"
     return atspi.find_all(
-        groups[0], lambda n: atspi.name(n) == PRINTER_USB_ROW_TITLE
+        groups[0],
+        lambda n: atspi.role(n) == "combo box"
+        and atspi.name(n) == PRINTER_USB_ROW_TITLE,
     )
 
 
@@ -861,10 +863,29 @@ def step_only_usb_picker_for_row(context, row):
         f"expected only {row!r} to show a {PRINTER_USB_ROW_TITLE!r} picker, "
         f"found {len(pickers)}: {atspi.describe(pickers)}"
     )
-    description = atspi.description(pickers[0])
-    assert description == row, (
-        f"the visible {PRINTER_USB_ROW_TITLE!r} picker belongs to "
-        f"{description!r}, not {row!r}"
+
+    # Adw.ComboRow also publishes its same-named title as a child label, so
+    # match the control role above. In the PreferencesGroup's accessible list
+    # each USB row follows its driver's switch row; the preceding switch row
+    # therefore identifies this picker's family.
+    group = _groups(context, PRINTERS_GROUP)[0]
+    nodes = list(atspi.search_nodes(group))
+    picker_index = next(
+        i
+        for i, node in enumerate(nodes)
+        if atspi.role(node) == "combo box"
+        and atspi.name(node) == PRINTER_USB_ROW_TITLE
+    )
+    family_rows = [
+        node
+        for node in nodes[:picker_index]
+        if atspi.role(node) in atspi.ROW_ROLES
+        and atspi.find_all(node, lambda child: atspi.role(child) == "switch")
+    ]
+    owner = atspi.label_text(family_rows[-1]) if family_rows else ""
+    assert owner == row, (
+        f"the visible {PRINTER_USB_ROW_TITLE!r} picker follows "
+        f"{owner!r}, not {row!r}"
     )
 
 
