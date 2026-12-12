@@ -830,6 +830,21 @@ def step_printer_rows_off(context):
     assert len(got) == len(want), f"Printers group rows {got} != {want}"
 
 
+# pageview.PrinterUSBRowTitle.
+PRINTER_USB_ROW_TITLE = "USB Printer"
+
+
+@then("the Printers group shows no USB Printer picker")
+def step_no_usb_picker(context):
+    # Each family's picker is built with the group, before the "printers group
+    # built" log line, and shows only while its driver is on (#1025). With
+    # every family off, none of the four may be showing.
+    groups = _groups(context, PRINTERS_GROUP)
+    assert groups, f"no {PRINTERS_GROUP!r} group on the Features page"
+    pickers = atspi.find_all(groups[0], lambda n: atspi.name(n) == PRINTER_USB_ROW_TITLE)
+    assert not pickers, f"a {PRINTER_USB_ROW_TITLE!r} picker is showing while every driver is off: {atspi.describe(pickers)}"
+
+
 @then("no printer quadlet was written")
 def step_no_quadlet(context):
     directory = quadlet_dir(context)

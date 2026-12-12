@@ -34,8 +34,10 @@ action.
 
 ## USB printer passthrough
 
-Each family row has a **USB Printer** picker: "No USB printer" or one of the
-connected printers, named by the maker and model it reports. The choice is saved
+Each family row has a **USB Printer** picker under it, shown only while that
+family is on: "No USB printer" or one of the connected printers, named by the
+maker and model it reports. Turning the family off hides the picker and keeps
+the saved choice. The choice is saved
 as the printer's stable identity — USB vendor ID, product ID and serial number —
 in the `usb-printers` key of the `io.projectbluefin.chairlift.printers`
 GSettings schema, keyed by family. A device path such as
