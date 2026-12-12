@@ -1008,6 +1008,34 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Then xdg-open was asked to open "http://localhost:18010/"
     And the action journal is empty
 
+  @stub.printers-running @stub.features-gaming-none
+  Scenario Outline: Only a running printer family shows its USB Printer picker
+    Given ChairLift is running
+    When I open the "Features" page
+    Then the switch in the "<row>" row is on
+    And only the "<row>" row shows a USB Printer picker
+    And the action journal is empty
+
+    @env.CHAIRLIFT_PRINTER_RUNNING=ghostscript
+    Examples: Ghostscript is on
+      | row                  |
+      | Ghostscript Printers |
+
+    @env.CHAIRLIFT_PRINTER_RUNNING=ps
+    Examples: PostScript is on
+      | row                 |
+      | PostScript Printers |
+
+    @env.CHAIRLIFT_PRINTER_RUNNING=hplip
+    Examples: HPLIP is on
+      | row                |
+      | HP Printers (HPLIP) |
+
+    @env.CHAIRLIFT_PRINTER_RUNNING=gutenprint
+    Examples: Gutenprint is on
+      | row                 |
+      | Gutenprint Printers |
+
   @env.CHAIRLIFT_CAPABILITIES=image-descriptor,flatpak,brew,bootc-stage @stub.features-gaming-none
   Scenario: Without Podman the Printers group is explained on Help, not shown
     Given ChairLift is running
