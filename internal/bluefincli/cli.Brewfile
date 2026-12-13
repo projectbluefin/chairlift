@@ -1,4 +1,6 @@
 # Bluefin CLI: ChairLift's curated terminal tools.
+tap "projectbluefin/tap", trusted: { formula: ["gnomad", "tinty"] }
+
 brew "bat"
 brew "chezmoi"
 brew "direnv"
@@ -6,6 +8,7 @@ brew "dysk"
 brew "eza"
 brew "fd"
 brew "gh"
+brew "projectbluefin/tap/gnomad"
 brew "podman-tui"
 brew "ripgrep"
 brew "tealdeer"

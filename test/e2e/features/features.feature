@@ -22,6 +22,9 @@ Feature: Features page — Developer Mode, WSL Mode, Docker, Game Mode, Printers
     Given ChairLift is running
     When I open the "Features" page
     Then the switch in the "Bluefin CLI" row is off
+    When I expand the "Bluefin CLI" row with the keyboard
+    Then I see "projectbluefin/tap/gnomad"
+    And Homebrew was never asked to "bundle install"
     When I toggle the switch in the "Bluefin CLI" row
     Then the application log contains "[DRY-RUN] Would enable Bluefin CLI for Bash"
     And the switch in the "Bluefin CLI" row is off

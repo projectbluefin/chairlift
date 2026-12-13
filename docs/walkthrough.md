@@ -223,8 +223,9 @@ and reboot warning remains explicit. Your Flatpaks stay untouched in both
 directions, including apps installed by older releases.
 
 **Bluefin CLI** in **Terminal** is one switch for the Bash terminal experience.
-It installs command-line tools (including `ugrep`), enables Starship, zoxide,
-direnv and mise, and provides eza/bat/ug aliases. Expand it to inspect the tools.
+It installs command-line tools such as `ugrep` and `gnomad`, enables Starship,
+zoxide, direnv and mise, and provides eza/bat/ug aliases. Expand it to inspect
+the tools. Run `gnomad` from a GNOME Wayland session to choose and apply themes.
 Chairlift owns the package definition and Bash scripts independently of the
 image. Turning it off removes managed Bash integration and keeps installed
 tools. Personal configuration is preserved; recognized legacy Common blocks
