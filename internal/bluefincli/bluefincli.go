@@ -143,8 +143,26 @@ func Status() (State, error) {
 		state.PackagesInstalled = installed(status)
 	}
 	err = errors.Join(problems...)
-	state.Enabled = state.Configured && state.PackagesInstalled && err == nil
+	ready := state.PackagesInstalled
+	if !ready && state.Configured && err == nil {
+		ready = previousManifestInstalled(p)
+	}
+	state.Enabled = state.Configured && ready && err == nil
 	return state, err
+}
+
+// previousManifestInstalled reports whether the manifest written by the last
+// Enable is fully installed. An upgrade can add packages to the embedded
+// manifest; users who already enabled the bundle keep the switch on instead of
+// seeing it fall off until they re-enable. Removed packages still fail here.
+func previousManifestInstalled(p locations) bool {
+	path := filepath.Join(p.dir, "cli.Brewfile")
+	info, err := regularFile(path)
+	if err != nil || info == nil || info.Size() == 0 {
+		return false
+	}
+	status, err := homebrew.BundleCheck(path)
+	return err == nil && installed(status)
 }
 
 func installed(status homebrew.BundleStatus) bool {

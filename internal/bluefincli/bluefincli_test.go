@@ -40,6 +40,7 @@ func newHost(t *testing.T) testHost {
 	t.Setenv("TEST_INSTALL_FAIL", "")
 	t.Setenv("TEST_CHECK_FAIL", "")
 	t.Setenv("TEST_UPDATE_AVAILABLE", "")
+	t.Setenv("TEST_NEW_PKG", "")
 	t.Setenv("TEST_TLDR_CACHE", filepath.Join(root, "tldr-pages"))
 	t.Setenv("TEST_TLDR_UPDATE_FAIL", "")
 	t.Setenv("BLING_SOURCED", "")
@@ -53,6 +54,9 @@ case "$1 $2" in
   '--prefix ') printf '%s\n' "$TEST_BREW_PREFIX" ;;
   'bundle check')
     [[ -z "$TEST_CHECK_FAIL" ]] || { echo 'check unavailable' >&2; exit 2; }
+	for arg in "$@"; do
+	  case "$arg" in --file=*) [[ -z "$TEST_NEW_PKG" ]] || ! grep -q -- "$TEST_NEW_PKG" "${arg#--file=}" || exit 1 ;; esac
+	done
 	[[ -f "$TEST_INSTALLED" ]] || exit 1
 	[[ -z "$TEST_UPDATE_AVAILABLE" || "$*" == *--no-upgrade* ]] ;;
   'bundle install')
@@ -668,5 +672,28 @@ func TestBashPrefersCuratedToolsOverSystemDefaults(t *testing.T) {
 	out := runBash(t, h, "export PATH="+quoteBash(path)+`; source "$HOME/.bashrc"; tldr --list --no-auto-update`)
 	if out != "bash\ntar\n" {
 		t.Fatalf("curated tldr could not read setup's cached pages: %q", out)
+	}
+}
+
+func TestStatusKeepsEnabledWhenUpgradeAddsPackages(t *testing.T) {
+	h := newHost(t)
+	if err := Enable(); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an earlier release: the stored manifest lacks a package that the
+	// embedded manifest now requires.
+	writeTestFile(t, filepath.Join(h.assets(), "cli.Brewfile"), "brew \"jq\"\n", 0o644)
+	t.Setenv("TEST_NEW_PKG", "gnomad")
+	state, err := Status()
+	if err != nil || !state.Enabled || !state.Configured {
+		t.Fatalf("upgrade turned the switch off: %+v %v", state, err)
+	}
+	// Packages removed from the previously enabled set still read as not ready.
+	if err := os.Remove(h.installed); err != nil {
+		t.Fatal(err)
+	}
+	state, err = Status()
+	if err != nil || state.Enabled || !state.Configured {
+		t.Fatalf("missing packages still enabled: %+v %v", state, err)
 	}
 }
