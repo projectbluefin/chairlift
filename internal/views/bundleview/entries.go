@@ -94,6 +94,9 @@ func ObservedSource(kind homebrew.BundleItemKind, observed string) string {
 			return SourceBrewTap
 		}
 	case homebrew.BundleItemFlatpak:
+		if observed == "" {
+			return ""
+		}
 		return FlatpakSource(observed)
 	default:
 		return ""
@@ -306,16 +309,15 @@ func PlanInstall(entries []EntryState, memberPaths []string) InstallPlan {
 	selections := make([]Selection, 0, len(entries))
 	var pending []EntryState
 	type entryKey struct {
-		kind   homebrew.BundleItemKind
-		name   string
-		remote string
+		kind homebrew.BundleItemKind
+		name string
 	}
 	seenPending := make(map[entryKey]bool, len(entries))
 	for _, entry := range entries {
 		selectable := Selectable(entry.Item.Kind)
 		selections = append(selections, Selection{Selectable: selectable, Checked: entry.Checked})
 		if selectable && entry.Checked && !entry.Installed {
-			key := entryKey{kind: entry.Item.Kind, name: entry.Item.Name, remote: entry.Item.Remote}
+			key := entryKey{kind: entry.Item.Kind, name: entry.Item.Name}
 			if !seenPending[key] {
 				seenPending[key] = true
 				pending = append(pending, entry)

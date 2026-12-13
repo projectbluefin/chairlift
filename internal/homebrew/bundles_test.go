@@ -213,6 +213,7 @@ func TestBundleContentsReadsTheRemoteOfAFlatpakEntry(t *testing.T) {
 	path := writeBundleFile(t, dir, "remote.Brewfile", "# agentic tools\n"+
 		`flatpak "ai.jan.Jan"`+"\n"+
 		`flatpak "com.nousresearch.hermes-light", remote: "flatpark"`+"\n"+
+		`flatpak "com.example.Commented", remote: "flatpark" # Hermes`+"\n"+
 		`cask 'zed'`+"\n"+
 		`flatpak 'org.example.SingleQuoted', remote: 'flathub'`+"\n")
 
@@ -226,6 +227,7 @@ func TestBundleContentsReadsTheRemoteOfAFlatpakEntry(t *testing.T) {
 	want := []BundleItem{
 		{Name: "ai.jan.Jan", Kind: BundleItemFlatpak},
 		{Name: "com.nousresearch.hermes-light", Kind: BundleItemFlatpak, Remote: "flatpark"},
+		{Name: "com.example.Commented", Kind: BundleItemFlatpak, Remote: "flatpark"},
 		{Name: "zed", Kind: BundleItemCask},
 		{Name: "org.example.SingleQuoted", Kind: BundleItemFlatpak, Remote: "flathub"},
 	}

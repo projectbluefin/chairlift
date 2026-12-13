@@ -67,6 +67,9 @@ func TestObservedSourceRefinesTheStaticShape(t *testing.T) {
 	if got := ObservedSource(homebrew.BundleItemCask, "ublue-os/tap"); got != SourceBrewTap {
 		t.Errorf("ObservedSource(tap) = %q, want %q", got, SourceBrewTap)
 	}
+	if got := ObservedSource(homebrew.BundleItemFlatpak, ""); got != "" {
+		t.Errorf("ObservedSource(empty flatpak) = %q, want no source", got)
+	}
 	if got := ObservedSource(homebrew.BundleItemFlatpak, "flathub"); got != SourceFlathub {
 		t.Errorf("ObservedSource(flathub) = %q, want %q", got, SourceFlathub)
 	}
@@ -342,6 +345,22 @@ func TestPlanInstallDeduplicatesMergedCollectionsByKindAndName(t *testing.T) {
 			}
 		} else if len(plan.BundlePaths) != 0 || len(plan.Casks) != 1 || len(plan.Formulae) != 1 {
 			t.Errorf("plan = %+v, want one batched token per kind", plan)
+		}
+	}
+}
+
+func TestPlanInstallDeduplicatesFlatpaksAcrossRemotes(t *testing.T) {
+	for _, secondRemote := range []string{FlathubRemote, FlatParkRemote} {
+		entries := []EntryState{
+			{Item: homebrew.BundleItem{Name: "ai.jan.Jan", Kind: homebrew.BundleItemFlatpak}, Checked: true},
+			{Item: homebrew.BundleItem{Name: "ai.jan.Jan", Kind: homebrew.BundleItemFlatpak, Remote: secondRemote}, Checked: true},
+		}
+		plan := PlanInstall(entries, nil)
+		if plan.Pending != 1 {
+			t.Errorf("secondRemote=%q: Pending = %d, want 1", secondRemote, plan.Pending)
+		}
+		if len(plan.Flatpaks) != 1 || len(plan.RemoteFlatpaks) != 0 {
+			t.Errorf("secondRemote=%q: plan = %+v, want one default flatpak install", secondRemote, plan)
 		}
 	}
 }

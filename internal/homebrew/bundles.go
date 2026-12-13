@@ -330,20 +330,12 @@ var imageShippedFlatpakRemotes = map[string]bool{
 }
 
 // safeFlatpakRemote reports whether a flatpak directive's trailing options
-// stay within the closed literal subset: none at all, or a single
-// `remote:` naming one of the image-shipped remotes. Anything else forbids
-// the whole-file install path.
+// stay within the closed literal subset: a single `remote:` naming one of
+// the image-shipped remotes (optionally followed by a trailing comment).
+// Anything else forbids the whole-file install path.
 func safeFlatpakRemote(tail string) bool {
-	rest, hasOptions := strings.CutPrefix(tail, ",")
-	if !hasOptions {
-		return false
-	}
-	option, value, ok := strings.Cut(strings.TrimSpace(rest), ":")
-	if !ok || strings.TrimSpace(option) != "remote" {
-		return false
-	}
-	remote, trailing, ok := bundleEntryToken(strings.TrimSpace(value))
-	return ok && trailing == "" && imageShippedFlatpakRemotes[remote]
+	_, ok := flatpakRemoteOption(tail)
+	return ok
 }
 
 // flatpakRemoteOption reads a flatpak directive's `remote:` option when the
@@ -352,12 +344,18 @@ func safeFlatpakRemote(tail string) bool {
 // that exact form, so a line the subset rejects never contributes one to
 // the entries.
 func flatpakRemoteOption(tail string) (string, bool) {
-	if tail == "" || !safeFlatpakRemote(tail) {
+	rest, hasOptions := strings.CutPrefix(tail, ",")
+	if !hasOptions {
 		return "", false
 	}
-	_, rest, _ := strings.Cut(tail, ",")
-	_, value, _ := strings.Cut(strings.TrimSpace(rest), ":")
-	remote, _, _ := bundleEntryToken(strings.TrimSpace(value))
+	option, value, ok := strings.Cut(strings.TrimSpace(rest), ":")
+	if !ok || strings.TrimSpace(option) != "remote" {
+		return "", false
+	}
+	remote, trailing, ok := bundleEntryToken(strings.TrimSpace(value))
+	if !ok || (trailing != "" && !strings.HasPrefix(trailing, "#")) || !imageShippedFlatpakRemotes[remote] {
+		return "", false
+	}
 	return remote, true
 }
 
