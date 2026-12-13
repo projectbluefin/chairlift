@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -174,8 +175,8 @@ func TestEnableInstallsManifestBeforeActivatingAndPreservesPersonalConfiguration
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(installed) != 16 {
-		t.Fatalf("installed %d formulae, want curated 16", len(installed))
+	if len(installed) != 17 {
+		t.Fatalf("installed %d formulae, want curated 17", len(installed))
 	}
 	if !reflect.DeepEqual(installed, Items()) {
 		t.Fatalf("display and installed formulae disagree: %v / %v", Items(), installed)
@@ -185,12 +186,14 @@ func TestEnableInstallsManifestBeforeActivatingAndPreservesPersonalConfiguration
 			t.Fatalf("non-formula item installed: %+v", item)
 		}
 	}
-	foundUGrep := false
-	for _, item := range installed {
-		foundUGrep = foundUGrep || item.Name == "ugrep"
+	for _, name := range []string{"ugrep", "projectbluefin/tap/gnomad"} {
+		if !slices.Contains(installed, homebrew.BundleItem{Name: name, Kind: homebrew.BundleItemBrew}) {
+			t.Errorf("%s was not requested by the installed Brewfile", name)
+		}
 	}
-	if !foundUGrep {
-		t.Fatal("grep replacement was not installed")
+	const tap = `tap "projectbluefin/tap", trusted: { formula: ["gnomad", "tinty"] }`
+	if !slices.Contains(strings.Split(readTestFile(t, h.installed), "\n"), tap) {
+		t.Errorf("installed Brewfile does not scope trust to gnomad and tinty")
 	}
 	state, err := Status()
 	if err != nil || !state.Enabled || !state.Configured || !state.PackagesInstalled || state.Legacy {
