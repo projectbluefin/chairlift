@@ -688,6 +688,9 @@ func TestStatusKeepsEnabledWhenUpgradeAddsPackages(t *testing.T) {
 	if err != nil || !state.Enabled || !state.Configured {
 		t.Fatalf("upgrade turned the switch off: %+v %v", state, err)
 	}
+	if state.PackagesInstalled {
+		t.Fatalf("new embedded package reported installed: %+v", state)
+	}
 	// Packages removed from the previously enabled set still read as not ready.
 	if err := os.Remove(h.installed); err != nil {
 		t.Fatal(err)

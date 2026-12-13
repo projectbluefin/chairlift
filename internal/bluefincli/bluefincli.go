@@ -105,8 +105,12 @@ func (p locations) sourceLine() string {
 }
 
 // Status returns partial facts alongside errors; a failing Homebrew check or
-// missing owned payload can never turn into an enabled switch. The ephemeral
-// manifest checks the current embedded inventory, not an outdated disk copy.
+// missing owned payload can never turn into an enabled switch.
+// PackagesInstalled always reflects the current embedded inventory, checked
+// through an ephemeral manifest. When that check fails on a configured setup,
+// Enabled falls back to the manifest stored on disk by the last Enable, so an
+// upgrade that adds packages keeps the switch on while PackagesInstalled stays
+// false and the view can point out the new tools.
 func Status() (State, error) {
 	var state State
 	p, err := paths()

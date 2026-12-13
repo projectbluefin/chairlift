@@ -85,6 +85,8 @@ func (uh *UserHome) showBluefinCLIState() {
 			switch {
 			case dryrun.Enabled() && cli.setup.Selected != present:
 				cli.row.SetSubtitle("Preview mode — this setup makes no changes.")
+			case cli.state.Enabled && !cli.state.PackagesInstalled:
+				cli.row.SetSubtitle("Enabled for Bash. New tools are available; turn off and on to install them.")
 			case cli.state.Enabled:
 				cli.row.SetSubtitle("Enabled for Bash. Open a new Bash terminal for changes to take effect.")
 			case cli.state.Configured || cli.state.Legacy:
@@ -112,6 +114,8 @@ func (uh *UserHome) showBluefinCLIState() {
 		} else {
 			cli.row.SetSubtitle("Bash setup is incomplete. Turn on to repair it.")
 		}
+	case cli.state.Enabled && !cli.state.PackagesInstalled:
+		cli.row.SetSubtitle("Enabled for Bash. New tools are available; turn off and on to install them.")
 	case cli.state.Enabled:
 		cli.row.SetSubtitle("Enabled for Bash. Turning off keeps installed tools.")
 	case cli.state.Configured:
