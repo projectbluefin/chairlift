@@ -25,6 +25,8 @@ func TestContentsSourceFollowsTheTokenShape(t *testing.T) {
 		{"qualified official cask", homebrew.BundleItem{Name: "homebrew/cask/visual-studio-code", Kind: homebrew.BundleItemCask}, SourceHomebrew},
 		{"tap cask", homebrew.BundleItem{Name: "ublue-os/tap/goose-linux", Kind: homebrew.BundleItemCask}, SourceBrewTap},
 		{"flatpak", homebrew.BundleItem{Name: "app.drey.Damask", Kind: homebrew.BundleItemFlatpak}, SourceFlathub},
+		{"flatpak from flatpark", homebrew.BundleItem{Name: "com.nousresearch.hermes-light", Kind: homebrew.BundleItemFlatpak, Remote: FlatParkRemote}, SourceFlatPark},
+		{"flatpak from an unknown remote", homebrew.BundleItem{Name: "com.example.App", Kind: homebrew.BundleItemFlatpak, Remote: "mixtapes"}, ""},
 		{"app store", homebrew.BundleItem{Name: "497799835", Kind: homebrew.BundleItemMas}, SourceAppStore},
 		{"vs code", homebrew.BundleItem{Name: "ms-vscode-remote.remote-containers", Kind: homebrew.BundleItemVSCode}, SourceVSCode},
 	} {
@@ -65,8 +67,14 @@ func TestObservedSourceRefinesTheStaticShape(t *testing.T) {
 	if got := ObservedSource(homebrew.BundleItemCask, "ublue-os/tap"); got != SourceBrewTap {
 		t.Errorf("ObservedSource(tap) = %q, want %q", got, SourceBrewTap)
 	}
+	if got := ObservedSource(homebrew.BundleItemFlatpak, ""); got != "" {
+		t.Errorf("ObservedSource(empty flatpak) = %q, want no source", got)
+	}
 	if got := ObservedSource(homebrew.BundleItemFlatpak, "flathub"); got != SourceFlathub {
 		t.Errorf("ObservedSource(flathub) = %q, want %q", got, SourceFlathub)
+	}
+	if got := ObservedSource(homebrew.BundleItemFlatpak, "flatpark"); got != SourceFlatPark {
+		t.Errorf("ObservedSource(flatpark) = %q, want %q", got, SourceFlatPark)
 	}
 	// An observation the vocabulary has no word for falls back to the
 	// static shape rather than inventing a label.
@@ -221,6 +229,46 @@ func TestPlanInstallBatchesTheCheckedEntries(t *testing.T) {
 	}
 }
 
+// A flatpak entry that names an image-shipped remote installs through that
+// remote in its own transaction; the Flathub default keeps its own.
+func TestPlanInstallBatchesRemoteFlatpaksByRemote(t *testing.T) {
+	entries := []EntryState{
+		{Item: homebrew.BundleItem{Name: "gh", Kind: homebrew.BundleItemBrew}, Checked: false},
+		{Item: homebrew.BundleItem{Name: "app.drey.Damask", Kind: homebrew.BundleItemFlatpak}, Checked: true},
+		{Item: homebrew.BundleItem{Name: "com.nousresearch.hermes-light", Kind: homebrew.BundleItemFlatpak, Remote: FlatParkRemote}, Checked: true},
+	}
+	plan := PlanInstall(entries, []string{"/b/ai-tools.Brewfile"})
+	if len(plan.BundlePaths) != 0 {
+		t.Errorf("plan = %+v, want a partial install", plan)
+	}
+	if len(plan.Flatpaks) != 1 || plan.Flatpaks[0] != "app.drey.Damask" {
+		t.Errorf("flatpaks = %v, want the entry that names no remote", plan.Flatpaks)
+	}
+	if got := plan.RemoteFlatpaks[FlatParkRemote]; len(got) != 1 || got[0] != "com.nousresearch.hermes-light" {
+		t.Errorf("remote flatpaks = %v, want the flatpark entry", plan.RemoteFlatpaks)
+	}
+	if plan.Pending != 2 {
+		t.Errorf("Pending = %d, want the two checked entries", plan.Pending)
+	}
+}
+
+// Naming Flathub explicitly is the same install as naming no remote.
+func TestPlanInstallTreatsAnExplicitFlathubRemoteAsDefault(t *testing.T) {
+	entries := []EntryState{
+		{Item: homebrew.BundleItem{Name: "ai.jan.Jan", Kind: homebrew.BundleItemFlatpak, Remote: FlathubRemote}, Checked: true},
+	}
+	plan := PlanInstall(entries, nil)
+	if plan.Empty() {
+		t.Fatal("plan is empty, want one flatpak install")
+	}
+	if len(plan.Flatpaks) != 1 || plan.Flatpaks[0] != "ai.jan.Jan" {
+		t.Errorf("flatpaks = %v, want the default-remote transaction", plan.Flatpaks)
+	}
+	if len(plan.RemoteFlatpaks) != 0 {
+		t.Errorf("remote flatpaks = %v, want none", plan.RemoteFlatpaks)
+	}
+}
+
 // An entry that is already on the system is never installed again: its
 // checkbox is disabled, and installing it would only repeat work.
 func TestPlanInstallSkipsInstalledEntries(t *testing.T) {
@@ -297,6 +345,22 @@ func TestPlanInstallDeduplicatesMergedCollectionsByKindAndName(t *testing.T) {
 			}
 		} else if len(plan.BundlePaths) != 0 || len(plan.Casks) != 1 || len(plan.Formulae) != 1 {
 			t.Errorf("plan = %+v, want one batched token per kind", plan)
+		}
+	}
+}
+
+func TestPlanInstallDeduplicatesFlatpaksAcrossRemotes(t *testing.T) {
+	for _, secondRemote := range []string{FlathubRemote, FlatParkRemote} {
+		entries := []EntryState{
+			{Item: homebrew.BundleItem{Name: "ai.jan.Jan", Kind: homebrew.BundleItemFlatpak}, Checked: true},
+			{Item: homebrew.BundleItem{Name: "ai.jan.Jan", Kind: homebrew.BundleItemFlatpak, Remote: secondRemote}, Checked: true},
+		}
+		plan := PlanInstall(entries, nil)
+		if plan.Pending != 1 {
+			t.Errorf("secondRemote=%q: Pending = %d, want 1", secondRemote, plan.Pending)
+		}
+		if len(plan.Flatpaks) != 1 || len(plan.RemoteFlatpaks) != 0 {
+			t.Errorf("secondRemote=%q: plan = %+v, want one default flatpak install", secondRemote, plan)
 		}
 	}
 }

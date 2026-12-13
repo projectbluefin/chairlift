@@ -177,12 +177,21 @@ Observed qualified package names, taps and Flatpak origins determine installed
 state/source; failed inventory reads preserve that manager's known state.
 This does not add a Flatpak inventory group to Apps.
 
+A flatpak entry may pin one of the image's system remotes with a single
+literal `remote:` option (`flatpak "app.id", remote: "flatpark"`); anything
+that could point the system at a new repository — a URL remote, an unknown
+remote name, the `flatpak_remote` directive — stays outside the closed
+literal subset and forbids the whole-file path, and the per-entry path
+installs only from the remotes the image ships.
+
 Only a fully read, safe collection whose every entry is supported and checked
 may execute its Brewfiles through `brew bundle`. Unknown directives, arbitrary
 Ruby/options, truncation or read failures forbid that path. Otherwise only
 selected pending entries install, deduplicated and batched per manager;
-unsupported App Store/VS Code entries never execute implicitly. Flatpaks use
-the existing system Flathub remote. Monospace Fonts shares this entry-selection
+unsupported App Store/VS Code entries never execute implicitly. Flatpaks
+install from the remote their entry names — the Flathub default, or one of
+the image-shipped system remotes (Flathub, FlatPark). Monospace Fonts
+shares this entry-selection
 contract under Developer Mode, falling back to Apps when that group is disabled;
 setup navigation preserves choices without installing them. A failed install
 names each collection that did not finish and, when Homebrew distilled a

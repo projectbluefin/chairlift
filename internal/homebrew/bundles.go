@@ -208,6 +208,12 @@ type BundleItem struct {
 	Name        string
 	Kind        BundleItemKind
 	Description string
+	// Remote is the Flatpak remote a flatpak entry names for its install:
+	// empty for upstream brew bundle's Flathub default, or one of the
+	// remotes the image ships as a system remote (see
+	// imageShippedFlatpakRemotes). Entries of the other kinds never set
+	// it.
+	Remote string
 }
 
 // AvailableItems is the cap used by both the bundle scanner and the
@@ -248,7 +254,7 @@ func BundleContents(path string) ([]BundleItem, bool, error) {
 		if !safeBundleLine(scanner.Text()) {
 			safe = false
 		}
-		kind, name, ok := parseBundleItemLine(scanner.Text())
+		kind, name, remote, ok := parseBundleItemLine(scanner.Text())
 		if !ok {
 			continue
 		}
@@ -261,7 +267,7 @@ func BundleContents(path string) ([]BundleItem, bool, error) {
 			continue
 		}
 		bucket[name] = struct{}{}
-		items = append(items, BundleItem{Name: name, Kind: kind})
+		items = append(items, BundleItem{Name: name, Kind: kind, Remote: remote})
 	}
 	if err := scanner.Err(); err != nil {
 		return items, false, err
@@ -300,7 +306,7 @@ func safeBundleLine(raw string) bool {
 		return true
 	}
 	if command == "flatpak" {
-		return false
+		return safeFlatpakRemote(tail)
 	}
 	options, ok := strings.CutPrefix(tail, ",")
 	if !ok {
@@ -310,17 +316,61 @@ func safeBundleLine(raw string) bool {
 	return options == "trusted: true" || options == "trusted: false"
 }
 
-// parseBundleItemLine returns the (kind, name) of a Brewfile line, or
-// ok=false when the line is empty, a comment, a continuation, a directive
-// Brewfile does not install (tap), or a recognised directive whose quoted
-// token cannot be recovered. The scanner is permissive on purpose: a
-// Brewfile that ships a misspelt entry must not derail the rest of the
-// list, and a Brewfile that quotes a name in single quotes reads the same
-// way as one that uses double quotes.
-func parseBundleItemLine(raw string) (BundleItemKind, string, bool) {
+// imageShippedFlatpakRemotes are the remotes a flatpak entry may name: the
+// ones a Bluefin-family image configures as system remotes. Flathub is
+// upstream brew bundle's default, and FlatPark ships through
+// /usr/share/flatpak/remotes.d (internal/compass installs from it the same
+// way). A remote a Brewfile could point the system at itself — a URL, an
+// unknown name, the flatpak_remote directive — stays outside the closed
+// literal subset: adding a repository is a distribution decision, not one
+// a Brewfile may make.
+var imageShippedFlatpakRemotes = map[string]bool{
+	"flathub":  true,
+	"flatpark": true,
+}
+
+// safeFlatpakRemote reports whether a flatpak directive's trailing options
+// stay within the closed literal subset: a single `remote:` naming one of
+// the image-shipped remotes (optionally followed by a trailing comment).
+// Anything else forbids the whole-file install path.
+func safeFlatpakRemote(tail string) bool {
+	_, ok := flatpakRemoteOption(tail)
+	return ok
+}
+
+// flatpakRemoteOption reads a flatpak directive's `remote:` option when the
+// options are exactly the form the closed subset accepts and name one of
+// the image-shipped remotes. The permissive scan reports a remote only in
+// that exact form, so a line the subset rejects never contributes one to
+// the entries.
+func flatpakRemoteOption(tail string) (string, bool) {
+	rest, hasOptions := strings.CutPrefix(tail, ",")
+	if !hasOptions {
+		return "", false
+	}
+	option, value, ok := strings.Cut(strings.TrimSpace(rest), ":")
+	if !ok || strings.TrimSpace(option) != "remote" {
+		return "", false
+	}
+	remote, trailing, ok := bundleEntryToken(strings.TrimSpace(value))
+	if !ok || (trailing != "" && !strings.HasPrefix(trailing, "#")) || !imageShippedFlatpakRemotes[remote] {
+		return "", false
+	}
+	return remote, true
+}
+
+// parseBundleItemLine returns the (kind, name, remote) of a Brewfile line,
+// or ok=false when the line is empty, a comment, a continuation, a
+// directive Brewfile does not install (tap), or a recognised directive
+// whose quoted token cannot be recovered. The remote is empty except for a
+// flatpak entry whose options name an image-shipped remote. The scanner is
+// permissive on purpose: a Brewfile that ships a misspelt entry must not
+// derail the rest of the list, and a Brewfile that quotes a name in single
+// quotes reads the same way as one that uses double quotes.
+func parseBundleItemLine(raw string) (BundleItemKind, string, string, bool) {
 	line := strings.TrimSpace(raw)
 	if line == "" || strings.HasPrefix(line, "#") {
-		return "", "", false
+		return "", "", "", false
 	}
 	for _, prefix := range bundleEntryPrefixes {
 		if !strings.HasPrefix(line, prefix) {
@@ -328,16 +378,20 @@ func parseBundleItemLine(raw string) (BundleItemKind, string, bool) {
 		}
 		kind, err := classifyBundlePrefix(prefix)
 		if err != nil {
-			return "", "", false
+			return "", "", "", false
 		}
 		rest := strings.TrimSpace(strings.TrimPrefix(line, prefix))
-		name, ok := bundleEntryName(rest)
-		if !ok {
-			return "", "", false
+		name, tail, ok := bundleEntryToken(rest)
+		if !ok || name == "" {
+			return "", "", "", false
 		}
-		return kind, name, true
+		remote := ""
+		if kind == BundleItemFlatpak {
+			remote, _ = flatpakRemoteOption(tail)
+		}
+		return kind, name, remote, true
 	}
-	return "", "", false
+	return "", "", "", false
 }
 
 func classifyBundlePrefix(prefix string) (BundleItemKind, error) {
@@ -355,18 +409,6 @@ func classifyBundlePrefix(prefix string) (BundleItemKind, error) {
 	default:
 		return "", fmt.Errorf("unknown bundle entry prefix %q", prefix)
 	}
-}
-
-// bundleEntryName recovers a single quoted token from the remainder of a
-// Brewfile directive. Brewfile accepts double or single quotes around an
-// identifier and may follow the closing quote with arguments on the same
-// line (`brew "jq", link: true`); only the leading token matters for the
-// on-disk identifier. A line that opens with no quote, or that closes its
-// quote only after the line ends, is rejected so a malformed entry never
-// turns into an empty row.
-func bundleEntryName(rest string) (string, bool) {
-	name, _, ok := bundleEntryToken(rest)
-	return name, ok
 }
 
 // bundleEntryToken recovers the quoted token of a Brewfile directive and
@@ -483,7 +525,7 @@ func countBundleItems(path string) (int, error) {
 	seen := make(map[BundleItemKind]map[string]struct{})
 	count := 0
 	for scanner.Scan() {
-		kind, name, ok := parseBundleItemLine(scanner.Text())
+		kind, name, _, ok := parseBundleItemLine(scanner.Text())
 		if !ok {
 			continue
 		}
