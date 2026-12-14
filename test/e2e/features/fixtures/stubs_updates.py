@@ -375,3 +375,37 @@ def image_aurora(context):
             },
             handle,
         )
+
+
+@stub("updates-image-bluefin-classic")
+def image_bluefin_classic(context):
+    """An image descriptor identifying the booted system as Bluefin Classic."""
+    path = context.launch_env["CHAIRLIFT_IMAGE_INFO"]
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(
+            {
+                "image-name": "bluefin",
+                "image-tag": "stable",
+                "image-ref": "ostree-image-signed:docker://ghcr.io/ublue-os/bluefin",
+                "image-vendor": "ublue-os",
+                "image-flavor": "main",
+            },
+            handle,
+        )
+
+
+@stub("updates-image-bluefin-lts")
+def image_bluefin_lts(context):
+    """An image descriptor identifying the booted system as Bluefin LTS."""
+    path = context.launch_env["CHAIRLIFT_IMAGE_INFO"]
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(
+            {
+                "image-name": "bluefin-lts",
+                "image-tag": "lts",
+                "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/bluefin-lts",
+                "image-vendor": "projectbluefin",
+                "image-flavor": "lts",
+            },
+            handle,
+        )

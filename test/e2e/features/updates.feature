@@ -78,6 +78,18 @@ Feature: Updates
     Then the Updates header displays the "Aurora" logo
     And the Updates status starts with "Up to date · checked at"
 
+  @stub.updates-image-bluefin-classic @stub.updates-flatpak-current @stub.updates-brew-current
+  Scenario: On Bluefin Classic the Updates header displays the Bluefin Classic logo
+    Given ChairLift is running
+    Then the Updates header displays the "Bluefin Classic" logo
+    And the Updates status starts with "Up to date · checked at"
+
+  @stub.updates-image-bluefin-lts @stub.updates-flatpak-current @stub.updates-brew-current
+  Scenario: On Bluefin LTS the Updates header displays the Bluefin LTS logo
+    Given ChairLift is running
+    Then the Updates header displays the "Bluefin LTS" logo
+    And the Updates status starts with "Up to date · checked at"
+
   @env.CHAIRLIFT_CAPABILITIES=image-descriptor,flatpak,brew,podman,bootc-stage
   @stub.updates-bootc-staged @stub.updates-flatpak-current @stub.updates-brew-current
   Scenario: A staged deployment keeps restart in its row and says so in one status line

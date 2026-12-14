@@ -34,6 +34,22 @@ Feature: Explicit first-run software setup
     Then the setup wizard shows "Welcome"
     And the setup bookend displays the "Aurora" logo
 
+  @stub.updates-image-bluefin-classic
+  Scenario: Welcome displays the Bluefin Classic logo on Bluefin Classic
+    Given ChairLift is running
+    When I open the main menu
+    And I choose "Setup Assistant…" from the menu
+    Then the setup wizard shows "Welcome"
+    And the setup bookend displays the "Bluefin Classic" logo
+
+  @stub.updates-image-bluefin-lts
+  Scenario: Welcome displays the Bluefin LTS logo on Bluefin LTS
+    Given ChairLift is running
+    When I open the main menu
+    And I choose "Setup Assistant…" from the menu
+    Then the setup wizard shows "Welcome"
+    And the setup bookend displays the "Bluefin LTS" logo
+
   @args.--first-run @stub.livery-tools @stub.apps-brew @env.SHELL=/bin/bash @env.CHAIRLIFT_OEM_HARDWARE=none
   Scenario: First-run walks existing pages in order with Back and Finish
     Given ChairLift is running

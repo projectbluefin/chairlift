@@ -17,7 +17,10 @@ type ImageBrand struct {
 
 // BrandForImage selects branding from the descriptor's image name, or the
 // reference's repository name when the descriptor omits it. Hyphenated variants
-// share their family's artwork; unknown images retain the Bluefin wordmark.
+// share their family's artwork; Bluefin Classic (ublue-os/bluefin on
+// non-LTS streams) and Bluefin LTS (bluefin-lts or bluefin on lts* streams)
+// carry their own wordmarks, while Dakota and unknown images retain the
+// flagship Bluefin wordmark.
 func BrandForImage(info imageinfo.Info) ImageBrand {
 	name := info.Name
 	if name == "" {
@@ -25,6 +28,11 @@ func BrandForImage(info imageinfo.Info) ImageBrand {
 		name, _, _ = strings.Cut(name, "@")
 	}
 	name = strings.ToLower(name)
+	tag := strings.ToLower(info.EffectiveTag())
+	isBluefinFamily := (name == "bluefin" || strings.HasPrefix(name, "bluefin-")) &&
+		!strings.HasPrefix(name, "bluefin-server")
+	isBluefinLTS := name == "bluefin-lts" || strings.HasPrefix(name, "bluefin-lts-") ||
+		(isBluefinFamily && (tag == "lts" || strings.HasPrefix(tag, "lts-")))
 	switch {
 	case name == "bazzite" || strings.HasPrefix(name, "bazzite-"):
 		return ImageBrand{
@@ -37,6 +45,18 @@ func BrandForImage(info imageinfo.Info) ImageBrand {
 			Name:       "Aurora",
 			LightAsset: "assets/aurora-wordmark.svg",
 			DarkAsset:  "assets/aurora-wordmark.svg",
+		}
+	case isBluefinLTS:
+		return ImageBrand{
+			Name:       "Bluefin LTS",
+			LightAsset: "assets/bluefin-lts-wordmark-light.svg",
+			DarkAsset:  "assets/bluefin-lts-wordmark-dark.svg",
+		}
+	case isBluefinFamily:
+		return ImageBrand{
+			Name:       "Bluefin Classic",
+			LightAsset: "assets/bluefin-classic-wordmark-light.svg",
+			DarkAsset:  "assets/bluefin-classic-wordmark-dark.svg",
 		}
 	default:
 		return ImageBrand{
