@@ -76,7 +76,7 @@ func TestPreflightOutcomes(t *testing.T) {
 			},
 			wantStatus: StatusMissingRunner,
 			wantReady:  false,
-			wantSub:    "Contribute needs a terminal app this computer doesn't have.",
+			wantSub:    "Requires a supported terminal app.",
 		},
 		{
 			name: "missing ujust executable",
@@ -91,7 +91,7 @@ func TestPreflightOutcomes(t *testing.T) {
 			},
 			wantStatus: StatusMissingUjust,
 			wantReady:  false,
-			wantSub:    "This computer is missing a part Contribute needs.",
+			wantSub:    "Not available on this computer.",
 		},
 		{
 			name: "ujust summary lacks contribute recipe",
@@ -102,7 +102,7 @@ func TestPreflightOutcomes(t *testing.T) {
 			},
 			wantStatus: StatusMissingRecipe,
 			wantReady:  false,
-			wantSub:    "This version of Bluefin can't run Contribute yet.",
+			wantSub:    "Contribute isn't available in this version of Bluefin.",
 		},
 		{
 			name: "ujust summary fails with an error",
@@ -113,7 +113,7 @@ func TestPreflightOutcomes(t *testing.T) {
 			},
 			wantStatus: StatusMissingRecipe,
 			wantReady:  false,
-			wantSub:    "This version of Bluefin can't run Contribute yet.",
+			wantSub:    "Contribute isn't available in this version of Bluefin.",
 		},
 		{
 			name: "no recipe summary probe is treated as a missing recipe",
@@ -122,7 +122,7 @@ func TestPreflightOutcomes(t *testing.T) {
 			},
 			wantStatus: StatusMissingRecipe,
 			wantReady:  false,
-			wantSub:    "This version of Bluefin can't run Contribute yet.",
+			wantSub:    "Contribute isn't available in this version of Bluefin.",
 		},
 		{
 			name: "missing podman executable",
@@ -137,7 +137,7 @@ func TestPreflightOutcomes(t *testing.T) {
 			},
 			wantStatus: StatusMissingPodman,
 			wantReady:  false,
-			wantSub:    "This computer is missing a part Contribute needs.",
+			wantSub:    "Not available on this computer.",
 		},
 		{
 			name: "registration file does not exist",

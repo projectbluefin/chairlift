@@ -3,12 +3,16 @@ package installcheck
 import (
 	"encoding/xml"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/projectbluefin/chairlift/internal/bootc"
+	"github.com/projectbluefin/chairlift/internal/dockerbrew"
 	"github.com/projectbluefin/chairlift/internal/ublue"
 	"github.com/projectbluefin/chairlift/internal/ubluehelper"
 	"github.com/projectbluefin/chairlift/internal/updex"
@@ -18,6 +22,11 @@ import (
 const (
 	execPathAnnotation  = "org.freedesktop.policykit.exec.path"
 	execArgv1Annotation = "org.freedesktop.policykit.exec.argv1"
+	// dockerLayoutAnnotation advertises the managed Docker runtime layout the
+	// release's helper writes. It lives beside the helper in the same archive,
+	// and the GUI uses it to withhold a repair an older image helper cannot
+	// perform.
+	dockerLayoutAnnotation = "io.projectbluefin.chairlift.docker-runtime-layout"
 )
 
 type policyDocument struct {
@@ -50,6 +59,9 @@ type expectedPolicyAction struct {
 	Message     string
 	Path        string
 	Argv1       string
+	// DockerLayout is the managed Docker runtime layout the action advertises;
+	// zero means it carries no layout annotation.
+	DockerLayout int
 }
 
 func loadPolicy(t *testing.T, name string) policyDocument {
@@ -119,6 +131,9 @@ func assertPolicyActions(t *testing.T, name string, expected []expectedPolicyAct
 		if want.Argv1 != "" {
 			wantAnnotations[execArgv1Annotation] = want.Argv1
 		}
+		if want.DockerLayout > 0 {
+			wantAnnotations[dockerLayoutAnnotation] = strconv.Itoa(want.DockerLayout)
+		}
 		if !reflect.DeepEqual(annotations, wantAnnotations) {
 			t.Errorf("%s action %q annotations = %v, want %v", name, want.ID, annotations, wantAnnotations)
 		}
@@ -178,6 +193,8 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 		ubluehelper.CommandDockerEnable,
 		ubluehelper.CommandDockerDisable,
 		ubluehelper.CommandDockerUpdate,
+		ubluehelper.CommandASUSEnable,
+		ubluehelper.CommandASUSDisable,
 	}
 	if !reflect.DeepEqual(ublueCommands, expectedUblueCommands) {
 		t.Fatalf("ubluehelper.SupportedCommands() = %v, want %v", ublueCommands, expectedUblueCommands)
@@ -290,11 +307,26 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 			Argv1:       ubluehelper.CommandDockerDisable,
 		},
 		{
-			ID:          "io.projectbluefin.chairlift.ublue.docker-update",
-			Description: "Update Docker from verified Homebrew packages",
-			Message:     "Authentication is required to update Docker from verified Homebrew packages",
+			ID:           "io.projectbluefin.chairlift.ublue.docker-update",
+			Description:  "Update Docker from verified Homebrew packages",
+			Message:      "Authentication is required to update Docker from verified Homebrew packages",
+			Path:         ublue.HelperPath,
+			Argv1:        ubluehelper.CommandDockerUpdate,
+			DockerLayout: dockerbrew.LayoutVersion,
+		},
+		{
+			ID:          "io.projectbluefin.chairlift.ublue.asus-enable",
+			Description: "Enable ASUS laptop control services",
+			Message:     "Authentication is required to enable ASUS laptop control services",
 			Path:        ublue.HelperPath,
-			Argv1:       ubluehelper.CommandDockerUpdate,
+			Argv1:       ubluehelper.CommandASUSEnable,
+		},
+		{
+			ID:          "io.projectbluefin.chairlift.ublue.asus-disable",
+			Description: "Disable ASUS laptop control services",
+			Message:     "Authentication is required to disable ASUS laptop control services",
+			Path:        ublue.HelperPath,
+			Argv1:       ubluehelper.CommandASUSDisable,
 		},
 	})
 
@@ -308,18 +340,44 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 	})
 }
 
+// TestPolkitPasswordlessRulesAreAbsent is the ADR-0001 gate: ChairLift ships
+// no PolicyKit .rules file, because a rules file can grant an action without
+// a password. It checks the exact names first, including the two
+// org.frostyard names ChairLift really shipped (the Makefile still deletes
+// them on install), and then refuses a .rules file of any name under data/.
 func TestPolkitPasswordlessRulesAreAbsent(t *testing.T) {
+	dataDir := filepath.Join(RepoRoot(), "data")
 	for _, name := range []string{
+		"org.frostyard.ChairLift.updex.rules",
+		"org.frostyard.ChairLift.bootc.rules",
 		"io.projectbluefin.chairlift.updex.rules",
 		"io.projectbluefin.chairlift.bootc.rules",
 		"io.projectbluefin.chairlift.ublue.rules",
 	} {
 		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(RepoRoot(), "data", name)
+			path := filepath.Join(dataDir, name)
 			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("os.Stat(%q) error = %v, want file absent", path, err)
 			}
 		})
+	}
+
+	scanned := 0
+	err := filepath.WalkDir(dataDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		scanned++
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".rules") {
+			t.Errorf("%s is a PolicyKit .rules file; ChairLift ships none (docs/adr/0001-fixed-path-pkexec-privilege-boundary.md)", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("scan %s: %v", dataDir, err)
+	}
+	if scanned < 2 {
+		t.Fatalf("scanned %d entries under %s; the scan would pass vacuously", scanned, dataDir)
 	}
 }
 

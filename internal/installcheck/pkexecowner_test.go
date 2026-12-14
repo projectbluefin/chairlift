@@ -64,15 +64,26 @@ func TestPkexecCommandHasOneOwner(t *testing.T) {
 					return true
 				}
 				value, unquoteErr := strconv.Unquote(literal.Value)
-				if unquoteErr != nil || value != pkexec.Command {
+				if unquoteErr != nil {
+					return true
+				}
+				// Both the fixed absolute path and the bare program name are
+				// the escalation entrypoint. The bare name is the dangerous
+				// spelling (#942): it reintroduces the $PATH lookup a
+				// user-owned Homebrew prefix shadows, so the gate must reject
+				// it even though the current Command no longer equals it.
+				spellsProgram := value == pkexec.Command || value == filepath.Base(pkexec.Command)
+				if !spellsProgram {
 					return true
 				}
 
 				if relative == pkexecOwner {
-					seenOwner = true
+					if value == pkexec.Command {
+						seenOwner = true
+					}
 				} else {
 					position := fileSet.Position(literal.Pos())
-					offenders = append(offenders, relative+":"+strconv.Itoa(position.Line))
+					offenders = append(offenders, relative+":"+strconv.Itoa(position.Line)+" spells "+strconv.Quote(value))
 				}
 				return true
 			})
@@ -88,6 +99,22 @@ func TestPkexecCommandHasOneOwner(t *testing.T) {
 	}
 
 	for _, offender := range offenders {
-		t.Errorf("%s spells %q directly; use pkexec.Command so the escalation entrypoint has one owner", offender, pkexec.Command)
+		t.Errorf("%s directly; use pkexec.Command so the escalation entrypoint has one owner", offender)
+	}
+}
+
+// TestPkexecCommandIsTheFixedSystemPath keeps the escalation program from
+// becoming a $PATH lookup again (chairlift#942). The desktop launcher
+// evaluates `brew shellenv`, putting the user-owned Homebrew prefix first on
+// $PATH, and Homebrew's polkit formula ships a non-setuid pkexec there. A bare
+// name selects that copy, which exits 127 with "pkexec must be setuid root"
+// before PolicyKit runs, so every privileged action fails. exec.Command skips
+// the lookup only for a name containing a separator; an absolute Command is
+// the property that makes the failure impossible.
+func TestPkexecCommandIsTheFixedSystemPath(t *testing.T) {
+	t.Parallel()
+
+	if !filepath.IsAbs(pkexec.Command) {
+		t.Fatalf("pkexec.Command = %q is not absolute; ChairLift must execute the system's pkexec directly, not a $PATH lookup a user-owned prefix can shadow (#942)", pkexec.Command)
 	}
 }

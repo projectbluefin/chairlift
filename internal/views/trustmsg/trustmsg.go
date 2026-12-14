@@ -17,9 +17,9 @@ import "fmt"
 // where brew_trust_group is disabled or its group has not been built.
 func UpgradeMessage(pkgName string, trustGroupAvailable bool) string {
 	if trustGroupAvailable {
-		return fmt.Sprintf("%s comes from an untrusted source — see Manage Source Trust below", pkgName)
+		return fmt.Sprintf("%s is from an untrusted source. Trust it under Source Trust below.", pkgName)
 	}
-	return fmt.Sprintf("%s comes from an untrusted tap and cannot be upgraded until the tap is trusted", pkgName)
+	return fmt.Sprintf("%s is from an untrusted source and can't update until trusted.", pkgName)
 }
 
 // BundleMessage returns the toast text for an app collection install that

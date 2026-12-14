@@ -68,7 +68,8 @@ DEFAULT_IMAGE_INFO = {
 DEFAULT_STUBS = {
     "CHAIRLIFT_AUTO_UPDATES": "enabled,active",
     "CHAIRLIFT_GPU_VENDORS": "0x8086,0x10de",
-    "CHAIRLIFT_CAPABILITIES": "image-descriptor,flatpak,brew,podman,bootc-stage",
+    "CHAIRLIFT_OEM_HARDWARE": "none",
+    "CHAIRLIFT_CAPABILITIES": "image-descriptor,flatpak,brew,podman,bootc-stage,oem-hardware",
 }
 
 
@@ -136,6 +137,16 @@ def parse_tags(tags):
 
 
 def before_scenario(context, scenario):
+    worker_count = int(context.config.userdata.get("chairlift_worker_count", "1"))
+    worker_index = int(context.config.userdata.get("chairlift_worker_index", "0"))
+    seen = context.config.userdata.get("chairlift_seen_index", 0)
+    context.config.userdata["chairlift_seen_index"] = seen + 1
+    if worker_count > 1 and (seen % worker_count) != worker_index:
+        scenario.skip("assigned to another worker")
+        context.app_process = None
+        context.app = None
+        return
+
     # behave's effective_tags is a set, so stubs that refine one another were
     # applied in no fixed order. Build the list from the ordered tag lists
     # instead: feature, rule, then the scenario's own (which includes an

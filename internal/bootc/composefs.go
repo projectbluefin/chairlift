@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,7 +67,7 @@ func readComposefsStatus(fsys fs.FS) (*Status, error) {
 		return nil, fmt.Errorf("bootc: reading the booted deployment: %w", err)
 	}
 	if booted.Image != nil {
-		booted.Image.Version = imageVersion(fsys)
+		booted.Image.Version = imageVersion(fsys, osReleasePath)
 	}
 
 	status := &Status{Status: StatusInfo{Booted: booted}}
@@ -264,23 +266,30 @@ func parseOrigin(data []byte) map[string]string {
 	return values
 }
 
-// imageVersion is the booted image's version from os-release, the same
-// value `bootc status` reports from the image's version label.
-func imageVersion(fsys fs.FS) string {
-	data, err := fs.ReadFile(fsys, osReleasePath)
+// imageVersion reads a deployment's os-release. Prefer its image build
+// version to the distribution version; neither is required for status.
+func imageVersion(fsys fs.FS, filename string) string {
+	data, err := fs.ReadFile(fsys, filename)
 	if err != nil {
 		return ""
 	}
-	fields := make(map[string]string)
-	for _, line := range strings.Split(string(data), "\n") {
-		if key, value, ok := strings.Cut(line, "="); ok {
-			fields[key] = strings.Trim(value, `"'`)
+	var image, distro string
+	for line := range strings.SplitSeq(string(data), "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "IMAGE_VERSION":
+			image = strings.Trim(value, `"'`)
+		case "VERSION_ID":
+			distro = strings.Trim(value, `"'`)
 		}
 	}
-	if v := fields["IMAGE_VERSION"]; v != "" {
-		return v
+	if image != "" {
+		return image
 	}
-	return fields["VERSION_ID"]
+	return distro
 }
 
 // splitImageReference splits "registry/repo:tag" into the repository and the
@@ -297,9 +306,14 @@ func splitImageReference(image string) (repository, tag string, ok bool) {
 	return image[:colon], image[colon+1:], true
 }
 
-// tagResolver resolves a tag to its registry digest; production is a
-// registrytags.Client.
-type tagResolver func(ctx context.Context, repository, tag string) (registrytags.Tag, error)
+// tagResolver resolves a tag or a manifest digest to the manifest the
+// registry publishes for it; production is a registrytags.Client.
+type tagResolver func(ctx context.Context, repository, reference string) (registrytags.Tag, error)
+
+// manifestDigestPattern accepts the manifest digest form bootc records in a
+// deployment's origin. Anything else is a value this check cannot ask the
+// registry about.
+var manifestDigestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 
 // checkFromRegistry answers `bootc upgrade --check` without root: an update
 // is available when the booted image's tag now resolves to a digest that is
@@ -328,11 +342,67 @@ func checkFromRegistry(ctx context.Context, status *Status, resolve tagResolver)
 	if digest == status.Status.Booted.Digest() || digest == status.Status.Staged.Digest() {
 		return AvailableUpdate{}, nil
 	}
-	update := AvailableUpdate{Available: true, Digest: digest}
+	update := AvailableUpdate{
+		Available: true,
+		ImageRef:  status.Status.Booted.ImageRef(),
+		Digest:    digest,
+	}
 	if !latest.Created.IsZero() {
 		update.Version = latest.Created.UTC().Format("20060102")
 	}
+	if sameImageContent(ctx, status, resolve, repository, latest) {
+		return AvailableUpdate{}, nil
+	}
 	return update, nil
+}
+
+// sameImageContent reports whether the tag's manifest describes the same
+// root filesystem as the booted or staged deployment even though its
+// manifest digest changed. A registry tag can be re-pushed as a new
+// manifest — a new creation annotation and revision label, same layers — and
+// bootc itself treats that as current content ("Target image has the same
+// fs-verity digest as the existing … deployment"). Comparing the ordered
+// layer digests reproduces that answer without root. When the deployment's
+// own manifest is no longer served by the registry, the conservative
+// "update available" answer stands.
+func sameImageContent(ctx context.Context, status *Status, resolve tagResolver, repository string, latest registrytags.Tag) bool {
+	target := manifestLayerDigests(ctx, resolve, repository, latest)
+	if len(target) == 0 {
+		return false
+	}
+	for _, deployment := range []*Deployment{status.Status.Booted, status.Status.Staged} {
+		if deployment == nil || !manifestDigestPattern.MatchString(deployment.Digest()) {
+			continue
+		}
+		deployed, err := resolve(ctx, repository, deployment.Digest())
+		if err != nil {
+			continue
+		}
+		if slices.Equal(target, manifestLayerDigests(ctx, resolve, repository, deployed)) {
+			return true
+		}
+	}
+	return false
+}
+
+// manifestLayerDigests returns a manifest's ordered layer digests, resolving
+// this platform's child when the manifest is an index.
+func manifestLayerDigests(ctx context.Context, resolve tagResolver, repository string, manifest registrytags.Tag) []string {
+	if len(manifest.Layers) > 0 {
+		return manifest.Layers
+	}
+	if manifest.Platforms == nil {
+		return nil
+	}
+	child, ok := manifest.Platforms["linux/"+runtime.GOARCH]
+	if !ok || child == "" {
+		return nil
+	}
+	resolved, err := resolve(ctx, repository, child)
+	if err != nil {
+		return nil
+	}
+	return resolved.Layers
 }
 
 // ComposefsBooted reports whether the kernel booted a composefs deployment.
@@ -341,4 +411,45 @@ func checkFromRegistry(ctx context.Context, status *Status, resolve tagResolver)
 func ComposefsBooted() bool {
 	_, err := composefsBootedID(hostRoot)
 	return err == nil
+}
+
+// ResolveTargetDigest resolves targetRef in the registry to the manifest digest
+// for the current architecture. It returns ("", nil) when targetRef is not
+// tagged or has no manifest for this architecture.
+func ResolveTargetDigest(ctx context.Context, targetRef string) (string, error) {
+	return resolveTargetDigest(ctx, targetRef, registryTag)
+}
+
+func resolveTargetDigest(ctx context.Context, targetRef string, resolve tagResolver) (string, error) {
+	repository, tag, ok := splitImageReference(targetRef)
+	if !ok {
+		return "", nil
+	}
+	resolved, err := resolve(ctx, repository, tag)
+	if err != nil {
+		return "", err
+	}
+	digest := resolved.Digest
+	if resolved.Platforms != nil {
+		digest = resolved.Platforms["linux/"+runtime.GOARCH]
+	}
+	return digest, nil
+}
+
+// TargetMatchesBooted reports whether targetRef currently resolves in the
+// registry to the same manifest digest as the booted deployment. It returns
+// (false, nil) when status has no booted digest or targetRef is not tagged.
+func TargetMatchesBooted(ctx context.Context, status *Status, targetRef string) (bool, error) {
+	return targetMatchesBooted(ctx, status, targetRef, registryTag)
+}
+
+func targetMatchesBooted(ctx context.Context, status *Status, targetRef string, resolve tagResolver) (bool, error) {
+	if status == nil || !status.Booted() || status.Status.Booted.Digest() == "" {
+		return false, nil
+	}
+	digest, err := resolveTargetDigest(ctx, targetRef, resolve)
+	if err != nil {
+		return false, err
+	}
+	return digest != "" && digest == status.Status.Booted.Digest(), nil
 }

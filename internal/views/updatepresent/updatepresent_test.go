@@ -331,7 +331,7 @@ func TestSourceMapsSourceState(t *testing.T) {
 				RestartRequired: true,
 			},
 			title: "Operating System",
-			sub:   "Deployment staged",
+			sub:   "Ready to install on restart",
 		},
 		{
 			name: "check error from the network",
@@ -463,6 +463,11 @@ func TestSourceFoldsSoleOperatingSystemItem(t *testing.T) {
 		itemRows []updateflow.Item
 	}{
 		{"os version transition", updateflow.OperatingSystem, []updateflow.Item{osItem}, "Update available: 20261006 → 20261007", nil},
+		{"os image transition with same version", updateflow.OperatingSystem, []updateflow.Item{{
+			Name: "Operating System", CurrentImage: "ghcr.io/projectbluefin/dakota-nvidia:stable",
+			AvailableImage: "ghcr.io/projectbluefin/dakota:stable", CurrentVersion: "20261207",
+			AvailableVersion: "20261207",
+		}}, "Update available: ghcr.io/projectbluefin/dakota-nvidia:stable (20261207) → ghcr.io/projectbluefin/dakota:stable (20261207)", nil},
 		{"os legacy capitalization", updateflow.OperatingSystem, []updateflow.Item{{Name: "Operating System", CurrentVersion: "1", AvailableVersion: "2"}}, "Update available: 1 → 2", nil},
 		{"os available version only", updateflow.OperatingSystem, []updateflow.Item{{Name: "Operating System", AvailableVersion: "20261007"}}, "Update available: 20261007", nil},
 		{"os without versions", updateflow.OperatingSystem, []updateflow.Item{{Name: "Operating System"}}, "1 update available", nil},
@@ -484,6 +489,20 @@ func TestSourceFoldsSoleOperatingSystemItem(t *testing.T) {
 				t.Fatalf("ItemRows() = %#v, want %#v", got, tt.itemRows)
 			}
 		})
+	}
+}
+
+// An update whose build date did not move must not read as
+// "20261207 → 20261207", which looks like a no-op (#993).
+func TestSourceSubtitleDoesNotRepeatAnUnchangedVersion(t *testing.T) {
+	state := updateflow.SourceState{
+		ID: updateflow.OperatingSystem, Configured: true, Available: true, Enabled: true,
+		Items: []updateflow.Item{{
+			Name: "Operating System", CurrentVersion: "20261207", AvailableVersion: "20261207",
+		}},
+	}
+	if _, subtitle := Source(state); subtitle != "Update available" {
+		t.Fatalf("Source() subtitle = %q, want %q", subtitle, "Update available")
 	}
 }
 
@@ -886,7 +905,7 @@ func TestRestartFailedMessageHasNoRawError(t *testing.T) {
 	if strings.Contains(got, "%") {
 		t.Fatalf("RestartFailedMessage() = %q must not format a raw error", got)
 	}
-	want := "Couldn't restart your computer. Try again."
+	want := "Couldn't restart this computer. Try again."
 	if got != want {
 		t.Fatalf("RestartFailedMessage() = %q, want %q", got, want)
 	}

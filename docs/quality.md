@@ -138,7 +138,8 @@ installed at explicit versions. A nightly failure is an investigation signal;
 it does not replace pull-request checks or authorize an automatic merge.
 
 Third-party actions use full 40-character commit SHAs with reviewed version
-comments. Shared `projectbluefin/actions` production uses managed `@v1`. The
+comments. Shared `projectbluefin/actions` production uses managed `@v1`, except
+the issue-writing CI alert helper, which uses a reviewed full commit SHA. The
 workflow security scan enforces both the immutable third-party boundary and
 this constrained first-party authority.
 

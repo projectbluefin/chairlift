@@ -197,6 +197,7 @@ e2e-docker: build-e2e schemas
 # behave run is stopped shortly before it so its log is still printed.
 ATSPI_TAGS?=
 ATSPI_TIMEOUT?=40m
+ATSPI_WORKERS?=
 ATSPI_RUN=$(or $(shell printf '%s' '$(ATSPI_TAGS)' | tr -cs 'A-Za-z0-9' '-' | sed 's/^-//; s/-$$//'),all)
 e2e-atspi: build-e2e-gui schemas
 	@rm -rf "$(abspath $(BUILD_DIR))/atspi/$(ATSPI_RUN)" && mkdir -p "$(abspath $(BUILD_DIR))/atspi/$(ATSPI_RUN)"
@@ -204,6 +205,7 @@ e2e-atspi: build-e2e-gui schemas
 		CHAIRLIFT_SCHEMA_DIR=$(abspath $(BUILD_DIR))/schemas \
 		CHAIRLIFT_ATSPI_OUT=$(abspath $(BUILD_DIR))/atspi/$(ATSPI_RUN) \
 		CHAIRLIFT_ATSPI_TAGS='$(ATSPI_TAGS)' \
+		CHAIRLIFT_ATSPI_WORKERS='$(ATSPI_WORKERS)' \
 		test/e2e/dakota.sh -count=1 -v -timeout $(ATSPI_TIMEOUT) -run '^TestATSPI'
 
 # Development build with race detector (requires CGO)

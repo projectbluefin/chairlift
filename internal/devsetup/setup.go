@@ -13,20 +13,23 @@ const DevcontainerPackage = "devcontainer"
 type Stage string
 
 const (
-	Access       Stage = "Developer access"
-	Devcontainer Stage = "Dev Container CLI"
-	Pulp         Stage = "Pulp reader"
-	Feeds        Stage = "Developer feeds"
-	Apps         Stage = "Developer apps"
-	Tools        Stage = "Tools and service"
-	Verify       Stage = "Verify readiness"
-	VSCode       Stage = "VS Code setup"
+	Access         Stage = "Developer Access"
+	Virtualization Stage = "Virtual Machine Setup"
+	Devcontainer   Stage = "Dev Container CLI"
+	VMM            Stage = "Virtual Machine Manager"
+	Pulp           Stage = "Pulp Feed Reader"
+	Feeds          Stage = "Developer Feeds"
+	Apps           Stage = "Developer Apps"
+	Tools          Stage = "Tools and Service"
+	Verify         Stage = "Verify Setup"
+	VSCode         Stage = "VS Code Setup"
 )
 
-var Stages = [...]Stage{Access, Tools, Verify, VSCode, Devcontainer, Pulp, Feeds, Apps}
+var Stages = [...]Stage{Access, Virtualization, Tools, Verify, VSCode, Devcontainer, VMM, Pulp, Feeds, Apps}
 
 type PostOptions struct {
 	Homebrew    bool
+	Flatpak     bool
 	InstallPulp bool
 	StageFeeds  bool
 	InstallApps bool
@@ -35,7 +38,7 @@ type PostOptions struct {
 
 // PostStages is requested only for a promotion (or its failed-step retry).
 // Run still requires the grant to succeed before dispatching any of them.
-// Preview logs Dev Container CLI through Homebrew's own dry-run boundary;
+// Preview logs Dev Container CLI and VMM through their own dry-run boundaries;
 // opted-in Flatpak, catalog and collection work is live-promotion-only.
 func PostStages(preview, promotion bool, options PostOptions) []Stage {
 	if !promotion {
@@ -44,6 +47,9 @@ func PostStages(preview, promotion bool, options PostOptions) []Stage {
 	var stages []Stage
 	if options.Homebrew {
 		stages = append(stages, Devcontainer)
+	}
+	if options.Flatpak {
+		stages = append(stages, VMM)
 	}
 	if preview {
 		return stages
@@ -86,6 +92,19 @@ type Task struct {
 	// re-reads current state instead of trusting a previous observation.
 	Optional bool
 	Run      func() error
+}
+
+// VirtualizationTask reports the helper's VM setup result after a promotion,
+// or retries the helper when a later request retries that failed stage.
+func VirtualizationTask(enabled, promotion, retry bool, promotionResult, retrySetup func() error) []Task {
+	if !enabled || (!promotion && !retry) {
+		return nil
+	}
+	run := retrySetup
+	if promotion {
+		run = promotionResult
+	}
+	return []Task{{Stage: Virtualization, Optional: true, Run: run}}
 }
 
 type Request struct {

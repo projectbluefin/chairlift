@@ -416,6 +416,28 @@ func InstallMany(appIDs []string) error {
 	return err
 }
 
+// InstallManyRemote installs several applications in one Flatpak
+// transaction from the remote the Brewfile entries name:
+// `flatpak install -y --system <remote> <id>…`. As with InstallMany the
+// scope is always the system installation — Bluefin's policy is
+// system-wide Flatpaks, and the remotes an entry may name are the ones
+// the image configures as system remotes, where a `--user` install cannot
+// resolve a ref.
+//
+// An empty list is a no-op: flatpak refuses an install with no ref, so
+// the caller must never reach it.
+func InstallManyRemote(remote string, appIDs []string) error {
+	if len(appIDs) == 0 {
+		return nil
+	}
+
+	args := []string{"install", "-y", "--system", remote}
+	args = append(args, appIDs...)
+
+	_, err := runFlatpakCommand(args...)
+	return err
+}
+
 // Uninstall removes a Flatpak application
 func Uninstall(appID string, user bool) error {
 	args := []string{"uninstall", "-y"}
@@ -469,6 +491,32 @@ func RefBranch(ref string) (string, error) {
 		return "", fmt.Errorf("unrecognized Flatpak ref %q", ref)
 	}
 	return parts[len(parts)-1], nil
+}
+
+// AppRefAndOrigin returns the installed ref ("app/ID/ARCH/BRANCH") and remote
+// origin for appID in the requested installation scope.
+func AppRefAndOrigin(appID string, user bool) (ref, origin string, err error) {
+	flag := installationFlag(user)
+	refOut, err := runFlatpakCommand("info", flag, "--show-ref", appID)
+	if err != nil {
+		return "", "", err
+	}
+	originOut, err := runFlatpakCommand("info", flag, "--show-origin", appID)
+	if err != nil {
+		return "", "", err
+	}
+	return strings.TrimSpace(refOut), strings.TrimSpace(originOut), nil
+}
+
+// RunCommand executes a command inside an installed Flatpak in the requested
+// installation scope: `flatpak run [--user|--system] --command=<command>
+// <appID> [args...]`. The scope is explicit because an app installed in both
+// installations leaves `flatpak run` with two candidates.
+func RunCommand(ctx context.Context, appID, command string, user bool, args ...string) (string, error) {
+	cmdArgs := make([]string, 0, 4+len(args))
+	cmdArgs = append(cmdArgs, "run", installationFlag(user), "--command="+command, appID)
+	cmdArgs = append(cmdArgs, args...)
+	return runFlatpakCommandCtx(ctx, cmdArgs...)
 }
 
 // Update updates a Flatpak application, or all applications when appID is
@@ -825,6 +873,19 @@ func installedRefs(ctx context.Context, user bool) (map[string]installedRef, err
 		refs[refKey(appID, strings.TrimSpace(fields[1]), strings.TrimSpace(fields[2]))] = ref
 	}
 	return refs, nil
+}
+
+// RefInstalled reports whether the exact ID/ARCH/BRANCH ref is installed in
+// the requested scope. It reads the same `--all` inventory the update check
+// uses, so a runtime extension the default listing hides still counts, and an
+// extension from another branch or architecture does not.
+func RefInstalled(ctx context.Context, applicationID, arch, branch string, user bool) (bool, error) {
+	refs, err := installedRefs(ctx, user)
+	if err != nil {
+		return false, err
+	}
+	_, ok := refs[refKey(applicationID, arch, branch)]
+	return ok, nil
 }
 
 // parseAltID pulls the OCI alternative image digest out of the `options`

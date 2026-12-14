@@ -230,7 +230,7 @@ def step_section_hidden(context, section):
 def step_page_loaded(context):
     """refreshLiveryState has applied: the Files switch, which applyLiveryState
     always makes sensitive, is operable."""
-    ok = atspi.poll(lambda: atspi.sensitive(_switch(context, "Customize the Files Icon", "Files Icon")))
+    ok = atspi.poll(lambda: atspi.sensitive(_switch(context, "Custom Files Icon", "Files Icon")))
     assert ok, "the Livery page never finished loading its saved state"
 
 
@@ -664,20 +664,20 @@ def step_wallpaper_activity_preview(context):
               "Configure slideshow", "Verify setup"]
 
     def preview_finished():
-        group = _section(context, "Setup activity", timeout=1)
+        group = _section(context, "Setup Activity", timeout=1)
         rows = atspi.find_all(group, lambda node: atspi.role(node) in atspi.ROW_ROLES
-                              and atspi.name(node) and atspi.name(node) != "Setup progress")
+                              and atspi.name(node) and atspi.name(node) != "Setup Progress")
         return ([atspi.name(row) for row in rows] == wanted
                 and all("Preview" in atspi.all_text_under(row) for row in rows)
                 and not atspi.find_all(group, lambda node: atspi.role(node) == "progress bar"))
 
     assert atspi.poll(preview_finished), "Wallpaper activity did not settle with five Preview stages"
-    group = _section(context, "Setup activity")
+    group = _section(context, "Setup Activity")
     texts = atspi.all_text_under(group)
     assert not any("%" in text or "Complete" in text or "Installed" in text for text in texts), \
         f"Wallpaper preview claimed completion or invented progress: {texts}"
     assert not atspi.find_all(group, lambda node: atspi.is_button(node)
                               and atspi.name(node) == "Retry"), "successful preview offered a failure retry"
     groups = _section_titles(group.parent)
-    assert groups.index("Setup activity") == groups.index("Wallpapers") + 1, groups
-    assert groups.index("Setup activity") < groups.index("App Launcher Icon"), groups
+    assert groups.index("Setup Activity") == groups.index("Wallpapers") + 1, groups
+    assert groups.index("Setup Activity") < groups.index("App Launcher Icon"), groups

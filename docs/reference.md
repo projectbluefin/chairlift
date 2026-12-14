@@ -120,13 +120,25 @@ If the row reports this migration prerequisite, an administrator must stop it
 through the existing fixed helper, then turn Docker on again:
 
 ```sh
-pkexec /usr/bin/chairlift-helper docker-disable
+/usr/bin/pkexec /usr/bin/chairlift-helper docker-disable
 ```
 
 **This stops running containers.** The terminal recovery also works when missing
 account access makes the switch already read off. Refusal itself never stops
 workloads or grants access. The replacement service starts through the locked
 `active/bin` runtime; see [provider boundaries](design/package-managers.md).
+
+## Docker runtime layout and image updates
+
+The managed runtime records a layout version that is part of its set identity,
+so a patching fix reinstalls the same Homebrew bottles. The image's
+`chairlift-helper` performs that install and Control Center is updated from
+Homebrew, so the GUI can be newer than the helper. The helper advertises the
+layout it writes in its `docker-update` PolicyKit action: when the installed
+helper names an older layout, Control Center keeps offering bottle updates it
+can install but withholds the layout repair until the image ships the newer
+helper. A missing advertisement withholds only layout repairs, never bottle
+updates.
 
 ## Managed Docker's nftables firewall backend
 
@@ -165,11 +177,17 @@ backend and the forwarding side effect.
 - Optional VS Code setup does not install the editor or overwrite existing
   settings. Failure does not revoke Developer Mode; retry optional work rather
   than replaying a completed privileged enable.
+- Developer Mode enable also provisions Virtual Machine Manager and the local
+  modular libvirt daemon. A host whose libvirt units are missing, masked, or
+  replaced by a legacy or third-party deployment refuses the virtualization
+  step, which is reported on the helper's stderr and never reverses the granted
+  access. Turning Developer Mode off removes neither VMM nor libvirt.
 - Agent Mode requires observed loopback health and a selected model. Goose uses
   ChairLift's isolated profile; knowledge searches go online. Package presence
   does not prove a window opened.
 - Printer applications are rootless and loopback-only: no LAN printing or
-  DNS-SD. Device printing and USB passthrough remain unverified. For verified-pin
+  DNS-SD. A USB printer chosen on the family's row is passed through as one
+  device, one owner per printer; device printing remains unverified. For verified-pin
   migration and diagnostics, see [printer applications](design/printer-applications.md).
 
 Provider owners and privilege boundaries are in

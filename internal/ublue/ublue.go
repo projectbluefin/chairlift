@@ -107,6 +107,11 @@ type Status struct {
 	// is installed and an installed PolicyKit action authorizes each one.
 	// See Supports.
 	Commands map[string]bool
+	// DockerRuntimeLayout is the managed Docker runtime layout the installed
+	// helper advertises through its PolicyKit action, or 0 when it advertises
+	// none. The GUI and the image ship on different schedules, so this is the
+	// only unprivileged way to know which repairs the helper can perform.
+	DockerRuntimeLayout int
 }
 
 // Detect returns the current Bluefin-family status. A host with no image
@@ -163,19 +168,22 @@ func Detect() (Status, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			// Factory Reset and Roll Back do not depend on the image
 			// descriptor, so their availability is still reported.
-			return Status{Commands: detectCommands()}, nil
+			surface := detectHelperSurface()
+			return Status{Commands: surface.commands, DockerRuntimeLayout: surface.dockerLayout}, nil
 		}
 		return Status{}, &Error{Message: fmt.Sprintf("reading image descriptor: %v", err)}
 	}
 
+	surface := detectHelperSurface()
 	status := Status{
-		Available: true,
-		Variant:   info.Variant(),
-		Channel:   info.Channel(),
-		Tag:       info.EffectiveTag(),
-		Ref:       info.CleanRef(),
-		Gaming:    info.IsGaming(),
-		Commands:  detectCommands(),
+		Available:           true,
+		Variant:             info.Variant(),
+		Channel:             info.Channel(),
+		Tag:                 info.EffectiveTag(),
+		Ref:                 info.CleanRef(),
+		Gaming:              info.IsGaming(),
+		Commands:            surface.commands,
+		DockerRuntimeLayout: surface.dockerLayout,
 	}
 
 	groups, err := currentUserGroups()
@@ -218,8 +226,9 @@ func Detect() (Status, error) {
 
 // DeveloperState reports whether developer mode is active for a user with
 // the supplied group names, and returns the matching developer groups in
-// ubluehelper.DevGroups order. Membership in any one developer group counts
-// as active, mirroring bluefinctl's _check_devmode_active.
+// ubluehelper.DevGroups order. Membership in any Developer Mode-only group
+// counts as active; membership in the standalone Docker group alone does not,
+// because docker-enable grants that group without enabling Developer Mode.
 func DeveloperState(groups []string) (bool, []string) {
 	if len(groups) == 0 {
 		return false, nil
@@ -230,13 +239,19 @@ func DeveloperState(groups []string) (bool, []string) {
 		present[group] = true
 	}
 
+	dockerGroup, _ := ubluehelper.AccessGroup(ubluehelper.CommandDockerEnable)
+	active := false
 	matched := make([]string, 0, len(ubluehelper.DevGroups()))
 	for _, group := range ubluehelper.DevGroups() {
-		if present[group] {
-			matched = append(matched, group)
+		if !present[group] {
+			continue
+		}
+		matched = append(matched, group)
+		if group != dockerGroup {
+			active = true
 		}
 	}
-	if len(matched) == 0 {
+	if !active {
 		return false, nil
 	}
 	return true, matched
@@ -280,27 +295,38 @@ var pkexecCommand = pkexec.Command
 
 // SwitchChannel stages a switch of this host to the requested release
 // channel. Only the channel word crosses the pkexec boundary; the helper
-// resolves the image reference itself.
-func SwitchChannel(ctx context.Context, channel imageinfo.Channel) error {
+// resolves the image reference itself. The returned line is the helper's
+// result: a caller checks AlreadyOnContent for the no-op case where both
+// channels currently publish the content this host already runs.
+func SwitchChannel(ctx context.Context, channel imageinfo.Channel) (string, error) {
 	if channel != imageinfo.ChannelStable && channel != imageinfo.ChannelTesting {
-		return &Error{Message: fmt.Sprintf("unsupported channel %q", channel)}
+		return "", &Error{Message: fmt.Sprintf("unsupported channel %q", channel)}
 	}
-	_, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandChannelSwitch, string(channel))
-	return err
+	stdout, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandChannelSwitch, string(channel))
+	return stdout, err
 }
 
 // SetGamingMode stages the matching gaming or non-gaming OS image for the
 // next boot without restarting. Only the mode word crosses the privilege
 // boundary; the helper derives the target from its own system descriptor.
-func SetGamingMode(ctx context.Context, enabled bool) error {
+// The returned line is the helper's result: a caller checks AlreadyOnContent
+// for the no-op case where the target carries the content this host already
+// runs, which exits 0 without staging anything.
+func SetGamingMode(ctx context.Context, enabled bool) (string, error) {
 	mode := "disable"
 	if enabled {
 		mode = "enable"
 	}
 	ctx, cancel := context.WithTimeout(ctx, ubluehelper.Timeout(ubluehelper.CommandGamingSwitch)+AuthenticationAllowance)
 	defer cancel()
-	_, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandGamingSwitch, mode)
-	return err
+	stdout, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandGamingSwitch, mode)
+	return stdout, err
+}
+
+// DeveloperModeOutcome contains the non-fatal details returned by dx-enable.
+type DeveloperModeOutcome struct {
+	Skipped             []string
+	VirtualizationError error
 }
 
 // SetDeveloperMode adds or removes the invoking user's developer-group
@@ -309,15 +335,27 @@ func SetGamingMode(ctx context.Context, enabled bool) error {
 // developer group the helper could not change — typically one this image
 // does not define — so a partial grant is not presented as complete.
 func SetDeveloperMode(ctx context.Context, enabled bool) (skipped []string, err error) {
+	outcome, err := SetDeveloperModeWithOutcome(ctx, enabled)
+	return outcome.Skipped, err
+}
+
+// SetDeveloperModeWithOutcome also returns non-fatal failures from the
+// helper's virtual machine setup. Group changes remain successful when only
+// virtualization setup failed, so callers can report that work as its own
+// retryable stage.
+func SetDeveloperModeWithOutcome(ctx context.Context, enabled bool) (DeveloperModeOutcome, error) {
 	command := ubluehelper.CommandDXDisable
 	if enabled {
 		command = ubluehelper.CommandDXEnable
 	}
 	_, stderr, err := runHelper(ctx, pkexecCommand, command)
 	if err != nil {
-		return nil, err
+		return DeveloperModeOutcome{}, err
 	}
-	return ubluehelper.SkippedGroups(stderr), nil
+	return DeveloperModeOutcome{
+		Skipped:             ubluehelper.SkippedGroups(stderr),
+		VirtualizationError: ubluehelper.VirtualizationFailure(stderr),
+	}, nil
 }
 
 // EnableKVMAccess grants this account access to hardware virtualization.
@@ -325,6 +363,17 @@ func EnableKVMAccess(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, ubluehelper.DefaultTimeout+AuthenticationAllowance)
 	defer cancel()
 	_, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandKVMEnable)
+	return err
+}
+
+// SetASUSService controls only the image-authorized ASUS laptop system services.
+// No executable path or service name crosses the privilege boundary.
+func SetASUSService(ctx context.Context, enabled bool) error {
+	command := ubluehelper.CommandASUSDisable
+	if enabled {
+		command = ubluehelper.CommandASUSEnable
+	}
+	_, _, err := runHelper(ctx, pkexecCommand, command)
 	return err
 }
 
@@ -390,15 +439,18 @@ func SetAutomaticUpdates(ctx context.Context, enabled bool) error {
 
 // SwitchDriver moves this host to a different graphics-driver image on the
 // same stream. Only the driver word crosses the pkexec boundary; the helper
-// resolves the image reference itself.
-func SwitchDriver(ctx context.Context, driver imageinfo.Driver) error {
+// resolves the image reference itself. The returned line is the helper's
+// result: a caller checks AlreadyOnContent for the no-op case where the
+// target carries the content this host already runs, which exits 0 without
+// staging anything.
+func SwitchDriver(ctx context.Context, driver imageinfo.Driver) (string, error) {
 	switch driver {
 	case imageinfo.DriverStandard, imageinfo.DriverNVIDIA, imageinfo.DriverNVIDIAOpen:
 	default:
-		return &Error{Message: fmt.Sprintf("unsupported graphics driver %q", driver)}
+		return "", &Error{Message: fmt.Sprintf("unsupported graphics driver %q", driver)}
 	}
-	_, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandDriverSwitch, string(driver))
-	return err
+	stdout, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandDriverSwitch, string(driver))
+	return stdout, err
 }
 
 // runHelper executes HelperPath via pkexec for privileged operations. The

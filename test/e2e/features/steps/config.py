@@ -46,7 +46,7 @@ def _error_toasts(context):
             continue
         for child in atspi.descendants(node, only_showing=True):
             text = atspi.name(child) or atspi.text(child)
-            if text.startswith(f"{context.expected_app_name}'s settings file has a mistake"):
+            if text.startswith(f"{context.expected_app_name} couldn't read its configuration file"):
                 found.append((node, text))
                 break
     return found
@@ -131,7 +131,7 @@ def step_toast_reports(context, kind, detail):
     """The toast is the plain config.LoadError.ToastMessage; the cause is logged."""
     _, message = _toast_message(context)
     app_name = context.expected_app_name
-    want = f"{app_name}'s settings file has a mistake, so most features are off. Fix it, then restart {app_name}."
+    want = f"{app_name} couldn't read its configuration file, so most features are off. Fix the file and restart {app_name}."
     assert message == want, f"toast {message!r} != {want!r}"
     line = _configuration_log_line(context)
     prefix = f"config {kind} error: {context.config_path}: "

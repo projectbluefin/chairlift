@@ -53,7 +53,7 @@ func (uh *UserHome) buildBluefinCLIGroup(page *adw.PreferencesPage) {
 		sgtk.RunOnMainThread(func() {
 			cli.state, cli.err, cli.loaded = state, err, true
 			if cli.setup != nil {
-				cli.setup.Observe(state.Disabled, state.Enabled)
+				cli.setup.Observe(state.Present())
 			}
 			uh.showBluefinCLIState()
 		})
@@ -80,17 +80,26 @@ func (uh *UserHome) showBluefinCLIState() {
 	cli.toggle.widget.SetSensitive(!cli.gate.Running())
 	if cli.setup != nil {
 		cli.toggle.set(cli.setup.Selected)
+		present := cli.state.Present()
 		if cli.setup.Applied {
 			switch {
-			case dryrun.Enabled():
+			case dryrun.Enabled() && cli.setup.Selected != present:
 				cli.row.SetSubtitle("Preview mode — this setup makes no changes.")
+			case cli.state.Enabled && !cli.state.PackagesInstalled:
+				cli.row.SetSubtitle("Enabled for Bash. New tools are available; turn off and on to install them.")
 			case cli.state.Enabled:
 				cli.row.SetSubtitle("Enabled for Bash. Open a new Bash terminal for changes to take effect.")
-			default:
+			case cli.state.Configured || cli.state.Legacy:
+				cli.row.SetSubtitle("Bash setup is incomplete. Turn off to remove it.")
+			case cli.state.PackagesInstalled:
 				cli.row.SetSubtitle("Bash integration is off; installed tools are kept.")
+			default:
+				cli.row.SetSubtitle("Off by default. Turn on to install terminal tools and configure Bash on Next.")
 			}
 		} else if cli.setup.Selected {
 			cli.row.SetSubtitle("Selected for setup. Next installs the tools and configures Bash.")
+		} else if present {
+			cli.row.SetSubtitle("Selected for removal. Next removes the managed Bash setup.")
 		} else {
 			cli.row.SetSubtitle("Not selected. Next keeps Bash integration off; installed tools are kept.")
 		}
@@ -105,6 +114,8 @@ func (uh *UserHome) showBluefinCLIState() {
 		} else {
 			cli.row.SetSubtitle("Bash setup is incomplete. Turn on to repair it.")
 		}
+	case cli.state.Enabled && !cli.state.PackagesInstalled:
+		cli.row.SetSubtitle("Enabled for Bash. New tools are available; turn off and on to install them.")
 	case cli.state.Enabled:
 		cli.row.SetSubtitle("Enabled for Bash. Turning off keeps installed tools.")
 	case cli.state.Configured:
@@ -131,7 +142,7 @@ func (uh *UserHome) refreshBluefinCLI() {
 		sgtk.RunOnMainThread(func() {
 			cli.state, cli.err = state, err
 			if cli.setup != nil {
-				cli.setup.Observe(state.Disabled, state.Enabled)
+				cli.setup.Observe(state.Present())
 			}
 			cli.gate.Reset()
 			uh.showBluefinCLIState()
@@ -148,7 +159,7 @@ func (uh *UserHome) BeginBluefinCLISetup() {
 	choice := firstrun.NewBluefinCLISelection()
 	cli.setup = &choice
 	if cli.loaded {
-		cli.setup.Observe(cli.state.Disabled, cli.state.Enabled)
+		cli.setup.Observe(cli.state.Present())
 	}
 	uh.showBluefinCLIState()
 }
@@ -234,7 +245,7 @@ func (uh *UserHome) runBluefinCLI(on bool, done func(bool)) {
 			if setup != nil && cli.setup == setup && err == nil {
 				*setup = choice
 			} else if cli.setup != nil && cli.setup != setup {
-				cli.setup.Observe(state.Disabled, state.Enabled)
+				cli.setup.Observe(state.Present())
 			}
 			uh.showBluefinCLIState()
 			if err != nil {

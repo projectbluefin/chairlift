@@ -62,9 +62,9 @@ const (
 	// NeedsVirtualization means the processor's virtualization is off.
 	NeedsVirtualization = "Turn on virtualization in your computer's firmware settings."
 	// NeedsKVMAccess means this account cannot use virtualization yet.
-	NeedsKVMAccess = "Turning this on asks for your administrator password. Then log out and back in."
+	NeedsKVMAccess = "Requires your administrator password, then a new login."
 	// NeedsPrerequisite means nsl doctor reported something else missing.
-	NeedsPrerequisite = "This computer is missing a part WSL Mode needs."
+	NeedsPrerequisite = "Not available on this computer."
 )
 
 // DockerMigrationRecovery remains reachable when a legacy daemon runs but this
@@ -804,7 +804,7 @@ func dockerUnits(ctx context.Context) (DockerState, error) {
 	}
 	state.Installed = loaded == 2
 	if unusable {
-		state.Unavailable = "Docker's system units are unavailable. Ask your administrator to repair or unmask them."
+		state.Unavailable = "Docker is disabled on this computer. Ask your administrator for help."
 	} else {
 		state.Available = true
 	}
@@ -932,7 +932,7 @@ func setDocker(ctx context.Context, enabled bool, progress func(string), apply f
 		if enabled && strings.Contains(err.Error(), ubluehelper.DockerRuntimeMigrationPrefix) {
 			return &PrerequisiteError{Message: DockerMigrationRecovery, Err: err}
 		}
-		if enabled && strings.Contains(err.Error(), ubluehelper.DockerSELinuxStorePrefix) {
+		if enabled && isDockerSELinuxStoreUnmanaged(err) {
 			return &PrerequisiteError{Message: DockerSELinuxStoreUnavailable, Err: err}
 		}
 		if enabled && !pkexec.IsAuthDismissed(err) {
@@ -1007,6 +1007,20 @@ func setDocker(ctx context.Context, enabled bool, progress func(string), apply f
 		return errors.New("system Docker service or socket is still running after disabling Docker")
 	}
 	return nil
+}
+
+// isDockerSELinuxStoreUnmanaged matches both ErrSELinuxStoreUnmanaged from a
+// current helper and the raw "reading SELinux file contexts: ..." stderr an
+// older image-installed chairlift-helper prints before the OS image updates.
+func isDockerSELinuxStoreUnmanaged(err error) bool {
+	msg := err.Error()
+	if strings.Contains(msg, ubluehelper.DockerSELinuxStorePrefix) {
+		return true
+	}
+	if _, rest, ok := strings.Cut(msg, "reading SELinux file contexts:"); ok {
+		return ubluehelper.SemanageStoreUnmanaged([]byte(rest))
+	}
+	return false
 }
 
 // dockerExecutable and dockerBrewExecutable are seams over the Docker CLI and

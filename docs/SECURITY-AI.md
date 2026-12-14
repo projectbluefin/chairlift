@@ -39,7 +39,9 @@ authoritative.
   execution.
 - Pin every third-party workflow action to a reviewed full 40-character commit
   SHA with a readable version comment. Local actions are exempt; first-party
-  `projectbluefin/actions` production callers use managed `@v1`.
+  `projectbluefin/actions` production callers use managed `@v1`, except a
+  caller that holds issue-write authority, which is pinned to a reviewed full
+  commit SHA (the CI alert's `find-alert-issue`).
 - AI-authored automation must not approve, merge, release, or deploy its own
   changes. On pull requests, `/lgtm` and `/approve` are Prow merge actions.
 - Issue classification and analysis consent are not implementation approval.

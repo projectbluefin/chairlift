@@ -163,7 +163,7 @@ func LiverySelectedBrandRow(slug, customPath string) Row {
 	if icon, ok := livery.LookupSimpleIcon(slug); ok {
 		return Row{Title: "Brand", Subtitle: icon.Title}
 	}
-	return Row{Title: "Brand", Subtitle: "Choose a brand mark"}
+	return Row{Title: "Brand", Subtitle: "Choose a brand logo"}
 }
 
 // LiverySelectedProjectRow describes the current dock selection. A custom
@@ -192,8 +192,8 @@ func LiveryNoResultsRow(surface livery.Surface, query string) Row {
 		}
 	case livery.Panel:
 		return Row{
-			Title:    "No Matching Mark",
-			Subtitle: fmt.Sprintf("No mark matches %q.", query),
+			Title:    "No Matching Logo",
+			Subtitle: fmt.Sprintf("No logo matches %q.", query),
 		}
 	default:
 		return Row{
@@ -218,8 +218,8 @@ func LiveryIDForIndex(index uint) string {
 // draws it.
 func LiveryAppGridRow() Row {
 	return Row{
-		Title:    "Customize the App Launcher Icon",
-		Subtitle: "Use a brand logo on the button that shows all your apps.",
+		Title:    "Custom App Launcher Icon",
+		Subtitle: "Use a brand logo on the app launcher button.",
 	}
 }
 
@@ -236,7 +236,7 @@ func LiveryAppGridGroupDescription(available bool) string {
 // Custom Command Menu extension never shows the section, so there is no
 // unavailable variant.
 func LiveryPanelRow() Row {
-	return Row{Title: "Customize the Top Bar Icon", Subtitle: "Use a logo on the menu button in the top bar."}
+	return Row{Title: "Custom Top Bar Icon", Subtitle: "Use a logo on the menu button in the top bar."}
 }
 
 // LiveryDockRow is the dock section's switch row text.
@@ -247,8 +247,8 @@ func LiveryPanelRow() Row {
 // only on the dock. A subtitle saying "dock" alone would be a quiet lie.
 func LiveryDockRow() Row {
 	return Row{
-		Title:    "Customize the Files Icon",
-		Subtitle: "Changes the Files icon everywhere, including the dock, app grid, and window switcher.",
+		Title:    "Custom Files Icon",
+		Subtitle: "Changes the Files icon across the dock, app launcher, and window switcher.",
 	}
 }
 
@@ -311,20 +311,20 @@ func LiveryCustomResult(selected bool) LiveryPickerResult {
 }
 
 // LiveryFoundationPickerTitle names the foundation chooser.
-const LiveryFoundationPickerTitle = "Choose a Mark"
+const LiveryFoundationPickerTitle = "Choose a Logo"
 
 // LiveryFoundationSearchPlaceholder is its placeholder text.
-const LiveryFoundationSearchPlaceholder = "Search marks…"
+const LiveryFoundationSearchPlaceholder = "Search logos…"
 
 // LiverySelectedFoundationRow describes the current panel selection.
 func LiverySelectedFoundationRow(id, customPath string) Row {
 	if id == livery.CustomID {
-		return Row{Title: "Mark", Subtitle: LiveryCustomRow(customPath).Subtitle}
+		return Row{Title: "Logo", Subtitle: LiveryCustomRow(customPath).Subtitle}
 	}
 	if f, ok := livery.Lookup(id); ok {
-		return Row{Title: "Mark", Subtitle: f.Name}
+		return Row{Title: "Logo", Subtitle: f.Name}
 	}
-	return Row{Title: "Mark", Subtitle: "Choose a mark"}
+	return Row{Title: "Logo", Subtitle: "Choose a logo"}
 }
 
 // LiveryFileChooserTitle names the custom-SVG chooser.
@@ -342,7 +342,7 @@ const LiveryCustomRowTitle = "Custom SVG…"
 // and app-grid surfaces draw silhouettes, so a full-colour SVG will arrive
 // flattened, and a user who supplies one should know that before they are
 // surprised by it.
-const LiveryCustomRowSubtitle = "Use your own file instead of the list above"
+const LiveryCustomRowSubtitle = "Use your own SVG file."
 
 // LiverySchemaMissingMessage is shown when ChairLift's GSettings schemas are
 // not on the schema search path. Most people who see it did not build from

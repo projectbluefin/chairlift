@@ -1,10 +1,10 @@
 package views
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/projectbluefin/chairlift/internal/developerapps"
+	"github.com/projectbluefin/chairlift/internal/devtools"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/views/actionstate"
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
@@ -36,14 +36,14 @@ type developerAppsView struct {
 func (uh *UserHome) buildDeveloperAppsGroup(page *adw.PreferencesPage) {
 	group := adw.NewPreferencesGroup()
 	group.SetTitle("Development Apps")
-	group.SetDescription("Choose your editors and IDEs. Developer Mode does not need to be enabled.")
+	group.SetDescription("Install editors and IDEs. Works with or without Developer Mode.")
 	view := &developerAppsView{}
 	uh.developerApps = view
 	for _, app := range developerapps.Catalog() {
 		row := adw.NewActionRow()
 		row.SetUseMarkup(false)
 		row.SetTitle(app.Name)
-		row.SetSubtitle(developerAppSubtitle(app))
+		row.SetSubtitle(pageview.DeveloperAppSubtitle(app))
 		button := gtk.NewButtonWithLabel("Checking…")
 		button.SetValign(gtk.AlignCenterValue)
 		button.SetSensitive(false)
@@ -61,16 +61,8 @@ func (uh *UserHome) buildDeveloperAppsGroup(page *adw.PreferencesPage) {
 	uh.refreshDeveloperApps()
 }
 
-func developerAppSubtitle(app developerapps.App) string {
-	source := string(app.Source)
-	if app.Source == developerapps.Flatpak {
-		source = fmt.Sprintf("Flatpak · %s · system", app.Remote)
-	}
-	return app.Description + " · " + source + " · " + app.Package
-}
-
 func (uh *UserHome) renderDeveloperApp(item *developerAppRow) {
-	text := developerAppSubtitle(item.app)
+	text := pageview.DeveloperAppSubtitle(item.app)
 	switch {
 	case item.status.Installed:
 		setPackageButtonLabel(item.button, "Installed", item.app.Name)
@@ -137,27 +129,29 @@ func (uh *UserHome) installDeveloperApp(item *developerAppRow) {
 	setActivitySpinner(item.spinner, true)
 	preview := dryrun.Enabled()
 	go func() {
-		state, err := developerapps.Install(item.app)
+		outcome := pageview.RunDeveloperAppInstall(item.app, preview, developerapps.Install, devtools.SetupEditor)
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
 			view.refresh.Begin() // Reject any inventory snapshot predating completion.
 			view.installing = false
 			uh.developerGate.Reset()
 			setActivitySpinner(item.spinner, false)
-			item.status = state
+			item.status = outcome.State
 			uh.renderDeveloperApp(item)
 			uh.setDeveloperSensitive(true)
-			switch {
-			case err != nil:
-				log.Printf("views: installing %s: %v", item.app.Name, err)
-				item.row.SetSubtitle(developerAppSubtitle(item.app) + " · Install failed; try again.")
-				uh.toastAdder.ShowErrorToast("Couldn't install " + item.app.Name + ": " + err.Error())
-			case preview:
-				uh.toastAdder.ShowToast("Preview: would install " + item.app.Name + " — no changes made.")
-			default:
-				uh.toastAdder.ShowToast(item.app.Name + " is installed.")
+			if outcome.Err != nil {
+				log.Printf("views: installing %s: %v", item.app.Name, outcome.Err)
+				item.row.SetSubtitle(pageview.DeveloperAppSubtitle(item.app) + " · Couldn't install. Try again.")
+			} else if outcome.ExtErr != nil {
+				log.Printf("views: installing %s extensions: %v", item.app.Name, outcome.ExtErr)
 			}
-			if err == nil && !preview && item.app.Source == developerapps.Homebrew {
+			msg, isErr := pageview.DeveloperAppInstallToast(item.app.Name, outcome)
+			if isErr {
+				uh.toastAdder.ShowErrorToast(msg)
+			} else {
+				uh.toastAdder.ShowToast(msg)
+			}
+			if outcome.Err == nil && !preview && item.app.Source == developerapps.Homebrew {
 				uh.homebrewInventoryChanged()
 			} else {
 				uh.refreshDeveloperApps()

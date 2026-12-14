@@ -46,6 +46,7 @@ import (
 	"time"
 
 	"github.com/projectbluefin/chairlift/internal/bootc"
+	"github.com/projectbluefin/chairlift/internal/hardware"
 	"github.com/projectbluefin/chairlift/internal/homebrew"
 	"github.com/projectbluefin/chairlift/internal/imageinfo"
 )
@@ -80,6 +81,9 @@ const (
 	// prerequisite of every Bluefin-family group, which has nothing to render
 	// on a host that runs a different OS.
 	ImageDescriptor Capability = "image-descriptor"
+	// OEMHardware reports whether this host is a supported ASUS laptop or
+	// Framework machine. The Hardware destination is invisible everywhere else.
+	OEMHardware Capability = "oem-hardware"
 )
 
 // pathCapabilities pairs every capability provided by an executable with the
@@ -109,6 +113,9 @@ var assetCapabilities = []struct {
 		}
 		return homebrew.ResolveExecutable(p.LookPath, p.Stat) != ""
 	}},
+	{OEMHardware, func(p Probe) bool {
+		return p.OEMSupported != nil && p.OEMSupported()
+	}},
 }
 
 // providedCapabilities returns every capability either probe table can
@@ -136,12 +143,18 @@ type Probe struct {
 	LookPath func(name string) (string, error)
 	// Stat reports one fixed path's existence, as os.Stat does.
 	Stat func(name string) (os.FileInfo, error)
+	// OEMSupported reports whether DMI detects a supported ASUS laptop or Framework machine.
+	OEMSupported func() bool
 }
 
-// systemProbe is the production probe: the two non-blocking operations the
+// systemProbe is the production probe: the non-blocking operations the
 // package is restricted to.
 func systemProbe() Probe {
-	return Probe{LookPath: exec.LookPath, Stat: os.Stat}
+	return Probe{
+		LookPath:     exec.LookPath,
+		Stat:         os.Stat,
+		OEMSupported: func() bool { return hardware.DetectInfo("").Supported() },
+	}
 }
 
 // probe is the injection seam for Detect, so a build that must render a host
@@ -188,6 +201,15 @@ func (s Set) Supports(page, group string) bool {
 	return false
 }
 
+// SupportsPage is the primary destination floor, hiding Hardware cleanly on
+// unsupported hosts without adding a missing-tool entry under Help.
+func (s Set) SupportsPage(page string) bool {
+	if page == "hardware_page" {
+		return s.Has(OEMHardware)
+	}
+	return true
+}
+
 // Compose composes an administrator's group configuration with a resolved
 // capability set, producing the one predicate the sidebar navigation, the view
 // builders, and the update coordinator are meant to share rather than each
@@ -204,7 +226,7 @@ func Compose(configured func(page, group string) bool, set Set) func(page, group
 		if configured == nil || !configured(page, group) {
 			return false
 		}
-		return set.Supports(page, group)
+		return set.SupportsPage(page) && set.Supports(page, group)
 	}
 }
 
@@ -260,6 +282,9 @@ var prerequisites = []Prerequisite{
 	{Page: "features_page", Group: "gaming_group", AnyOf: []Capability{ImageDescriptor}},
 	{Page: "features_page", Group: "printers_group", AnyOf: []Capability{Podman}},
 	{Page: "features_page", Group: "compass_group", AnyOf: []Capability{Flatpak}},
+
+	// Hardware.
+	{Page: "hardware_page", Group: "oem_hardware_group"},
 
 	// Livery.
 	{Page: "livery_page", Group: "account_group"},
@@ -390,6 +415,9 @@ func ProbeFromPresent(present ...Capability) Probe {
 				return statFileInfo{name: name}, nil
 			}
 			return nil, fmt.Errorf("%q: no such file", name)
+		},
+		OEMSupported: func() bool {
+			return presentSet[OEMHardware]
 		},
 	}
 }

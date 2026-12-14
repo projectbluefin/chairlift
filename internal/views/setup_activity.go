@@ -30,10 +30,10 @@ func (uh *UserHome) buildSetupActivity(page *adw.PreferencesPage) *setupActivity
 
 func newSetupActivity(page *adw.PreferencesPage, stages []devsetup.Stage) *setupActivity {
 	a := &setupActivity{group: adw.NewPreferencesGroup(), rows: make(map[devsetup.Stage]*adw.ActionRow)}
-	a.group.SetTitle("Setup activity")
+	a.group.SetTitle("Setup Activity")
 	a.group.SetVisible(false)
 	header := adw.NewActionRow()
-	header.SetTitle("Setup progress")
+	header.SetTitle("Setup Progress")
 	a.bar = newInstallProgress()
 	a.bar.SetShowText(false)
 	header.AddSuffix(&a.bar.Widget)
@@ -115,17 +115,17 @@ func (a *setupActivity) finish(result devsetup.Result, preview bool) {
 	}
 	switch {
 	case result.Err != nil:
-		message := "Setup needs attention. Completed steps are kept."
+		message := "Setup incomplete. Completed steps are kept."
 		if pkexec.IsAuthDismissed(result.Err) || errors.Is(result.Err, context.Canceled) {
-			message = "Setup canceled. Confirmed changes are kept."
+			message = "Setup canceled. Completed steps are kept."
 		}
 		a.group.SetDescription(message)
 		a.retry.SetVisible(true)
 	case preview:
 		a.group.SetDescription("Preview — no changes made")
 	case result.AwaitingLogin:
-		a.group.SetDescription("Awaiting new login — log out and back in to finish setup.")
+		a.group.SetDescription("Log out and back in to finish setup.")
 	default:
-		a.group.SetDescription("Setup complete")
+		a.group.SetDescription("Setup complete.")
 	}
 }

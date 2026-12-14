@@ -117,7 +117,7 @@ func (uh *UserHome) onChangelogClicked() {
 			if err != nil {
 				log.Printf("changelog: %v", err)
 				row.SetSubtitle(pageview.ChangelogRow(true).Subtitle)
-				uh.toastAdder.ShowErrorToast("Couldn't compare the two versions. Check your internet connection.")
+				uh.toastAdder.ShowErrorToast(pageview.ChangelogFailure(err))
 				return
 			}
 
@@ -159,11 +159,11 @@ func (uh *UserHome) renderChangelogSections(result sbom.Result) {
 	}
 }
 
-// programCount names what a section holds in words a person reads, rather
-// than the "N package(s)" shape a report generator would produce.
+// programCount names how many packages a section holds, with correct singular
+// and plural forms.
 func programCount(count int) string {
 	if count == 1 {
-		return "1 program"
+		return "1 package"
 	}
-	return fmt.Sprintf("%d programs", count)
+	return fmt.Sprintf("%d packages", count)
 }

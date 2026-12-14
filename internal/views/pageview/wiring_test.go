@@ -46,12 +46,15 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 			file: "applications_page.go",
 			required: []string{
 				"bundleview.Describe(",
+				"bundleview.MergeMemberItems(",
 				"pageview.HomebrewPackage(",
 				"pageview.PackageListExportSubtitle",
 				"pageview.HomebrewPackageButtonName(",
 				"button.ResetRelation(gtk.AccessibleRelationLabelledByValue)",
 			},
 			retired: []string{
+				// A member file's entries are merged without repeats, not appended.
+				"items = append(items, mItems...)",
 				`fmt.Sprintf("%s — %s", bundle.Description, bundle.Path)`,
 				"pageview.BrewBundle(",
 				"~/Brewfile",
@@ -197,6 +200,7 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				"actionmsg.AgentMode(",
 				"pageview.AgentModeActiveModelTitle()",
 				"pageview.AgentModeNoModelsStoredSubtitle()",
+				"pageview.AgentModeSelectFailedSubtitle()",
 			},
 			// A bare switch re-enters ::state-set on a programmatic revert,
 			// which would restart the service after a failed stop; the error
@@ -268,6 +272,21 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 			file:     "bundle_install.go",
 			required: []string{"func (uh *UserHome) runSelectedBundlesInstall(selection *bundleSelection)"},
 			retired:  []string{"bundleview.InstallButtonName("},
+		},
+		{
+			// Unavailable desktop integrations explain themselves in both the
+			// row subtitle and a tooltip on the row, and clear the tooltip
+			// when the switch is usable (#938).
+			file: "shell_extensions.go",
+			required: []string{
+				"pageview.DesktopIntegration(",
+				"row.SetSubtitle(view.Subtitle)",
+				"row.SetTooltipText(view.Tooltip)",
+				"row.SetHasTooltip(false)",
+			},
+			retired: []string{
+				`"Not installed on this computer."`,
+			},
 		},
 	}
 
@@ -342,6 +361,10 @@ func TestBootcStageRefreshesChangelogAvailability(t *testing.T) {
 		{"update_shell.go", "checkFinished", []string{"updatepresent.RecheckAfterCheck(s.snapshot, s.currentPreferences())", "s.StartCheck()"}},
 		{"update_shell.go", "PreferencesChanged", []string{"updatepresent.RecheckForPreferences(s.snapshot, s.currentPreferences())", "s.StartCheck()"}},
 		{"update_shell.go", "finishMutation", []string{"s.PreferencesChanged()"}},
+		// A close refused during an admitted operation reveals the busy
+		// banner. That operation's last Render still sees it busy, or no
+		// Render follows at all, so finishMutation is what hides the banner.
+		{"update_shell.go", "finishMutation", []string{"s.closeBlocked = false", "s.banner.SetRevealed(false)"}},
 		// W4: every action that stages or replaces the operating system is
 		// admitted by the update shell, so none races an update run's own
 		// staging; a refusal says why, and the admission ends before the
@@ -360,6 +383,7 @@ func TestBootcStageRefreshesChangelogAvailability(t *testing.T) {
 		{"updates_page.go", "onDriverSwitchClicked", []string{"uh.showPrivilegedFailure(err,"}},
 		{"updates_page.go", "onChannelToggled", []string{"uh.showPrivilegedFailure(err,"}},
 		{"updates_page.go", "showPrivilegedFailure", []string{"pageview.PrivilegedFailureToast(err, failure)"}},
+		{"update_shell.go", "StartRestart", []string{"pageview.PrivilegedFailureToast(err, updatepresent.RestartFailedMessage())"}},
 	} {
 		body := functionBody(check.file, check.function)
 		for _, assertion := range check.required {
@@ -383,6 +407,30 @@ func TestBootcStageRefreshesChangelogAvailability(t *testing.T) {
 		refresh := strings.Index(body, "uh.refreshAfterOSSwitch()")
 		if finish < 0 || refresh < 0 || finish > refresh {
 			t.Errorf("%s.%s must end its update-shell admission before refreshAfterOSSwitch", target.file, target.function)
+		}
+	}
+}
+
+// A dismissed password prompt for Download System Update ran nothing. By the
+// time the dismissal is handled, the Progress and Details rows the click
+// added show pkexec's own "Request dismissed" line, so that branch removes
+// them and collapses the row before it resets the subtitle.
+func TestDismissedDownloadPromptClearsItsProgressRows(t *testing.T) {
+	functionBody := readViewsFunctionBody(t)
+	body := functionBody("updates_page.go", "onBootcStageClicked")
+	_, branch, found := strings.Cut(body, "if !isError {")
+	if !found {
+		t.Fatal("onBootcStageClicked no longer has a dismissed-prompt branch")
+	}
+	branch, _, _ = strings.Cut(branch, "uh.toastAdder.ShowToast(toast)")
+	for _, required := range []string{
+		"expander.Remove(&activityRow.Widget)",
+		"expander.Remove(&logExpander.Widget)",
+		"uh.bootcActivityRow, uh.bootcLogExpander = nil, nil",
+		"expander.SetExpanded(false)",
+	} {
+		if !strings.Contains(branch, required) {
+			t.Errorf("the dismissed-prompt branch must clear what the click added: missing %q", required)
 		}
 	}
 }
@@ -440,6 +488,8 @@ func TestStagedDeploymentLocksAlternativeOSSwitches(t *testing.T) {
 		{"features_page.go", "onGameModeToggled", []string{"if uh.pendingImage != \"\" {", "A system switch is already waiting for a restart"}},
 		{"features_page.go", "runGameModeSwitchConfirmed", []string{"if uh.pendingImage != \"\" {", "uh.gameModeGate.Reset()", "A system switch is already waiting for a restart"}},
 		{"updates_page.go", "onChannelToggled", []string{"if uh.pendingImage != \"\" {", "A system switch is already waiting for a restart"}},
+		{"updates_page.go", "onChannelToggled", []string{"ubluehelper.IsSameBootedRefusal(err.Error())", "uh.channelSameAsBooted = true"}},
+		{"features_page.go", "applyInitialStagedSettled", []string{"uh.channelSwitchable && !uh.channelSameAsBooted"}},
 		{"updates_page.go", "onDriverSwitchClicked", []string{"if uh.pendingImage != \"\" {", "A system switch is already waiting for a restart"}},
 		{"features_page.go", "applyStagedImage", []string{
 			"target, isGaming, pending := imageinfo.PendingImageSwitch(",
@@ -463,17 +513,13 @@ func TestStagedDeploymentLocksAlternativeOSSwitches(t *testing.T) {
 }
 
 func TestUpdateAllDryRunDoesNotAnnounceUpdates(t *testing.T) {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller could not locate wiring_test.go")
-	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "update_shell.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(data)
-	if !strings.Contains(text, "final.Preview") {
-		t.Error("dry-run Update All must not announce completion when final.Preview is true")
+	// Read only notifyUpdateComplete: update_shell.go also uses
+	// final.Preview elsewhere (the preview toast), so a whole-file search
+	// passes even when the notification guard is gone.
+	functionBody := readViewsFunctionBody(t)
+	body := functionBody("update_shell.go", "notifyUpdateComplete")
+	if !strings.Contains(body, "final.Preview") {
+		t.Error("notifyUpdateComplete must return without a desktop notification when final.Preview is true")
 	}
 }
 
@@ -692,7 +738,7 @@ func TestUntrustedSourceRowsStayVisibleAndDistinct(t *testing.T) {
 	}
 
 	// After a per-package trust the tap's remaining packages, not its first
-	// load, drive the expander's count, the Trust Tap dialog, and a later
+	// load, drive the expander's count, the Trust Source dialog, and a later
 	// tap-wide trust; otherwise the dialog miscounts and the handled
 	// package is trusted a second time.
 	for _, required := range []string{
@@ -736,5 +782,108 @@ func TestCompassFailedReadRestoresTheLastObservedSwitch(t *testing.T) {
 	}
 	if !strings.Contains(success, "observed:  true,") {
 		t.Error("showCompassState must mark a successful read as observed")
+	}
+}
+
+// A Compass shortcut that could not be set is reported, and Compass's own
+// hotkey is switched off only after the replacement shortcut is in place.
+func TestCompassShortcutFailureIsReported(t *testing.T) {
+	functionBody := readViewsFunctionBody(t)
+	body := functionBody("compass_page.go", "runCompassToggle")
+	set := strings.Index(body, "compass.SetShortcut(")
+	suppress := strings.Index(body, "compass.SuppressInternalHotkey(")
+	if set < 0 || suppress < 0 || suppress < set {
+		t.Error("runCompassToggle must set the shortcut before it switches off Compass's own hotkey")
+	}
+	if !strings.Contains(body, "pageview.CompassShortcutFailedToast(enable)") {
+		t.Error("runCompassToggle must report a failed shortcut change")
+	}
+}
+
+func TestHardwarePageUsesPurePresentations(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "hardware_page.go"))
+	if err != nil {
+		t.Fatalf("read hardware_page.go: %v", err)
+	}
+	source := string(data)
+	for _, required := range []string{
+		"pageview.HardwarePageDescription",
+		"pageview.HardwareBanner(",
+		"pageview.ASUSControlsRow(",
+		"pageview.ASUSDisableConfirmation()",
+		"pageview.OEMLogoRow(",
+		"pageview.FrameworkToolRow(",
+		"pageview.FrameworkWallpapersRow(",
+		"pageview.FrameworkNaturalScrollRow(",
+		"pageview.FrameworkTextScalingRow(",
+		"pageview.FrameworkDesktopAudioRow(",
+		"pageview.HardwareWizardSuccessToast(",
+	} {
+		if !strings.Contains(source, required) {
+			t.Errorf("hardware_page.go: missing pure presentation call %q", required)
+		}
+	}
+}
+
+// Regression test for issue #1005: once the channel switch is disabled because
+// both channels point to the same build, a later update check must re-check
+// and clear channelSameAsBooted when a newer build lands, using a refresh gate
+// so stale checks or in-flight switches cannot overwrite newer state.
+func TestChannelSameAsBootedRechecksOnUpdateCheck(t *testing.T) {
+	functionBody := readViewsFunctionBody(t)
+	for _, check := range []struct {
+		file, function string
+		required       []string
+	}{
+		{"update_shell.go", "checkFinished", []string{"s.onCheckFinished != nil", "s.onCheckFinished()"}},
+		{"views.go", "OnCheckFinished", []string{"uh.refreshChannelSameAsBooted()"}},
+		{"updates_page.go", "refreshChannelSameAsBooted", []string{
+			"uh.channelSwitchable",
+			"uh.channelTargetRef",
+			"uh.pendingImage != \"\"",
+			"uh.channelCheckRefresh.Begin()",
+			"go uh.checkChannelSameAsBooted(",
+		}},
+		{"updates_page.go", "checkChannelSameAsBooted", []string{
+			"bootc.ResolveTargetDigest(ctx, targetRef)",
+			"uh.applyChannelSameAsBooted(generation, same, digest, onTesting)",
+		}},
+		{"updates_page.go", "applyChannelSameAsBooted", []string{
+			"uh.channelCheckRefresh.IsCurrent(generation)",
+			"pageview.ResolveChannelSameBuild(",
+			"uh.channelSameAsBooted = state.SameAsBooted",
+			"uh.channelRefusedByHelper = state.RefusedByHelper",
+			"uh.channelRefusedDigest = state.RefusedDigest",
+			"uh.channelRow.SetActivatableWidget(&uh.channelSwitch.Widget)",
+		}},
+		{"updates_page.go", "onChannelToggled", []string{
+			"uh.channelCheckRefresh.Begin()",
+			"bootc.ResolveTargetDigest(",
+			"uh.channelRefusedByHelper = true",
+			"uh.channelRefusedDigest = refusedDigest",
+		}},
+	} {
+		body := functionBody(check.file, check.function)
+		for _, snippet := range check.required {
+			if !strings.Contains(body, snippet) {
+				t.Errorf("%s.%s missing required channel re-check wiring: %s", check.file, check.function, snippet)
+			}
+		}
+	}
+
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	windowSource, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "..", "window", "window.go"))
+	if err != nil {
+		t.Fatalf("read window.go: %v", err)
+	}
+	if !strings.Contains(string(windowSource), "w.updateShell.SetOnCheckFinished(w.views.OnCheckFinished)") {
+		t.Error("window.go must wire w.updateShell.SetOnCheckFinished(w.views.OnCheckFinished)")
 	}
 }

@@ -34,7 +34,23 @@ Feature: Explicit first-run software setup
     Then the setup wizard shows "Welcome"
     And the setup bookend displays the "Aurora" logo
 
-  @args.--first-run @stub.livery-tools @stub.apps-brew @env.SHELL=/bin/bash
+  @stub.updates-image-bluefin-classic
+  Scenario: Welcome displays the Bluefin Classic logo on Bluefin Classic
+    Given ChairLift is running
+    When I open the main menu
+    And I choose "Setup Assistant…" from the menu
+    Then the setup wizard shows "Welcome"
+    And the setup bookend displays the "Bluefin Classic" logo
+
+  @stub.updates-image-bluefin-lts
+  Scenario: Welcome displays the Bluefin LTS logo on Bluefin LTS
+    Given ChairLift is running
+    When I open the main menu
+    And I choose "Setup Assistant…" from the menu
+    Then the setup wizard shows "Welcome"
+    And the setup bookend displays the "Bluefin LTS" logo
+
+  @args.--first-run @stub.livery-tools @stub.apps-brew @env.SHELL=/bin/bash @env.CHAIRLIFT_OEM_HARDWARE=none
   Scenario: First-run walks existing pages in order with Back and Finish
     Given ChairLift is running
     Then the setup wizard shows "Welcome"
@@ -49,10 +65,11 @@ Feature: Explicit first-run software setup
     Then the setup wizard shows "Livery"
     When I use the setup "Next" button
     Then the setup wizard shows "Features"
-    And the switch in the "Bluefin CLI" row is on
+    And the switch in the "Bluefin CLI" row is off
     When I use the setup "Next" button
     Then the setup wizard shows "Apps"
-    And the application log contains "[DRY-RUN] Would enable Bluefin CLI for Bash"
+    And the application log does not contain "[DRY-RUN] Would enable Bluefin CLI for Bash"
+    And the application log does not contain "[DRY-RUN] Would disable Bluefin CLI for Bash"
     When I use the setup "Next" button
     Then the setup wizard shows "Agents"
     When I use the setup "Back" button
@@ -67,7 +84,7 @@ Feature: Explicit first-run software setup
     When I use the setup "Next" button
     Then the setup wizard shows "Conclusion"
     When I use the setup "Finish" button
-    Then the setup wizard is not shown
+    Then ChairLift exits
     And the setup dry run would record disposition completed
     And the setup dry run would record the completed version
     And the action journal is empty
@@ -89,7 +106,7 @@ Feature: Explicit first-run software setup
     Then the setup wizard is not shown
     And the setup dry run would record disposition skipped
 
-  @developer-collections @args.--setup @config.apps-bundles @stub.features-gaming-none @stub.features-developer @stub.apps-brew @stub.apps-collections
+  @developer-collections @args.--setup @config.apps-bundles @stub.features-gaming-none @stub.features-developer @stub.apps-brew @stub.apps-collections @env.CHAIRLIFT_OEM_HARDWARE=none
   Scenario: Wizard font entries are opt-in and retain deliberate selections
     Given ChairLift is running
     Then the setup wizard shows "Welcome"
@@ -114,26 +131,43 @@ Feature: Explicit first-run software setup
     And the action journal is empty
 
   @args.--setup @stub.apps-brew @env.SHELL=/bin/bash
-  Scenario: Bash opt-out survives Back and Next without enabling the feature
+  Scenario: Bash opt-in survives Back and Next and applies on Next
+    Given ChairLift is running
+    When I use the setup "Next" button
+    Then the setup wizard shows "Livery"
+    When I use the setup "Next" button
+    Then the setup wizard shows "Features"
+    And the switch in the "Bluefin CLI" row is off
+    When I toggle the switch in the "Bluefin CLI" row
+    Then the switch in the "Bluefin CLI" row is on
+    When I use the setup "Back" button
+    Then the setup wizard shows "Livery"
+    When I use the setup "Next" button
+    Then the setup wizard shows "Features"
+    And the switch in the "Bluefin CLI" row is on
+    When I use the setup "Next" button
+    Then the setup wizard shows "Apps"
+    And the application log contains "[DRY-RUN] Would enable Bluefin CLI for Bash"
+    And the application log does not contain "[DRY-RUN] Would disable Bluefin CLI for Bash"
+
+  @args.--setup @stub.bluefin-cli-legacy @env.SHELL=/bin/bash @env.CHAIRLIFT_OEM_HARDWARE=none
+  Scenario: A legacy Bash integration is on in setup and can be turned off
     Given ChairLift is running
     When I use the setup "Next" button
     Then the setup wizard shows "Livery"
     When I use the setup "Next" button
     Then the setup wizard shows "Features"
     And the switch in the "Bluefin CLI" row is on
+    And the "Bluefin CLI" row says "Bash setup is incomplete. Turn off to remove it."
     When I toggle the switch in the "Bluefin CLI" row
     Then the switch in the "Bluefin CLI" row is off
-    When I use the setup "Back" button
-    Then the setup wizard shows "Livery"
-    When I use the setup "Next" button
-    Then the setup wizard shows "Features"
-    And the switch in the "Bluefin CLI" row is off
+    And the "Bluefin CLI" row says "Selected for removal. Next removes the managed Bash setup."
     When I use the setup "Next" button
     Then the setup wizard shows "Apps"
     And the application log contains "[DRY-RUN] Would disable Bluefin CLI for Bash"
     And the application log does not contain "[DRY-RUN] Would enable Bluefin CLI for Bash"
 
-  @developer-first-run @args.--first-run @stub.livery-tools @stub.features-gaming-none @stub.features-devmenu
+  @developer-first-run @args.--first-run @stub.livery-tools @stub.features-gaming-none @stub.features-devmenu @env.CHAIRLIFT_OEM_HARDWARE=none
   Scenario: First-run Features opens its Developer detail without escaping the wizard
     Given ChairLift is running
     Then the setup wizard shows "Welcome"

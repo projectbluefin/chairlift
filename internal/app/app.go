@@ -42,6 +42,11 @@ const optionAgentMode = "agent-mode"
 // the primary instance.
 const optionDXMode = "dx-mode"
 
+// optionFeatures is the long name of the --features option, and with it the
+// key GLib uses for the option in the command-line dictionary it forwards to
+// the primary instance.
+const optionFeatures = "features"
+
 // optionAskBluefin is the long name of the --ask-bluefin option, and with it the
 // key GLib uses for the option in the command-line dictionary it forwards to
 // the primary instance.
@@ -63,6 +68,7 @@ type Application struct {
 	setupRequested      bool
 	agentModeRequested  bool
 	dxModeRequested     bool
+	featuresRequested   bool
 	askBluefinRequested bool
 	askBluefinReason    string
 }
@@ -123,18 +129,16 @@ func New() *Application {
 	// invocation must not be able to flip the mode of a running window.
 	// --setup is read from the option dictionary in onCommandLine instead,
 	// so it works for a remote invocation too.
-	for _, arg := range os.Args[1:] {
-		if arg == "--dry-run" || arg == "-d" {
-			log.Println("Running in dry-run mode")
-			// One process-wide flag; every integration package reads
-			// dryrun.Enabled() directly, so a new integration cannot
-			// silently fall out of dry-run mode by missing a setter here.
-			dryrun.Set(true)
-			// Lets the screenshot walkthrough render the Bluefin-family
-			// rows on a host that is not a Bluefin system. This is a no-op
-			// in every ordinary build; see imageinfo_override.go.
-			applyImageInfoOverride()
-		}
+	if dryrun.RequestedBy(os.Args[1:]) {
+		log.Println("Running in dry-run mode")
+		// One process-wide flag; every integration package reads
+		// dryrun.Enabled() directly, so a new integration cannot
+		// silently fall out of dry-run mode by missing a setter here.
+		dryrun.Set(true)
+		// Lets the screenshot walkthrough render the Bluefin-family
+		// rows on a host that is not a Bluefin system. This is a no-op
+		// in every ordinary build; see imageinfo_override.go.
+		applyImageInfoOverride()
 	}
 
 	// Apply the channel-table override, if the image or administrator
@@ -154,7 +158,7 @@ func New() *Application {
 
 	// Register command line options
 	app.registerOptions()
-	app.AddMainOption(optionFirstRun, 0, glib.GOptionFlagNoneValue, glib.GOptionArgNoneValue, "Open the first-run software wizard", "")
+	app.AddMainOption(optionFirstRun, 0, glib.GOptionFlagNoneValue, glib.GOptionArgNoneValue, "Open the Setup Assistant.", "")
 
 	return app
 }
@@ -172,6 +176,7 @@ func (a *Application) onCommandLine(cl *gio.ApplicationCommandLine) int32 {
 	agentMode := commandLineRequestsAgentMode(cl)
 	askBluefin := commandLineRequestsAskBluefin(cl)
 	dxMode := commandLineRequestsDXMode(cl)
+	features := commandLineRequestsFeatures(cl)
 	promptPath := commandLinePromptFile(cl)
 	running := a.window != nil
 
@@ -249,6 +254,7 @@ func (a *Application) onCommandLine(cl *gio.ApplicationCommandLine) int32 {
 	a.setupRequested = setup
 	a.agentModeRequested = agentMode
 	a.dxModeRequested = dxMode
+	a.featuresRequested = features
 
 	a.Activate()
 
@@ -264,6 +270,10 @@ func (a *Application) onCommandLine(cl *gio.ApplicationCommandLine) int32 {
 	// A running instance opens the Developer Mode detail directly for DX Mode.
 	if dxMode && running && a.window != nil {
 		a.window.NavigateToDXModePage()
+	}
+	// A running instance opens the Features page directly for --features.
+	if features && running && a.window != nil {
+		a.window.NavigateToFeaturesPage()
 	}
 	return 0
 }
@@ -309,6 +319,19 @@ func commandLineRequestsDXMode(cl *gio.ApplicationCommandLine) bool {
 		return false
 	}
 	return opts.Contains(optionDXMode)
+}
+
+// commandLineRequestsFeatures reports whether the invocation carried --features.
+// GLib keys the dictionary on the long option name.
+func commandLineRequestsFeatures(cl *gio.ApplicationCommandLine) bool {
+	if cl == nil {
+		return false
+	}
+	opts := cl.GetOptionsDict()
+	if opts == nil {
+		return false
+	}
+	return opts.Contains(optionFeatures)
 }
 
 // commandLineRequestsAskBluefin reports whether the invocation carried
@@ -371,6 +394,8 @@ func (a *Application) onActivate() {
 	win.CheckFirstRun(a.setupRequested)
 	if a.dxModeRequested {
 		win.NavigateToDXModePage()
+	} else if a.featuresRequested {
+		win.NavigateToFeaturesPage()
 	} else if a.agentModeRequested || a.askBluefinRequested {
 		win.NavigateToAgentsPage()
 		if a.askBluefinRequested && a.askBluefinReason != "" {
@@ -388,12 +413,13 @@ func (a *Application) onActivate() {
 //
 // g_application_quit never emits close-request, so a bare Quit skipped the
 // update-in-progress guard and Ctrl+Q killed a running update mid-flight.
-// The action asks the window's shared guard first; when no update runs it
-// quits in one press, setup included.
+// The action asks the window's guards first: it defers while an update runs
+// or while Finish is still persisting setup completion, and otherwise quits
+// in one press, setup included.
 func (a *Application) registerQuitAction() {
 	quitAction := gio.NewSimpleAction("quit", nil)
 	quitActivateCb := func(action gio.SimpleAction, param uintptr) {
-		if a.window != nil && a.window.RefuseCloseWhileUpdating() {
+		if a.window != nil && (a.window.RefuseCloseWhileUpdating() || a.window.SavingFirstRun()) {
 			return
 		}
 		a.Quit()
@@ -416,7 +442,7 @@ func (a *Application) registerOptions() {
 		'd',
 		glib.GOptionFlagNoneValue,
 		glib.GOptionArgNoneValue,
-		"Don't make any changes to the system.",
+		"Preview actions without making changes.",
 		"",
 	)
 	a.AddMainOption(
@@ -424,7 +450,7 @@ func (a *Application) registerOptions() {
 		's',
 		glib.GOptionFlagNoneValue,
 		glib.GOptionArgNoneValue,
-		"Display the first-run onboarding assistant.",
+		"Open the Setup Assistant.",
 		"",
 	)
 	a.AddMainOption(
@@ -456,7 +482,15 @@ func (a *Application) registerOptions() {
 		0,
 		glib.GOptionFlagNoneValue,
 		glib.GOptionArgNoneValue,
-		"Open the Developer Mode toggle screen.",
+		"Open the Developer Mode page.",
+		"",
+	)
+	a.AddMainOption(
+		optionFeatures,
+		0,
+		glib.GOptionFlagNoneValue,
+		glib.GOptionArgNoneValue,
+		"Open the Features page.",
 		"",
 	)
 }

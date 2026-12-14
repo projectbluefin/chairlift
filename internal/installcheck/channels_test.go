@@ -88,7 +88,8 @@ func TestDescriptorOverrideStaysBehindTheE2EBuildTag(t *testing.T) {
 	const gpuEnvVar = "CHAIRLIFT_GPU_VENDORS"
 	const capabilitiesEnvVar = "CHAIRLIFT_CAPABILITIES"
 	const introVideoEnvVar = "CHAIRLIFT_INTRO_VIDEO"
-	stubbed := []string{envVar, autoUpdatesEnvVar, gpuEnvVar, capabilitiesEnvVar, introVideoEnvVar}
+	stubbed := []string{envVar, autoUpdatesEnvVar, gpuEnvVar, capabilitiesEnvVar, introVideoEnvVar,
+		"CHAIRLIFT_STUB_PAUSED_UPDATES", "CHAIRLIFT_PIN_CLOCK", "CHAIRLIFT_PIN_AVATAR_SEED"}
 
 	taggedOverrideRel := filepath.Join("internal", "app", "imageinfo_override_e2e.go")
 	overrideSource := readRepoFile(t, taggedOverrideRel)

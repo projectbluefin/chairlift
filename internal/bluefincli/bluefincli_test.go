@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,6 +40,7 @@ func newHost(t *testing.T) testHost {
 	t.Setenv("TEST_INSTALL_FAIL", "")
 	t.Setenv("TEST_CHECK_FAIL", "")
 	t.Setenv("TEST_UPDATE_AVAILABLE", "")
+	t.Setenv("TEST_NEW_PKG", "")
 	t.Setenv("TEST_TLDR_CACHE", filepath.Join(root, "tldr-pages"))
 	t.Setenv("TEST_TLDR_UPDATE_FAIL", "")
 	t.Setenv("BLING_SOURCED", "")
@@ -52,6 +54,9 @@ case "$1 $2" in
   '--prefix ') printf '%s\n' "$TEST_BREW_PREFIX" ;;
   'bundle check')
     [[ -z "$TEST_CHECK_FAIL" ]] || { echo 'check unavailable' >&2; exit 2; }
+	for arg in "$@"; do
+	  case "$arg" in --file=*) [[ -z "$TEST_NEW_PKG" ]] || ! grep -q -- "$TEST_NEW_PKG" "${arg#--file=}" || exit 1 ;; esac
+	done
 	[[ -f "$TEST_INSTALLED" ]] || exit 1
 	[[ -z "$TEST_UPDATE_AVAILABLE" || "$*" == *--no-upgrade* ]] ;;
   'bundle install')
@@ -100,6 +105,13 @@ func assertAbsent(t *testing.T, path string) {
 	}
 }
 
+func assertPresent(t *testing.T, path string) {
+	t.Helper()
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("%s missing or cannot be inspected: %v", path, err)
+	}
+}
+
 func (h testHost) rc() string     { return filepath.Join(h.home, ".bashrc") }
 func (h testHost) assets() string { return filepath.Join(h.data, "chairlift", "bluefin-cli") }
 
@@ -128,6 +140,27 @@ func TestSupportedUsesOnlyExplicitBashShell(t *testing.T) {
 	}
 }
 
+func TestPresentTreatsPartialAndLegacySetupAsOn(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		state State
+		want  bool
+	}{
+		{"fresh", State{}, false},
+		{"packages only", State{PackagesInstalled: true}, false},
+		{"enabled", State{Enabled: true, Configured: true, PackagesInstalled: true}, true},
+		{"configured but not enabled", State{Configured: true}, true},
+		{"legacy", State{Legacy: true}, true},
+		{"legacy with missing packages", State{Legacy: true, PackagesInstalled: false}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := test.state.Present(); got != test.want {
+				t.Fatalf("Present() = %v, want %v for %+v", got, test.want, test.state)
+			}
+		})
+	}
+}
+
 func TestEnableInstallsManifestBeforeActivatingAndPreservesPersonalConfiguration(t *testing.T) {
 	h := newHost(t)
 	personal := "# My terminal\nexport PERSONAL_SETTING=kept\nalias mine='printf personal'\n"
@@ -146,8 +179,8 @@ func TestEnableInstallsManifestBeforeActivatingAndPreservesPersonalConfiguration
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(installed) != 16 {
-		t.Fatalf("installed %d formulae, want curated 16", len(installed))
+	if len(installed) != 17 {
+		t.Fatalf("installed %d formulae, want curated 17", len(installed))
 	}
 	if !reflect.DeepEqual(installed, Items()) {
 		t.Fatalf("display and installed formulae disagree: %v / %v", Items(), installed)
@@ -157,15 +190,17 @@ func TestEnableInstallsManifestBeforeActivatingAndPreservesPersonalConfiguration
 			t.Fatalf("non-formula item installed: %+v", item)
 		}
 	}
-	foundUGrep := false
-	for _, item := range installed {
-		foundUGrep = foundUGrep || item.Name == "ugrep"
+	for _, name := range []string{"ugrep", "projectbluefin/tap/gnomad"} {
+		if !slices.Contains(installed, homebrew.BundleItem{Name: name, Kind: homebrew.BundleItemBrew}) {
+			t.Errorf("%s was not requested by the installed Brewfile", name)
+		}
 	}
-	if !foundUGrep {
-		t.Fatal("grep replacement was not installed")
+	const tap = `tap "projectbluefin/tap", trusted: { formula: ["gnomad", "tinty"] }`
+	if !slices.Contains(strings.Split(readTestFile(t, h.installed), "\n"), tap) {
+		t.Errorf("installed Brewfile does not scope trust to gnomad and tinty")
 	}
 	state, err := Status()
-	if err != nil || !state.Enabled || !state.Configured || !state.PackagesInstalled || state.Legacy || state.Disabled {
+	if err != nil || !state.Enabled || !state.Configured || !state.PackagesInstalled || state.Legacy {
 		t.Fatalf("unexpected enabled state: %+v, %v", state, err)
 	}
 	if out := runBash(t, h, `source "$HOME/.bashrc"; printf '%s\n' "$PERSONAL_SETTING" "$HOMEBREW_PREFIX"; command -v brew`); !strings.Contains(out, "kept\n"+h.prefix+"\n"+filepath.Join(h.prefix, "bin", "brew")) {
@@ -265,9 +300,10 @@ func TestLegacyMigrationAndReenableAreIdempotent(t *testing.T) {
 		t.Fatal("disable removed packages", err)
 	}
 	state, err = Status()
-	if err != nil || state.Enabled || state.Configured || !state.PackagesInstalled || !state.Disabled {
+	if err != nil || state.Enabled || state.Configured || !state.PackagesInstalled {
 		t.Fatalf("disabled status: %+v %v", state, err)
 	}
+	assertPresent(t, filepath.Join(h.assets(), "disabled"))
 	if err := Enable(); err == nil {
 		t.Fatal("unsupported shell enabled Bash configuration")
 	}
@@ -276,9 +312,10 @@ func TestLegacyMigrationAndReenableAreIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, err = Status()
-	if err != nil || !state.Enabled || state.Disabled {
+	if err != nil || !state.Enabled {
 		t.Fatalf("reenable status: %+v %v", state, err)
 	}
+	assertAbsent(t, filepath.Join(h.assets(), "disabled"))
 }
 
 func TestLegacyPathsPreservePersonalPrecedence(t *testing.T) {
@@ -396,17 +433,19 @@ func TestDisableRecordsOptOutWithoutExistingConfiguration(t *testing.T) {
 	}
 	assertAbsent(t, h.rc())
 	state, err := Status()
-	if err != nil || !state.Disabled || state.Enabled {
+	if err != nil || state.Enabled {
 		t.Fatalf("opt-out was forgotten: %+v %v", state, err)
 	}
+	assertPresent(t, filepath.Join(h.assets(), "disabled"))
 	t.Setenv("TEST_INSTALL_FAIL", "1")
 	if err := Enable(); err == nil {
 		t.Fatal("failed install succeeded")
 	}
 	state, err = Status()
-	if err != nil || !state.Disabled {
-		t.Fatalf("failed enable cleared explicit opt-out: %+v %v", state, err)
+	if err != nil {
+		t.Fatalf("status after failed enable: %v", err)
 	}
+	assertPresent(t, filepath.Join(h.assets(), "disabled"))
 }
 
 func TestMalformedAndAmbiguousManagedBlocksAreNeverRewritten(t *testing.T) {
@@ -633,5 +672,31 @@ func TestBashPrefersCuratedToolsOverSystemDefaults(t *testing.T) {
 	out := runBash(t, h, "export PATH="+quoteBash(path)+`; source "$HOME/.bashrc"; tldr --list --no-auto-update`)
 	if out != "bash\ntar\n" {
 		t.Fatalf("curated tldr could not read setup's cached pages: %q", out)
+	}
+}
+
+func TestStatusKeepsEnabledWhenUpgradeAddsPackages(t *testing.T) {
+	h := newHost(t)
+	if err := Enable(); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an earlier release: the stored manifest lacks a package that the
+	// embedded manifest now requires.
+	writeTestFile(t, filepath.Join(h.assets(), "cli.Brewfile"), "brew \"jq\"\n", 0o644)
+	t.Setenv("TEST_NEW_PKG", "gnomad")
+	state, err := Status()
+	if err != nil || !state.Enabled || !state.Configured {
+		t.Fatalf("upgrade turned the switch off: %+v %v", state, err)
+	}
+	if state.PackagesInstalled {
+		t.Fatalf("new embedded package reported installed: %+v", state)
+	}
+	// Packages removed from the previously enabled set still read as not ready.
+	if err := os.Remove(h.installed); err != nil {
+		t.Fatal(err)
+	}
+	state, err = Status()
+	if err != nil || state.Enabled || !state.Configured {
+		t.Fatalf("missing packages still enabled: %+v %v", state, err)
 	}
 }

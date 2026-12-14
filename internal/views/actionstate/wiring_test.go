@@ -414,27 +414,13 @@ func TestFreeUpSpaceIsAdmittedByTheUpdateShell(t *testing.T) {
 // (#817). Admission lasts until the run's own result is reported, and every
 // outcome releases it.
 func TestBrewInstallsShareTheUpdateShellAdmission(t *testing.T) {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller could not locate wiring_test.go")
-	}
-	viewsDir := filepath.Clean(filepath.Join(filepath.Dir(filename), ".."))
 	read := func(file string) string {
 		t.Helper()
-		data, err := os.ReadFile(filepath.Join(viewsDir, file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(data)
+		return readViewsFile(t, file)
 	}
 	functionBody := func(source, name string) string {
 		t.Helper()
-		parts := strings.SplitN(source, "func "+name+"(", 2)
-		if len(parts) != 2 {
-			t.Fatalf("function %s not found", name)
-		}
-		body, _, _ := strings.Cut(parts[1], "\nfunc ")
-		return body
+		return viewsFunctionBody(t, source, name)
 	}
 
 	bundleInstall := read("bundle_install.go")
@@ -451,6 +437,14 @@ func TestBrewInstallsShareTheUpdateShellAdmission(t *testing.T) {
 	}
 	if strings.Index(body, "uh.bundleInstallGate.TryStart()") > strings.Index(body, "uh.updateShell.beginMutation(") {
 		t.Error("runSelectedBundlesInstall must take its own gate before the update shell's admission")
+	}
+	// beginMutation already registers the admission's Activity task; a
+	// second Start lists the one install twice ("2 tasks in progress").
+	if strings.Contains(body, "uh.activities.Start(") {
+		t.Error("runSelectedBundlesInstall must report to the admission's Activity task, not start a second one")
+	}
+	if !strings.Contains(body, "task := uh.updateShell.mutationTask") {
+		t.Error("runSelectedBundlesInstall must reuse uh.updateShell.mutationTask for its step text")
 	}
 	if finish, reset := strings.Index(body, "uh.updateShell.finishMutation()"), strings.Index(body, "defer uh.bundleInstallGate.Reset()"); finish < 0 || reset < 0 || finish > reset {
 		t.Error("runSelectedBundlesInstall must release the admission before its own gate")
@@ -520,8 +514,10 @@ func TestBrewInstallsShareTheUpdateShellAdmission(t *testing.T) {
 		{"agents_page.go", "(uh *UserHome) onAgentModeToggled", "uh.agentModeGate.TryStart()", 1},
 		{"troubleshoot.go", "(uh *UserHome) setUpGoose", "uh.gooseGate.TryStart()", 1},
 		{"developer_apps.go", "(uh *UserHome) installDeveloperApp", "uh.developerGate.TryStart()", 1},
-		{"hardware_group.go", "(uh *UserHome) EnableHardware", "view.setup.TryStart()", 1},
 		{"wallpapers.go", "(uh *UserHome) runWallpaperInstall", "uh.wallpaperGate.TryStart()", 2},
+		{"hardware_page.go", "(uh *UserHome) CommitHardwareWizardTasks", "uh.hardwareGate.TryStart()", 1},
+		{"hardware_page.go", "(uh *UserHome) runASUSControlsMutation", "uh.hardwareGate.TryStart()", 1},
+		{"hardware_page.go", "(uh *UserHome) runHardwareBrewToggle", "uh.hardwareGate.TryStart()", 1},
 	} {
 		body = functionBody(read(site.file), site.function)
 		for _, required := range []string{
@@ -565,15 +561,84 @@ func TestLaunchDelegatesToSetupWhenPackagesMissing(t *testing.T) {
 	if !strings.Contains(body, "if state.CanSetUp() {") {
 		t.Error("launchGoose must re-check readiness with state.CanSetUp()")
 	}
-	// The delegation runs on the main thread (it touches the row) and reuses
-	// the same Set Up path, so one click reinstalls.
-	if !strings.Contains(body, "uh.setUpGoose()") || !strings.Contains(body, "sgtk.RunOnMainThread") {
-		t.Error("launchGoose must delegate the reinstall to setUpGoose on the main thread")
-	}
 	// After delegating, launchGoose returns rather than falling through to the
 	// launch path with the packages missing.
 	branch, _, _ := strings.Cut(body[strings.Index(body, "if state.CanSetUp() {"):], "\n\t\t}\n")
 	if !strings.Contains(branch, "uh.setUpGoose()") || !strings.Contains(branch, "return") {
 		t.Error("the CanSetUp branch must delegate to setUpGoose and return")
+	}
+	// The delegation runs on the main thread (it touches the row) and reuses
+	// the same Set Up path, so one click reinstalls. launchGoose calls
+	// sgtk.RunOnMainThread in two other places, so look inside this branch
+	// only: both calls must sit in its main-thread closure.
+	_, mainThread, wrapped := strings.Cut(branch, "sgtk.RunOnMainThread(func() {")
+	mainThread, _, _ = strings.Cut(mainThread, "\n\t\t\t})")
+	if !wrapped || !strings.Contains(mainThread, "uh.finishGooseAction(state, facts)") || !strings.Contains(mainThread, "uh.setUpGoose()") {
+		t.Error("the CanSetUp branch must call finishGooseAction and setUpGoose inside sgtk.RunOnMainThread")
+	}
+}
+
+// readViewsFile returns a source file of the views package.
+func readViewsFile(t *testing.T, file string) string {
+	t.Helper()
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// viewsFunctionBody returns the text of the named function up to the next one.
+func viewsFunctionBody(t *testing.T, source, name string) string {
+	t.Helper()
+	parts := strings.SplitN(source, "func "+name+"(", 2)
+	if len(parts) != 2 {
+		t.Fatalf("function %s not found", name)
+	}
+	body, _, _ := strings.Cut(parts[1], "\nfunc ")
+	return body
+}
+
+// Hardware setup commits only on the explicit Next click in Setup Assistant or
+// via user toggles on the Hardware page, never at setup launch. Both paths share
+// the update shell's admission and display UpdateBusyToast if an update owns Brew.
+func TestHardwareHomebrewMutationsShareUpdateShellAdmission(t *testing.T) {
+	for _, fn := range []string{
+		"(uh *UserHome) CommitHardwareWizardTasks",
+		"(uh *UserHome) runASUSControlsMutation",
+		"(uh *UserHome) runHardwareBrewToggle",
+	} {
+		body := viewsFunctionBody(t, readViewsFile(t, "hardware_page.go"), fn)
+		for _, required := range []string{
+			"uh.hardwareGate.TryStart()",
+			"if !uh.updateShell.beginMutation(",
+			"pageview.UpdateBusyToast",
+			"uh.updateShell.finishMutation()",
+		} {
+			if !strings.Contains(body, required) {
+				t.Errorf("%s must be admitted by the update shell: missing %q", fn, required)
+			}
+		}
+	}
+}
+
+// A setup run that ends "Awaiting new login" can still carry a failed step,
+// such as clearing out rootless Docker. The log is the only place that
+// keeps the cause, so the log line must come before the branch that picks
+// the toast: that branch shows the new-login toast and skips the rest.
+func TestDeveloperOptionLogsAFailedStepBeforeChoosingTheToast(t *testing.T) {
+	body := viewsFunctionBody(t, readViewsFile(t, "developer_tools.go"), "(uh *UserHome) runDeveloperOption")
+	const logLine = `log.Printf("views: %s setup failed: %v", title, result.Err)`
+	logAt := strings.Index(body, logLine)
+	toastAt := strings.Index(body, `if (item.kind == "docker" && result.AwaitingLogin)`)
+	if logAt < 0 || toastAt < 0 || logAt > toastAt {
+		t.Error("runDeveloperOption must log result.Err before it chooses the toast")
+	}
+	if n := strings.Count(body, logLine); n != 1 {
+		t.Errorf("runDeveloperOption logs the setup failure %d times, want exactly 1", n)
 	}
 }

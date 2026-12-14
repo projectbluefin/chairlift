@@ -205,6 +205,63 @@ func TestBundleContentsAcceptsSingleQuotesAndSkipsComments(t *testing.T) {
 	}
 }
 
+// A flatpak entry may pin one of the image's system remotes with a single
+// literal `remote:` option; the parsed entry carries it and the file stays
+// safe for a whole-file install.
+func TestBundleContentsReadsTheRemoteOfAFlatpakEntry(t *testing.T) {
+	dir := t.TempDir()
+	path := writeBundleFile(t, dir, "remote.Brewfile", "# agentic tools\n"+
+		`flatpak "ai.jan.Jan"`+"\n"+
+		`flatpak "com.nousresearch.hermes-light", remote: "flatpark"`+"\n"+
+		`flatpak "com.example.Commented", remote: "flatpark" # Hermes`+"\n"+
+		`cask 'zed'`+"\n"+
+		`flatpak 'org.example.SingleQuoted', remote: 'flathub'`+"\n")
+
+	items, safe, err := BundleContents(path)
+	if err != nil {
+		t.Fatalf("BundleContents() error = %v, want nil", err)
+	}
+	if !safe {
+		t.Fatal("an image-shipped remote option must allow a whole-file install")
+	}
+	want := []BundleItem{
+		{Name: "ai.jan.Jan", Kind: BundleItemFlatpak},
+		{Name: "com.nousresearch.hermes-light", Kind: BundleItemFlatpak, Remote: "flatpark"},
+		{Name: "com.example.Commented", Kind: BundleItemFlatpak, Remote: "flatpark"},
+		{Name: "zed", Kind: BundleItemCask},
+		{Name: "org.example.SingleQuoted", Kind: BundleItemFlatpak, Remote: "flathub"},
+	}
+	if !reflect.DeepEqual(items, want) {
+		t.Fatalf("BundleContents() = %#v, want %#v", items, want)
+	}
+}
+
+// Options outside the closed subset forbid the whole-file install path but
+// never lose their readable entries, and they contribute no remote.
+func TestBundleContentsRejectsFlatpakOptionsOutsideTheClosedSubset(t *testing.T) {
+	dir := t.TempDir()
+	path := writeBundleFile(t, dir, "unsafe.Brewfile", `flatpak "com.example.URL", remote: "https://example.com/repo/"`+"\n"+
+		`flatpak "com.example.Unknown", remote: "notshipped"`+"\n"+
+		`flatpak "com.example.Extra", remote: "flatpark", url: "https://example.com/"`+"\n"+
+		`flatpak_remote "mine", "https://example.com/repo/"`+"\n")
+
+	items, safe, err := BundleContents(path)
+	if err != nil {
+		t.Fatalf("BundleContents() error = %v, want nil", err)
+	}
+	if safe {
+		t.Fatal("a URL, unknown or extra option must forbid a whole-file install")
+	}
+	want := []BundleItem{
+		{Name: "com.example.URL", Kind: BundleItemFlatpak},
+		{Name: "com.example.Unknown", Kind: BundleItemFlatpak},
+		{Name: "com.example.Extra", Kind: BundleItemFlatpak},
+	}
+	if !reflect.DeepEqual(items, want) {
+		t.Fatalf("BundleContents() = %#v, want %#v", items, want)
+	}
+}
+
 func TestBundleContentsEmptyBrewfileIsNoError(t *testing.T) {
 	dir := t.TempDir()
 	path := writeBundleFile(t, dir, "empty.Brewfile", "# only a comment block\n")

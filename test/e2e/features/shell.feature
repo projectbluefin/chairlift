@@ -1,4 +1,4 @@
-@shell
+@shell @env.CHAIRLIFT_OEM_HARDWARE=asus-laptop
 Feature: Main menu, shortcuts and About
   The header's main menu is the only pointer route to the keyboard shortcuts
   and the About dialog, so both must be reachable through AT-SPI.

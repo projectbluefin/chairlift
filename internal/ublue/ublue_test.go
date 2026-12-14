@@ -174,8 +174,14 @@ func asNotFound(err error, target **NotFoundError) bool {
 }
 
 func TestSwitchChannelRejectsUnswitchableChannels(t *testing.T) {
+	// Dry-run keeps a missed refusal away from the real pkexec, and makes it
+	// visible: the helper call then returns nil instead of an error.
+	previous := dryrun.Enabled()
+	dryrun.Set(true)
+	t.Cleanup(func() { dryrun.Set(previous) })
+
 	for _, channel := range []imageinfo.Channel{imageinfo.ChannelUnknown, imageinfo.Channel(""), imageinfo.Channel("nightly")} {
-		if err := SwitchChannel(context.Background(), channel); err == nil {
+		if _, err := SwitchChannel(context.Background(), channel); err == nil {
 			t.Errorf("SwitchChannel(%q) error = nil, want a refusal before pkexec is reached", channel)
 		}
 	}
@@ -206,6 +212,20 @@ func TestDeveloperStateMatchesAnyDeveloperGroup(t *testing.T) {
 			wantActive: true,
 			wantGroups: []string{"docker", "dialout"},
 		},
+		{
+			name:       "incus-admin alone activates developer mode",
+			groups:     []string{"james", "incus-admin"},
+			wantActive: true,
+			wantGroups: []string{"incus-admin"},
+		},
+		{
+			name:       "dialout alone activates developer mode",
+			groups:     []string{"james", "dialout"},
+			wantActive: true,
+			wantGroups: []string{"dialout"},
+		},
+		{name: "standalone docker group alone leaves developer mode off", groups: []string{"james", "wheel", "docker"}},
+		{name: "standalone docker and kvm groups leave developer mode off", groups: []string{"james", "wheel", "docker", "kvm"}},
 		{name: "no developer groups", groups: []string{"james", "wheel", "audio"}},
 		{name: "no groups at all", groups: nil},
 		{name: "similar but different group", groups: []string{"dockerroot"}},
@@ -265,6 +285,21 @@ func TestDetectCoversEverySupportedVariant(t *testing.T) {
 			name:   "dakota stable, developer mode off",
 			info:   imageinfo.Info{Name: "dakota", Tag: "latest", Ref: "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota"},
 			groups: []string{"james", "wheel"},
+			want: Status{
+				Available:   true,
+				Variant:     imageinfo.VariantDakota,
+				Channel:     imageinfo.ChannelStable,
+				Tag:         "latest",
+				Ref:         "ghcr.io/projectbluefin/dakota",
+				CanSwitchTo: imageinfo.ChannelTesting,
+				Driver:      imageinfo.DriverStandard,
+				GPU:         "No graphics hardware detected",
+			},
+		},
+		{
+			name:   "dakota stable, standalone docker group leaves developer mode off",
+			info:   imageinfo.Info{Name: "dakota", Tag: "latest", Ref: "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota"},
+			groups: []string{"james", "wheel", "docker"},
 			want: Status{
 				Available:   true,
 				Variant:     imageinfo.VariantDakota,
@@ -486,6 +521,35 @@ func TestDetectReportsWhenTheImageShipsTheGamingStack(t *testing.T) {
 	}
 }
 
+func TestDetectClassifiesBazzite(t *testing.T) {
+	info := imageinfo.Info{
+		Name: "bazzite",
+		Tag:  "stable",
+		Ref:  "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite",
+	}
+	stubDetection(t, info, nil, nil)
+
+	got, err := Detect()
+	if err != nil {
+		t.Fatalf("Detect() error = %v, want nil", err)
+	}
+	if !got.Available {
+		t.Error("Detect() Available = false, want true")
+	}
+	if got.Variant != imageinfo.VariantBazzite {
+		t.Errorf("Detect() Variant = %v, want %v", got.Variant, imageinfo.VariantBazzite)
+	}
+	if !got.Gaming {
+		t.Error("Detect() Gaming = false, want true")
+	}
+	if got.CanSwitchTo != imageinfo.ChannelUnknown {
+		t.Errorf("Detect() CanSwitchTo = %v, want %v", got.CanSwitchTo, imageinfo.ChannelUnknown)
+	}
+	if got.CanSwitchGaming {
+		t.Error("Detect() CanSwitchGaming = true, want false")
+	}
+}
+
 // The driver recommendation must only appear where a switch is both possible
 // and useful, so Detect is asserted across the hardware/image matrix rather
 // than only on the machine the tests happen to run on.
@@ -561,8 +625,14 @@ func TestDetectRecommendsADriverOnlyWhenItHelps(t *testing.T) {
 }
 
 func TestSwitchDriverRejectsUnpublishedDrivers(t *testing.T) {
+	// Dry-run keeps a missed refusal away from the real pkexec, and makes it
+	// visible: the helper call then returns nil instead of an error.
+	previous := dryrun.Enabled()
+	dryrun.Set(true)
+	t.Cleanup(func() { dryrun.Set(previous) })
+
 	for _, driver := range []imageinfo.Driver{"", "amdgpu", "nouveau", imageinfo.Driver("nvidia-closed")} {
-		if err := SwitchDriver(context.Background(), driver); err == nil {
+		if _, err := SwitchDriver(context.Background(), driver); err == nil {
 			t.Errorf("SwitchDriver(%q) error = nil, want a refusal before pkexec is reached", driver)
 		}
 	}
@@ -681,5 +751,30 @@ func TestSetDeveloperModeReportsSkippedGroups(t *testing.T) {
 	}
 	if want := []string{"docker", "incus-admin"}; !reflect.DeepEqual(skipped, want) {
 		t.Errorf("SetDeveloperMode skipped = %v, want %v", skipped, want)
+	}
+}
+
+func TestSetDeveloperModeWithOutcomeReportsVirtualizationFailure(t *testing.T) {
+	fake := filepath.Join(t.TempDir(), "pkexec")
+	script := "#!/bin/sh\n" +
+		"echo 'skipped group docker: exit status 6' >&2\n" +
+		"echo 'virtualization: firewall service is unavailable' >&2\n" +
+		"echo 'dx-enable applied to 3 group(s) for user'\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake pkexec: %v", err)
+	}
+	oldPkexec := pkexecCommand
+	pkexecCommand = fake
+	t.Cleanup(func() { pkexecCommand = oldPkexec })
+
+	outcome, err := SetDeveloperModeWithOutcome(context.Background(), true)
+	if err != nil {
+		t.Fatalf("SetDeveloperModeWithOutcome() error = %v, want nil", err)
+	}
+	if want := []string{"docker"}; !reflect.DeepEqual(outcome.Skipped, want) {
+		t.Errorf("Skipped = %v, want %v", outcome.Skipped, want)
+	}
+	if outcome.VirtualizationError == nil || outcome.VirtualizationError.Error() != "virtual machine setup failed: firewall service is unavailable" {
+		t.Errorf("VirtualizationError = %v, want the helper's failure", outcome.VirtualizationError)
 	}
 }

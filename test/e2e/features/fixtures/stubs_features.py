@@ -22,8 +22,9 @@ CALLS_LOG = "features-calls.log"
 # The listing fake accepts arbitrary app/runtime entries for explicit Flatpak
 # features; Game Mode deliberately has no package inventory.
 
-# ubluehelper.DevGroups: membership in any one is "developer mode on".
-DEVELOPER_GROUPS = ("docker", "incus-admin", "libvirt", "dialout")
+# Developer Mode-only groups from ubluehelper.DevGroups; docker alone is
+# granted by standalone docker-enable (#990, #1002).
+DEVELOPER_GROUPS = ("incus-admin", "libvirt", "dialout")
 
 DEVMENU_PATH = "/org/gnome/shell/extensions/custom-command-list/"
 

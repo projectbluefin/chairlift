@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -960,8 +961,10 @@ func TestDockerPluginLinksNeverReplaceUserFiles(t *testing.T) {
 	})
 }
 
-// Exercise the exported provider and real helperexec process boundary without
-// privilege: only the namespace-local fake escalation executable can run.
+// The helper's migration refusal crosses the process boundary as text and must
+// become the reachable recovery prerequisite without any follow-on work. The
+// apply seam stands in for the helper: ChairLift escalates through the fixed
+// system /usr/bin/pkexec, which a test cannot replace with a stand-in.
 func TestDockerMigrationRefusalShowsReachableRecoveryWithoutFollowons(t *testing.T) {
 	calls, dir := fakeSystemDocker(t, dockerReport("loaded", "active"), dockerReport("loaded", "active"))
 	dockerGroupMembership = func() (bool, bool, error) { return false, false, nil }
@@ -973,11 +976,11 @@ func TestDockerMigrationRefusalShowsReachableRecoveryWithoutFollowons(t *testing
 	writeUserDockerUnit(t, "[Service]\nExecStart=/home/linuxbrew/.linuxbrew/bin/dockerd-rootless.sh\n")
 	fakeDockerCLI(t, dir)
 	t.Setenv("DOCKER_TEST_CONTEXT", "rootless")
-	script := "#!/bin/sh\nprintf '%s\\n' \"helper $*\" >> \"$DOCKER_TEST_CALLS\"\nprintf '%s\\n' '" + ubluehelper.ErrDockerRuntimeMigration.Error() + "' >&2\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(dir, pkexec.Command), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	err = SetDocker(t.Context(), true, nil)
+	err = setDocker(t.Context(), true, nil, func(context.Context, bool) error {
+		// The helper's refusal crosses the process boundary as stderr text;
+		// classification reads that text, not a wrapped sentinel.
+		return fmt.Errorf("command failed (exit 1): %s", ubluehelper.ErrDockerRuntimeMigration)
+	})
 	var prerequisite *PrerequisiteError
 	if !errors.As(err, &prerequisite) || prerequisite.Message != DockerMigrationRecovery {
 		t.Fatalf("migration refusal has no visible prerequisite recovery: %v", err)
@@ -988,8 +991,8 @@ func TestDockerMigrationRefusalShowsReachableRecoveryWithoutFollowons(t *testing
 	if !strings.Contains(err.Error(), ubluehelper.ErrDockerRuntimeMigration.Error()) {
 		t.Fatalf("recovery lost the original diagnostic: %v", err)
 	}
-	if got, want := mutationCalls(t, calls), []string{"helper " + ublue.HelperPath + " docker-enable"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("refusal ran follow-on work: %q, want %q", got, want)
+	if got := mutationCalls(t, calls); len(got) != 0 {
+		t.Fatalf("refusal ran follow-on work: %q, want none", got)
 	}
 }
 
@@ -997,26 +1000,47 @@ func TestDockerMigrationRefusalShowsReachableRecoveryWithoutFollowons(t *testing
 // refusal crosses the process boundary as text and becomes a prerequisite the
 // row and toast can name, instead of a Retry that fails the same way.
 func TestDockerUnmanagedSELinuxStoreIsAPrerequisiteNotARetry(t *testing.T) {
-	calls, _ := fakeSystemDocker(t, dockerReport("not-found", "inactive"), dockerReport("not-found", "inactive"))
-	helperErr := &ublue.Error{
-		Message: "chairlift-helper stderr: " + ubluehelper.ErrSELinuxStoreUnmanaged.Error() + ": store-root /usr/lib/selinux is on a read-only file system",
-		Err:     exec.Command("/bin/sh", "-c", "exit 1").Run(),
+	exitErr := exec.Command("/bin/sh", "-c", "exit 1").Run()
+	for name, stderr := range map[string]string{
+		"current helper": "chairlift-helper stderr: " + ubluehelper.ErrSELinuxStoreUnmanaged.Error() + ": store-root /usr/lib/selinux is on a read-only file system",
+		"older image helper on read-only lock": "chairlift-helper stderr: reading SELinux file contexts: exit status 1: " +
+			"libsemanage.semanage_get_lock: Could not open direct read lock at /usr/lib/selinux/targeted/semanage.read.LOCK. (Read-only file system).\n" +
+			"libsemanage.enter_ro: could not get the active lock (Read-only file system).\n" +
+			"libsemanage.enter_ro: could not enter read-only section (Read-only file system).\n" +
+			"OSError: Read-only file system",
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls, _ := fakeSystemDocker(t, dockerReport("not-found", "inactive"), dockerReport("not-found", "inactive"))
+			helperErr := &ublue.Error{Message: stderr, Err: exitErr}
+			err := setDocker(t.Context(), true, nil, func(context.Context, bool) error { return helperErr })
+			var prerequisite *PrerequisiteError
+			if !errors.As(err, &prerequisite) || prerequisite.Message != DockerSELinuxStoreUnavailable {
+				t.Fatalf("unmanaged store = %v, want the SELinux prerequisite", err)
+			}
+			if !errors.Is(err, helperErr) || !strings.Contains(err.Error(), stderr) {
+				t.Fatalf("prerequisite lost the helper diagnostic: %v", err)
+			}
+			if got := mutationCalls(t, calls); len(got) != 0 {
+				t.Fatalf("refusal ran follow-on work: %q", got)
+			}
+			// Disabling never labels anything, so the same text there stays the
+			// helper's own failure.
+			fakeSystemDocker(t, dockerReport("loaded", "active"), dockerReport("loaded", "active"))
+			if err := setDocker(t.Context(), false, nil, func(context.Context, bool) error { return helperErr }); err != helperErr {
+				t.Fatalf("disable failure = %v, want the helper error unchanged", err)
+			}
+		})
 	}
-	err := setDocker(t.Context(), true, nil, func(context.Context, bool) error { return helperErr })
+
+	// An unrelated semanage failure remains retryable rather than a permanent prerequisite.
+	fakeSystemDocker(t, dockerReport("not-found", "inactive"), dockerReport("not-found", "inactive"))
+	otherErr := &ublue.Error{
+		Message: "chairlift-helper stderr: reading SELinux file contexts: exit status 1: boom",
+		Err:     exitErr,
+	}
+	err := setDocker(t.Context(), true, nil, func(context.Context, bool) error { return otherErr })
 	var prerequisite *PrerequisiteError
-	if !errors.As(err, &prerequisite) || prerequisite.Message != DockerSELinuxStoreUnavailable {
-		t.Fatalf("unmanaged store = %v, want the SELinux prerequisite", err)
-	}
-	if !errors.Is(err, helperErr) || !strings.Contains(err.Error(), "/usr/lib/selinux is on a read-only file system") {
-		t.Fatalf("prerequisite lost the helper diagnostic: %v", err)
-	}
-	if got := mutationCalls(t, calls); len(got) != 0 {
-		t.Fatalf("refusal ran follow-on work: %q", got)
-	}
-	// Disabling never labels anything, so the same text there stays the
-	// helper's own failure.
-	fakeSystemDocker(t, dockerReport("loaded", "active"), dockerReport("loaded", "active"))
-	if err := setDocker(t.Context(), false, nil, func(context.Context, bool) error { return helperErr }); err != helperErr {
-		t.Fatalf("disable failure = %v, want the helper error unchanged", err)
+	if err != otherErr || errors.As(err, &prerequisite) {
+		t.Fatalf("generic semanage failure = %v, want the helper error unchanged", err)
 	}
 }

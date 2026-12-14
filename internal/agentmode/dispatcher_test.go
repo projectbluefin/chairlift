@@ -51,7 +51,7 @@ func TestDispatchAskBluefin(t *testing.T) {
 			facts:      ReadinessFacts{DaemonHealthy: true, Tools: installedTools()},
 			wantAction: DispatchPresentAgents,
 			wantState:  StateModelUnavailable,
-			wantReason: "Pick a model in Manage Models to use Goose.",
+			wantReason: "Choose a model in Manage Models to use Goose.",
 		},
 		{
 			name:       "goose missing -> present agents",
@@ -72,7 +72,7 @@ func TestDispatchAskBluefin(t *testing.T) {
 			facts:      ReadinessFacts{DaemonHealthy: true, ActiveModel: testModel, Tools: without(func(s *troubleshoot.State) { s.Supported = false })},
 			wantAction: DispatchPresentAgents,
 			wantState:  StateUnsupported,
-			wantReason: "Goose isn't available for this kind of computer.",
+			wantReason: "Goose is only available on x86_64 computers.",
 		},
 	}
 

@@ -38,19 +38,26 @@ const (
 	legacySource = "test -f /usr/share/ublue-os/bling/bling.sh && source /usr/share/ublue-os/bling/bling.sh"
 )
 
-// State reports configuration, package readiness, and explicit prior opt-out
-// independently, so callers can offer removal even when readiness is broken.
+// State reports configuration and package readiness independently, so callers
+// can offer removal even when readiness is broken. The persisted opt-out marker
+// stays an implementation detail of Status and Enable.
 type State struct {
 	Enabled           bool
 	Configured        bool
 	PackagesInstalled bool
 	Legacy            bool
-	Disabled          bool
 }
 
 // Supported reports whether the explicitly configured login shell is Bash.
 func Supported() bool {
 	return filepath.Base(os.Getenv("SHELL")) == "bash"
+}
+
+// Present reports whether any Bash integration is on disk, including a partial
+// managed setup or an older bling.sh block. Callers use it to keep the switch
+// on so the user can remove that integration instead of enabling over it.
+func (s State) Present() bool {
+	return s.Enabled || s.Configured || s.Legacy
 }
 
 // Items returns the installable formulae from the embedded curated manifest.
@@ -98,8 +105,12 @@ func (p locations) sourceLine() string {
 }
 
 // Status returns partial facts alongside errors; a failing Homebrew check or
-// missing owned payload can never turn into an enabled switch. The ephemeral
-// manifest checks the current embedded inventory, not an outdated disk copy.
+// missing owned payload can never turn into an enabled switch.
+// PackagesInstalled always reflects the current embedded inventory, checked
+// through an ephemeral manifest. When that check fails on a configured setup,
+// Enabled falls back to the manifest stored on disk by the last Enable, so an
+// upgrade that adds packages keeps the switch on while PackagesInstalled stays
+// false and the view can point out the new tools.
 func Status() (State, error) {
 	var state State
 	p, err := paths()
@@ -116,11 +127,9 @@ func Status() (State, error) {
 			problems = append(problems, err)
 		}
 	}
-	marker, err := regularFile(filepath.Join(p.dir, "disabled"))
-	if err != nil {
+	if _, err = regularFile(filepath.Join(p.dir, "disabled")); err != nil {
 		problems = append(problems, err)
 	}
-	state.Disabled = marker != nil
 	if state.Configured {
 		for _, name := range []string{"bluefin-cli.bash", "homebrew.bash", "bash-preexec-rearm.bash", "cli.Brewfile"} {
 			info, err := regularFile(filepath.Join(p.dir, name))
@@ -138,8 +147,26 @@ func Status() (State, error) {
 		state.PackagesInstalled = installed(status)
 	}
 	err = errors.Join(problems...)
-	state.Enabled = state.Configured && state.PackagesInstalled && err == nil
+	ready := state.PackagesInstalled
+	if !ready && state.Configured && err == nil {
+		ready = previousManifestInstalled(p)
+	}
+	state.Enabled = state.Configured && ready && err == nil
 	return state, err
+}
+
+// previousManifestInstalled reports whether the manifest written by the last
+// Enable is fully installed. An upgrade can add packages to the embedded
+// manifest; users who already enabled the bundle keep the switch on instead of
+// seeing it fall off until they re-enable. Removed packages still fail here.
+func previousManifestInstalled(p locations) bool {
+	path := filepath.Join(p.dir, "cli.Brewfile")
+	info, err := regularFile(path)
+	if err != nil || info == nil || info.Size() == 0 {
+		return false
+	}
+	status, err := homebrew.BundleCheck(path)
+	return err == nil && installed(status)
 }
 
 func installed(status homebrew.BundleStatus) bool {

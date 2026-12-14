@@ -15,6 +15,7 @@ type Config struct {
 	ApplicationsPage PageConfig `yaml:"applications_page"`
 	MaintenancePage  PageConfig `yaml:"maintenance_page"`
 	FeaturesPage     PageConfig `yaml:"features_page"`
+	HardwarePage     PageConfig `yaml:"hardware_page"`
 	LiveryPage       PageConfig `yaml:"livery_page"`
 	HelpPage         PageConfig `yaml:"help_page"`
 }
@@ -71,6 +72,7 @@ type rawConfig struct {
 	ApplicationsPage rawPageConfig `yaml:"applications_page"`
 	MaintenancePage  rawPageConfig `yaml:"maintenance_page"`
 	FeaturesPage     rawPageConfig `yaml:"features_page"`
+	HardwarePage     rawPageConfig `yaml:"hardware_page"`
 	LiveryPage       rawPageConfig `yaml:"livery_page"`
 	HelpPage         rawPageConfig `yaml:"help_page"`
 }
@@ -203,6 +205,7 @@ func configPages(cfg *Config) []PageConfig {
 		cfg.ApplicationsPage,
 		cfg.MaintenancePage,
 		cfg.FeaturesPage,
+		cfg.HardwarePage,
 		cfg.LiveryPage,
 		cfg.HelpPage,
 	}
@@ -251,6 +254,7 @@ func mergeConfig(def *Config, raw *rawConfig) *Config {
 		ApplicationsPage: mergePage(def.ApplicationsPage, raw.ApplicationsPage),
 		MaintenancePage:  mergePage(def.MaintenancePage, raw.MaintenancePage),
 		FeaturesPage:     mergePage(def.FeaturesPage, raw.FeaturesPage),
+		HardwarePage:     mergePage(def.HardwarePage, raw.HardwarePage),
 		LiveryPage:       mergePage(def.LiveryPage, raw.LiveryPage),
 		HelpPage:         mergePage(def.HelpPage, raw.HelpPage),
 	}
@@ -404,6 +408,11 @@ func defaultConfig() *Config {
 			// FlatPark remote the image ships; floored on Flatpak.
 			"compass_group": GroupConfig{Enabled: true},
 		},
+		// Hardware enablement for supported OEM machines (ASUS laptops and
+		// Framework systems); the capability floor hides this page elsewhere.
+		HardwarePage: PageConfig{
+			"oem_hardware_group": GroupConfig{Enabled: true},
+		},
 		// The panel mark and the Files application mark. Both write only
 		// into the user's own icon theme and dconf, so neither needs a
 		// privileged route; both ship enabled because neither changes
@@ -440,6 +449,8 @@ func (c *Config) IsGroupEnabled(pageName, groupName string) bool {
 		page = c.MaintenancePage
 	case "features_page":
 		page = c.FeaturesPage
+	case "hardware_page":
+		page = c.HardwarePage
 	case "livery_page":
 		page = c.LiveryPage
 	case "help_page":
@@ -477,6 +488,8 @@ func (c *Config) pageConfig(pageName string) (PageConfig, bool) {
 		return c.MaintenancePage, true
 	case "features_page":
 		return c.FeaturesPage, true
+	case "hardware_page":
+		return c.HardwarePage, true
 	case "livery_page":
 		return c.LiveryPage, true
 	case "help_page":
@@ -500,6 +513,8 @@ func (c *Config) GetGroupConfig(pageName, groupName string) *GroupConfig {
 		page = c.MaintenancePage
 	case "features_page":
 		page = c.FeaturesPage
+	case "hardware_page":
+		page = c.HardwarePage
 	case "livery_page":
 		page = c.LiveryPage
 	case "help_page":

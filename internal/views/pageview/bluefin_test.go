@@ -6,7 +6,29 @@ import (
 	"testing"
 
 	"github.com/projectbluefin/chairlift/internal/devtools"
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 )
+
+func TestShowGamingAndChannelGroupsHideBazzite(t *testing.T) {
+	tests := []struct {
+		variant imageinfo.Variant
+		want    bool
+	}{
+		{imageinfo.VariantBazzite, false},
+		{imageinfo.VariantBluefin, true},
+		{imageinfo.VariantBluefinLTS, true},
+		{imageinfo.VariantDakota, true},
+		{imageinfo.VariantUnknown, true},
+	}
+	for _, tc := range tests {
+		if got := ShowGamingGroup(tc.variant); got != tc.want {
+			t.Errorf("ShowGamingGroup(%q) = %v, want %v", tc.variant, got, tc.want)
+		}
+		if got := ShowChannelGroup(tc.variant); got != tc.want {
+			t.Errorf("ShowChannelGroup(%q) = %v, want %v", tc.variant, got, tc.want)
+		}
+	}
+}
 
 // The switch replaces the operating system, so no state may leave that
 // unsaid, and none may leak the tag the machine happens to run.
@@ -17,9 +39,9 @@ func TestChannelRowExplainsEveryState(t *testing.T) {
 		switchable bool
 		wantHas    string
 	}{
-		{name: "on stable, switchable", switchable: true, wantHas: "less tested"},
-		{name: "on testing, switchable", onTesting: true, switchable: true, wantHas: "less tested"},
-		{name: "nothing to switch to", wantHas: "Not offered"},
+		{name: "on stable, switchable", switchable: true, wantHas: "less testing"},
+		{name: "on testing, switchable", onTesting: true, switchable: true, wantHas: "less-tested"},
+		{name: "nothing to switch to", wantHas: "Not available"},
 	}
 
 	for _, test := range tests {
@@ -62,6 +84,269 @@ func TestChannelSwitchResultAlwaysAsksForARestart(t *testing.T) {
 	}
 	if ChannelSwitchResultSubtitle(true) == ChannelSwitchResultSubtitle(false) {
 		t.Error("ChannelSwitchResultSubtitle does not distinguish the two directions")
+	}
+}
+
+func TestChannelSameBuildSubtitle(t *testing.T) {
+	testingMsg := ChannelSameBuildSubtitle(true)
+	if testingMsg != "Already on the same version as tested updates. You can switch back once a newer build is available." {
+		t.Errorf("ChannelSameBuildSubtitle(true) = %q", testingMsg)
+	}
+	stableMsg := ChannelSameBuildSubtitle(false)
+	if stableMsg != "Early updates are currently on the same version you're running. Try again once a newer build is available." {
+		t.Errorf("ChannelSameBuildSubtitle(false) = %q", stableMsg)
+	}
+}
+
+func TestResolveChannelSameBuild(t *testing.T) {
+	tests := []struct {
+		name string
+		in   ChannelSameBuildInput
+		want ChannelSameBuildState
+	}{
+		{
+			name: "same build disables switch and explains why",
+			in: ChannelSameBuildInput{
+				WasSame:      false,
+				Same:         true,
+				OnTesting:    true,
+				Switchable:   true,
+				StagedLoaded: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(true),
+			},
+		},
+		{
+			name: "same build preserves pending image row subtitle",
+			in: ChannelSameBuildInput{
+				WasSame:         false,
+				Same:            true,
+				OnTesting:       false,
+				Switchable:      true,
+				StagedLoaded:    true,
+				HasPendingImage: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       false,
+			},
+		},
+		{
+			name: "channels diverge after being same re-enables switch on testing",
+			in: ChannelSameBuildInput{
+				WasSame:      true,
+				Same:         false,
+				TargetDigest: "sha256:newer",
+				OnTesting:    true,
+				Switchable:   true,
+				StagedLoaded: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    false,
+				UpdateSwitch:    true,
+				SwitchSensitive: true,
+				UpdateRow:       true,
+				RowActivatable:  true,
+				RowSubtitle:     ChannelRow(true, true).Subtitle,
+			},
+		},
+		{
+			name: "channels diverge after being same re-enables switch on stable",
+			in: ChannelSameBuildInput{
+				WasSame:      true,
+				Same:         false,
+				TargetDigest: "sha256:newer",
+				OnTesting:    false,
+				Switchable:   true,
+				StagedLoaded: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    false,
+				UpdateSwitch:    true,
+				SwitchSensitive: true,
+				UpdateRow:       true,
+				RowActivatable:  true,
+				RowSubtitle:     ChannelRow(false, true).Subtitle,
+			},
+		},
+		{
+			name: "flag set by refusal keeps switch disabled while target digest is unchanged",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				TargetDigest:    "sha256:repushed",
+				OnTesting:       false,
+				Switchable:      true,
+				StagedLoaded:    true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(false),
+			},
+		},
+		{
+			name: "flag set by refusal re-enables switch once target digest changes",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				TargetDigest:    "sha256:newer",
+				OnTesting:       false,
+				Switchable:      true,
+				StagedLoaded:    true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    false,
+				UpdateSwitch:    true,
+				SwitchSensitive: true,
+				UpdateRow:       true,
+				RowActivatable:  true,
+				RowSubtitle:     ChannelRow(false, true).Subtitle,
+			},
+		},
+		{
+			name: "flag set by refusal with unknown digest stays locked",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				RefusedByHelper: true,
+				RefusedDigest:   "",
+				TargetDigest:    "sha256:anything",
+				OnTesting:       true,
+				Switchable:      true,
+				StagedLoaded:    true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				RefusedByHelper: true,
+				RefusedDigest:   "",
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(true),
+			},
+		},
+		{
+			name: "flag set by refusal stays locked when re-check digest is empty",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				TargetDigest:    "",
+				OnTesting:       true,
+				Switchable:      true,
+				StagedLoaded:    true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted:    true,
+				RefusedByHelper: true,
+				RefusedDigest:   "sha256:repushed",
+				UpdateSwitch:    true,
+				SwitchSensitive: false,
+				UpdateRow:       true,
+				RowActivatable:  false,
+				RowSubtitle:     ChannelSameBuildSubtitle(true),
+			},
+		},
+		{
+			name: "channels diverge with pending image clears flag without re-enabling",
+			in: ChannelSameBuildInput{
+				WasSame:         true,
+				Same:            false,
+				OnTesting:       true,
+				Switchable:      true,
+				StagedLoaded:    true,
+				HasPendingImage: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+		{
+			name: "channels diverge before initial staged check settles preserves fail-closed row",
+			in: ChannelSameBuildInput{
+				WasSame:      true,
+				Same:         false,
+				OnTesting:    false,
+				Switchable:   true,
+				StagedLoaded: false,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+		{
+			name: "channels still differ leaves row untouched",
+			in: ChannelSameBuildInput{
+				WasSame:      false,
+				Same:         false,
+				OnTesting:    false,
+				Switchable:   true,
+				StagedLoaded: true,
+			},
+			want: ChannelSameBuildState{
+				SameAsBooted: false,
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ResolveChannelSameBuild(tc.in)
+			if got != tc.want {
+				t.Errorf("ResolveChannelSameBuild(%+v) = %+v, want %+v", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// A same-content channel switch leaves the host on the updates it already
+// got. The toast must say so, in the row's own words, or the user reads
+// "already on this content" as "the switch worked" (#993).
+func TestChannelSwitchSameContentToastNamesTheUpdatesStillOn(t *testing.T) {
+	for _, test := range []struct {
+		stillOnTesting bool
+		want           string
+	}{
+		{false, "tested updates"},
+		{true, "early updates"},
+	} {
+		got := ChannelSwitchSameContentToast(test.stillOnTesting)
+		if !strings.Contains(got, test.want) {
+			t.Errorf("ChannelSwitchSameContentToast(%v) = %q, want %q", test.stillOnTesting, got, test.want)
+		}
+		for _, tag := range []string{"stable", "testing"} {
+			if strings.Contains(got, tag) {
+				t.Errorf("ChannelSwitchSameContentToast(%v) = %q, want the row's words, not the raw tag %q", test.stillOnTesting, got, tag)
+			}
+		}
+		if strings.Contains(strings.ToLower(got), "restart") {
+			t.Errorf("toast %q promises a restart for a switch that staged nothing", got)
+		}
+	}
+
+	imageToast := SameContentSwitchToast("Game Mode")
+	if !strings.Contains(imageToast, "Game Mode") || strings.Contains(strings.ToLower(imageToast), "restart") {
+		t.Errorf("SameContentSwitchToast(%q) = %q, want the target and no restart", "Game Mode", imageToast)
 	}
 }
 
@@ -112,10 +397,10 @@ func TestDeveloperResultAlwaysAsksForALogout(t *testing.T) {
 }
 func TestGameModeConfirmation(t *testing.T) {
 	title, body := GameModeConfirmation()
-	if title != "Game Mode Requires a Reboot" {
-		t.Errorf("GameModeConfirmation() title = %q, want 'Game Mode Requires a Reboot'", title)
+	if title != "Game Mode Requires a Restart" {
+		t.Errorf("GameModeConfirmation() title = %q, want 'Game Mode Requires a Restart'", title)
 	}
-	wantBody := "This mode includes Steam and Gamescope built in with an Open Gaming Collective kernel."
+	wantBody := "Switches to the gaming system image with built-in Steam, Gamescope, and the Open Gaming Collective kernel. Requires a restart."
 	if body != wantBody {
 		t.Errorf("GameModeConfirmation() body = %q, want %q", body, wantBody)
 	}
@@ -123,7 +408,7 @@ func TestGameModeConfirmation(t *testing.T) {
 
 func TestGameModeRow(t *testing.T) {
 	on := GameModeRow(true, true)
-	if on.Title != "Game Mode" || !strings.Contains(on.Subtitle, "kernel are active") {
+	if on.Title != "Game Mode" || !strings.Contains(on.Subtitle, "Active with Steam") {
 		t.Errorf("GameModeRow(true, true) = %+v, want title Game Mode and active subtitle", on)
 	}
 	offSwitchable := GameModeRow(false, true)
@@ -131,7 +416,7 @@ func TestGameModeRow(t *testing.T) {
 		t.Errorf("GameModeRow(false, true) = %+v, want switchable subtitle", offSwitchable)
 	}
 	offUnswitchable := GameModeRow(false, false)
-	if !strings.Contains(offUnswitchable.Subtitle, "not available") {
+	if !strings.Contains(offUnswitchable.Subtitle, "Not available") {
 		t.Errorf("GameModeRow(false, false) = %+v, want unavailable subtitle", offUnswitchable)
 	}
 }
@@ -142,7 +427,7 @@ func TestGameModeResultSubtitle(t *testing.T) {
 		t.Errorf("GameModeResultSubtitle(true) = %q, want restart reminder", on)
 	}
 	off := GameModeResultSubtitle(false)
-	if !strings.Contains(off, "Restart to switch to the standard mode") {
+	if !strings.Contains(off, "Restart to return to standard mode") {
 		t.Errorf("GameModeResultSubtitle(false) = %q, want standard mode reminder", off)
 	}
 }
@@ -177,14 +462,14 @@ func TestDockerSubtitleDistinguishesSystemAndClientState(t *testing.T) {
 		err   error
 		want  string
 	}{
-		{"installable, nothing installed", devtools.DockerState{Available: true}, nil, "installs Docker from verified Homebrew packages"},
-		{"installed and stopped", devtools.DockerState{Available: true, Installed: true}, nil, "turns on system Docker for all accounts"},
-		{"ready", devtools.DockerState{Available: true, Installed: true, Active: true, Ready: true}, nil, "System Docker is ready for this account"},
+		{"installable, nothing installed", devtools.DockerState{Available: true}, nil, "Installs Docker for all accounts"},
+		{"installed and stopped", devtools.DockerState{Available: true, Installed: true}, nil, "Starts Docker for all accounts"},
+		{"ready", devtools.DockerState{Available: true, Installed: true, Active: true, Ready: true}, nil, "Ready for your account"},
 		{"new login flag before ready", devtools.DockerState{Active: true, Ready: true, NeedsLogin: true}, probeErr, "Log out and back in"},
 		{"wrapped new login", devtools.DockerState{Active: true}, errors.Join(probeErr, devtools.ErrDockerNewLogin), "Log out and back in"},
 		{"running without access", devtools.DockerState{Available: true, Installed: true, Active: true, NoAccess: true}, probeErr, "your account can't use it yet. Turn this on to get access."},
-		{"active failed ping", devtools.DockerState{Active: true}, probeErr, "running, but its socket is not responding"},
-		{"failed units read", devtools.DockerState{}, probeErr, "Couldn't check Docker's system service"},
+		{"active failed ping", devtools.DockerState{Active: true}, probeErr, "Docker is running, but isn't responding"},
+		{"failed units read", devtools.DockerState{}, probeErr, "Couldn't check Docker status"},
 		{"masked paired unit", devtools.DockerState{Active: true, Unavailable: "Repair the image units."}, probeErr, "Repair the image units."},
 		{"new login before unavailable", devtools.DockerState{Active: true, NeedsLogin: true, Unavailable: "Repair the image units."}, probeErr, "Log out and back in"},
 	} {
@@ -192,6 +477,12 @@ func TestDockerSubtitleDistinguishesSystemAndClientState(t *testing.T) {
 			got := DockerSubtitle(test.state, test.err)
 			if !strings.Contains(got, test.want) || strings.Contains(got, probeErr.Error()) || strings.Contains(got, "rootless") {
 				t.Fatalf("DockerSubtitle = %q, want %q without raw errors or rootless claims", got, test.want)
+			}
+			// Docker is its own administrator action, so the row must not
+			// promise a Developer Mode promotion that would ask for the
+			// password a second time (#990).
+			if strings.Contains(got, "Developer Mode") {
+				t.Fatalf("DockerSubtitle = %q, want no Developer Mode promotion", got)
 			}
 			if (test.state.NeedsLogin || errors.Is(test.err, devtools.ErrDockerNewLogin)) && strings.Contains(got, "ready") {
 				t.Fatalf("new login rendered as ready: %q", got)
@@ -260,23 +551,23 @@ func TestDockerEnableRequiresABottleCapableHelperWithoutImageUnits(t *testing.T)
 			}
 		})
 	}
-	if !strings.Contains(DockerHelperOutdated, "Update this computer") {
+	if !strings.Contains(DockerHelperOutdated, "Update, restart") {
 		t.Fatalf("outdated-helper subtitle %q does not say how to fix it", DockerHelperOutdated)
 	}
 }
 
 func TestDockerDisclosureLabelsNameHomebrewScope(t *testing.T) {
-	if DockerRuntimeContents == DockerCLIContents || !strings.Contains(DockerRuntimeContents, "whole computer") || !strings.HasPrefix(DockerCLIContents, "Homebrew") {
+	if DockerRuntimeContents == DockerCLIContents || DockerRuntimeContents != "Homebrew · system service" || DockerCLIContents != "Homebrew · command-line tool" {
 		t.Fatalf("disclosure labels = %q / %q", DockerRuntimeContents, DockerCLIContents)
 	}
 }
 
 func TestDockerEditorFailureSeparatesPreviewFromLiveAccess(t *testing.T) {
 	live, preview := DockerEditorFailure(false), DockerEditorFailure(true)
-	if !strings.Contains(live, "Docker access is enabled") || !strings.Contains(live, "VS Code setup couldn't finish") {
+	if !strings.Contains(live, "Docker is on") || !strings.Contains(live, "VS Code setup failed") {
 		t.Fatalf("live failure = %q", live)
 	}
-	if !strings.Contains(preview, "[DRY-RUN]") || !strings.Contains(preview, "no Docker changes made") || strings.Contains(preview, "access is enabled") {
+	if !strings.Contains(preview, "[DRY-RUN]") || !strings.Contains(preview, "no changes made") || strings.Contains(preview, "Docker is on") {
 		t.Fatalf("preview failure = %q", preview)
 	}
 }

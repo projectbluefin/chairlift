@@ -87,7 +87,7 @@ func (uh *UserHome) buildUpdatesPage() {
 	// something a person can act on (Homebrew 6 tap trust).
 	if uh.groupEnabled("updates_page", "brew_trust_group") {
 		uh.brewTrustGroup = adw.NewPreferencesGroup()
-		uh.brewTrustGroup.SetTitle("Manage Source Trust")
+		uh.brewTrustGroup.SetTitle("Source Trust")
 		uh.brewTrustGroup.SetDescription("Some software came from a source you have not said you trust, so it stays at the version you have. Trust the source to let all its software update, or open it to trust a specific program.")
 		uh.brewTrustGroup.SetVisible(false)
 		page.Add(uh.brewTrustGroup)
@@ -170,7 +170,7 @@ func (uh *UserHome) loadUntrustedTaps() {
 			// rather trust individually. Naming it "Trust Tap" makes the
 			// wider scope visible so a click cannot read as a narrower
 			// action than it actually is.
-			trustBtn := gtk.NewButtonWithLabel("Trust Tap…")
+			trustBtn := gtk.NewButtonWithLabel("Trust Source…")
 			trustBtn.SetValign(gtk.AlignCenterValue)
 			describeFor(trustBtn, presentation.Title)
 			uh.trustButtons.connect(trustBtn, func(gtk.Button) {
@@ -243,7 +243,7 @@ func (uh *UserHome) removeTrustEntry(tapName string, entry *untrustedTapEntry) {
 // confirmation dialog names as the source the package comes from.
 func (uh *UserHome) buildUntrustedPackageRow(qualifiedName string, kind homebrew.PackageKind, tapName string) (*adw.ActionRow, *gtk.Button) {
 	row := adw.NewActionRow()
-	presentation := pageview.UntrustedTapPackage(qualifiedName, kind)
+	presentation := pageview.UntrustedTapPackage(qualifiedName)
 	row.SetTitle(presentation.Title)
 	row.SetSubtitle(presentation.Subtitle)
 
@@ -266,7 +266,7 @@ func (uh *UserHome) confirmTrustTap(entry *untrustedTapEntry, button *gtk.Button
 	title, body := pageview.TapTrustConfirmation(entry.tap.Name, entry.tap.Count())
 	dialog := adw.NewAlertDialog(title, body)
 	dialog.AddResponse("cancel", "Cancel")
-	dialog.AddResponse("trust", "Trust Tap")
+	dialog.AddResponse("trust", "Trust Source")
 	dialog.SetResponseAppearance("trust", adw.ResponseSuggestedValue)
 	// Escape and the default both cancel: nothing happens unless asked.
 	dialog.SetDefaultResponse("cancel")
@@ -295,7 +295,7 @@ func (uh *UserHome) trustTap(tap homebrew.UntrustedTap, button *gtk.Button) {
 	sgtk.RunOnMainThread(func() {
 		if err != nil {
 			button.SetSensitive(true)
-			button.SetLabel("Trust Tap…")
+			button.SetLabel("Trust Source…")
 			uh.toastAdder.ShowErrorToast(fmt.Sprintf("Couldn't trust %s", tap.Name))
 			return
 		}
@@ -319,7 +319,7 @@ func (uh *UserHome) trustTap(tap homebrew.UntrustedTap, button *gtk.Button) {
 			// disappear from the unverified-sources list. Reset the button
 			// instead of leaving it stuck on "Trusting Tap…".
 			button.SetSensitive(true)
-			button.SetLabel("Trust Tap…")
+			button.SetLabel("Trust Source…")
 			uh.toastAdder.ShowToast(decision.Toast)
 		}
 	})
@@ -334,7 +334,7 @@ func (uh *UserHome) confirmTrustPackage(qualifiedName string, kind homebrew.Pack
 	if kind == homebrew.Cask {
 		noun = "app"
 	}
-	displayName := pageview.UntrustedTapPackage(qualifiedName, kind).Title
+	displayName := pageview.UntrustedTapPackage(qualifiedName).Title
 	dialog := adw.NewAlertDialog(
 		fmt.Sprintf("Trust %s from %s?", displayName, tapName),
 		fmt.Sprintf("This trusts only this one %s from %s. Other programs from that source will still need trust before they update.", noun, tapName),
@@ -638,7 +638,13 @@ func (uh *UserHome) onBootcStageClicked() {
 				toast, isError := pageview.PrivilegedFailureToast(stageErr, "The system update couldn't be downloaded")
 				if !isError {
 					// Authentication was dismissed: nothing ran, so the row
-					// reads as it did before the click.
+					// reads as it did before the click. The Progress and Details
+					// rows the click added now show pkexec's own "Request
+					// dismissed" line, so they are removed and the row is closed.
+					expander.Remove(&activityRow.Widget)
+					expander.Remove(&logExpander.Widget)
+					uh.bootcActivityRow, uh.bootcLogExpander = nil, nil
+					expander.SetExpanded(false)
 					expander.SetSubtitle(pageview.BootcUpdateSubtitle(staged, version))
 					uh.toastAdder.ShowToast(toast)
 					return
@@ -785,7 +791,7 @@ func (uh *UserHome) renderSystemVersion(generation uint64, status *bootc.Status)
 // the things a person changes casually.
 func (uh *UserHome) buildImageIdentityGroup(page *adw.PreferencesPage) {
 	status := ublue.StatusCached()
-	if !status.Available {
+	if !status.Available || !pageview.ShowChannelGroup(status.Variant) {
 		return
 	}
 
@@ -856,7 +862,7 @@ func (uh *UserHome) buildChannelGroup(page *adw.PreferencesPage, status ublue.St
 	toggle = newGuardedSwitch(onTesting, func(state bool) {
 		uh.onChannelToggled(state, toggle, channelRow)
 	})
-	toggle.widget.SetSensitive(switchable && uh.stagedImageLoaded && uh.pendingImage == "")
+	toggle.widget.SetSensitive(switchable && !uh.channelSameAsBooted && uh.stagedImageLoaded && uh.pendingImage == "")
 
 	row.AddSuffix(&toggle.widget.Widget)
 	if switchable {
@@ -868,6 +874,96 @@ func (uh *UserHome) buildChannelGroup(page *adw.PreferencesPage, status ublue.St
 	uh.channelGroup = group
 	uh.channelRow = row
 	uh.channelSwitch = toggle.widget
+	uh.channelOnTesting = onTesting
+
+	if switchable {
+		if targetTag, ok := imageinfo.TargetTag(status.Ref, status.Tag, status.CanSwitchTo); ok && status.Ref != "" {
+			uh.channelTargetRef = status.Ref + ":" + targetTag
+			uh.refreshChannelSameAsBooted()
+		}
+	}
+}
+
+// refreshChannelSameAsBooted starts a generation-guarded background check of
+// whether the counterpart release channel currently resolves to the booted
+// deployment's digest. It runs on the GTK main thread at group construction
+// and again after each update check settles, so a switch disabled while both
+// channels matched re-enables once a newer build lands.
+func (uh *UserHome) refreshChannelSameAsBooted() {
+	if !uh.channelSwitchable || uh.channelTargetRef == "" || uh.pendingImage != "" {
+		return
+	}
+	if !bootc.ComposefsBooted() && !uh.channelSameAsBooted {
+		return
+	}
+	generation := uh.channelCheckRefresh.Begin()
+	go uh.checkChannelSameAsBooted(generation, uh.channelTargetRef, uh.channelOnTesting, uh.channelRefusedByHelper)
+}
+
+func (uh *UserHome) checkChannelSameAsBooted(generation uint64, targetRef string, onTesting bool, refusedByHelper bool) {
+	ctx, cancel := bootc.DefaultContext()
+	defer cancel()
+
+	status, err := bootc.GetStatus(ctx)
+	if err != nil || status == nil {
+		if err != nil {
+			log.Printf("views: checking channel target against booted deployment failed: %v", err)
+		}
+		return
+	}
+
+	bootedDigest := ""
+	if status.Booted() {
+		bootedDigest = status.Status.Booted.Digest()
+	}
+	if bootedDigest == "" && !refusedByHelper {
+		sgtk.RunOnMainThread(func() {
+			uh.applyChannelSameAsBooted(generation, false, "", onTesting)
+		})
+		return
+	}
+
+	digest, err := bootc.ResolveTargetDigest(ctx, targetRef)
+	if err != nil {
+		log.Printf("views: checking whether %s matches booted deployment failed: %v", targetRef, err)
+		return
+	}
+	same := digest != "" && bootedDigest != "" && digest == bootedDigest
+
+	sgtk.RunOnMainThread(func() {
+		uh.applyChannelSameAsBooted(generation, same, digest, onTesting)
+	})
+}
+
+func (uh *UserHome) applyChannelSameAsBooted(generation uint64, same bool, targetDigest string, onTesting bool) {
+	if !uh.channelCheckRefresh.IsCurrent(generation) {
+		return
+	}
+	state := pageview.ResolveChannelSameBuild(pageview.ChannelSameBuildInput{
+		WasSame:         uh.channelSameAsBooted,
+		Same:            same,
+		RefusedByHelper: uh.channelRefusedByHelper,
+		RefusedDigest:   uh.channelRefusedDigest,
+		TargetDigest:    targetDigest,
+		OnTesting:       onTesting,
+		Switchable:      uh.channelSwitchable,
+		StagedLoaded:    uh.stagedImageLoaded,
+		HasPendingImage: uh.pendingImage != "",
+	})
+	uh.channelSameAsBooted = state.SameAsBooted
+	uh.channelRefusedByHelper = state.RefusedByHelper
+	uh.channelRefusedDigest = state.RefusedDigest
+	if state.UpdateSwitch && uh.channelSwitch != nil {
+		uh.channelSwitch.SetSensitive(state.SwitchSensitive)
+	}
+	if state.UpdateRow && uh.channelRow != nil {
+		if state.RowActivatable && uh.channelSwitch != nil {
+			uh.channelRow.SetActivatableWidget(&uh.channelSwitch.Widget)
+		} else {
+			uh.channelRow.SetActivatableWidget(nil)
+		}
+		uh.channelRow.SetSubtitle(state.RowSubtitle)
+	}
 }
 
 // buildDriverRow adds the graphics-driver row to the Advanced group. The row
@@ -938,7 +1034,7 @@ func (uh *UserHome) onDriverSwitchClicked(driver imageinfo.Driver, button *gtk.B
 		ctx, cancel := ublue.ImageSwitchContext()
 		defer cancel()
 
-		err := ublue.SwitchDriver(ctx, driver)
+		line, err := ublue.SwitchDriver(ctx, driver)
 
 		sgtk.RunOnMainThread(func() {
 			// Ends the admission before refreshAfterOSSwitch, whose check
@@ -951,6 +1047,14 @@ func (uh *UserHome) onDriverSwitchClicked(driver imageinfo.Driver, button *gtk.B
 			if err != nil {
 				log.Printf("switching the graphics driver failed: %v", err)
 				uh.showPrivilegedFailure(err, "Couldn't switch the graphics driver")
+				return
+			}
+
+			if ubluehelper.AlreadyOnContent(line) {
+				// The target driver image carries the booted content, so
+				// nothing was staged. Keep the button usable and the row as
+				// it was instead of promising a restart.
+				uh.toastAdder.ShowToast(pageview.SameContentSwitchToast(driver.DisplayName()))
 				return
 			}
 
@@ -993,13 +1097,27 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 		return
 	}
 
+	uh.channelCheckRefresh.Begin()
 	toggle.widget.SetSensitive(false)
+	targetRef := uh.channelTargetRef
 
 	go func() {
 		ctx, cancel := ublue.ImageSwitchContext()
 		defer cancel()
 
-		err := ublue.SwitchChannel(ctx, channel)
+		line, err := ublue.SwitchChannel(ctx, channel)
+		sameContent := (err != nil && ubluehelper.IsSameBootedRefusal(err.Error())) ||
+			(err == nil && ubluehelper.AlreadyOnContent(line))
+		var refusedDigest string
+		if sameContent && targetRef != "" {
+			resolveCtx, resolveCancel := bootc.DefaultContext()
+			defer resolveCancel()
+			if digest, resolveErr := bootc.ResolveTargetDigest(resolveCtx, targetRef); resolveErr == nil {
+				refusedDigest = digest
+			} else {
+				log.Printf("views: resolving %s digest after same-content refusal failed: %v", targetRef, resolveErr)
+			}
+		}
 
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
@@ -1007,8 +1125,34 @@ func (uh *UserHome) onChannelToggled(toTesting bool, toggle *guardedSwitch, row 
 
 			if err != nil {
 				toggle.set(!toTesting)
+				if ubluehelper.IsSameBootedRefusal(err.Error()) {
+					uh.channelSameAsBooted = true
+					uh.channelRefusedByHelper = true
+					uh.channelRefusedDigest = refusedDigest
+					toggle.widget.SetSensitive(false)
+					row.SetActivatableWidget(nil)
+					subtitle := pageview.ChannelSameBuildSubtitle(!toTesting)
+					row.SetSubtitle(subtitle)
+					log.Printf("switching the release channel refused because target matches booted image: %v", err)
+					uh.toastAdder.ShowToast(subtitle)
+					return
+				}
 				log.Printf("switching the release channel failed: %v", err)
 				uh.showPrivilegedFailure(err, "Couldn't change when this system gets updates")
+				return
+			}
+			if ubluehelper.AlreadyOnContent(line) {
+				// Both channels publish the content this host runs, so
+				// nothing was staged. Leave the row in the same state as the
+				// same-booted refusal above: a retry would change nothing.
+				toggle.set(!toTesting)
+				uh.channelSameAsBooted = true
+				uh.channelRefusedByHelper = true
+				uh.channelRefusedDigest = refusedDigest
+				toggle.widget.SetSensitive(false)
+				row.SetActivatableWidget(nil)
+				row.SetSubtitle(pageview.ChannelSameBuildSubtitle(!toTesting))
+				uh.toastAdder.ShowToast(pageview.ChannelSwitchSameContentToast(!toTesting))
 				return
 			}
 

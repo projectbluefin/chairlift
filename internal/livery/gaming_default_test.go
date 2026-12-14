@@ -3,11 +3,31 @@ package livery
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/projectbluefin/chairlift/internal/deskenv"
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 )
+
+// Descriptors for the image probe. Each is shaped like the image's own
+// /usr/share/ublue-os/image-info.json, so the tests exercise the real
+// classification (imageinfo.Info.IsGaming and Variant) rather than a flag.
+var (
+	ordinaryImage = imageinfo.Info{Name: "bluefin", Ref: "ostree-image-signed:docker://ghcr.io/ublue-os/bluefin"}
+	gamingImage   = imageinfo.Info{Name: "dakota-gaming", Flavor: "gaming", Ref: "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota-gaming"}
+	bazziteKDE    = imageinfo.Info{Name: "bazzite", Tag: "stable", Ref: "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite"}
+	bazziteGNOME  = imageinfo.Info{Name: "bazzite-gnome", Tag: "stable", Ref: "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-gnome"}
+)
+
+// useImage pins the image probe for the rest of the test.
+func useImage(t *testing.T, image imageinfo.Info) {
+	t.Helper()
+	original := detectImage
+	detectImage = func() imageinfo.Info { return image }
+	t.Cleanup(func() { detectImage = original })
+}
 
 func enablePanelGroup(t *testing.T, enabled bool) {
 	t.Helper()
@@ -16,11 +36,11 @@ func enablePanelGroup(t *testing.T, enabled bool) {
 	t.Cleanup(func() { panelGroupEnabled = original })
 }
 
-func gamingDefaultCalls(t *testing.T, gaming bool, values map[string]string) []string {
+func gamingDefaultCalls(t *testing.T, image imageinfo.Info, values map[string]string) []string {
 	t.Helper()
 	f := rotateState(t, values)
 	enablePanelGroup(t, true)
-	detectGaming = func() bool { return gaming }
+	useImage(t, image)
 	originalDesktop := detectDesktop
 	detectDesktop = func() deskenv.Desktop { return deskenv.GNOME }
 	t.Cleanup(func() { detectDesktop = originalDesktop })
@@ -41,25 +61,36 @@ func wroteKey(calls []string, key string) bool {
 }
 
 func TestEnsureGamingPanelDefaultAppliesOnce(t *testing.T) {
-	calls := gamingDefaultCalls(t, true, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "''"})
+	calls := gamingDefaultCalls(t, gamingImage, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "''"})
 	if !wroteKey(calls, KeyPanelEnabled) || !wroteKey(calls, KeyPanelID) {
 		t.Fatalf("gaming default not persisted: %v", calls)
 	}
 }
 
+// TestEnsureGamingPanelDefaultPutsBazziteOnBazzite asserts the mark written
+// to a fresh Bazzite panel is Bazzite's own, not the Open Gaming Collective's
+// that the other gaming images get (issue #1031).
+func TestEnsureGamingPanelDefaultPutsBazziteOnBazzite(t *testing.T) {
+	calls := gamingDefaultCalls(t, bazziteGNOME, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "''"})
+	want := "gsettings set " + SchemaID + " " + KeyPanelID + ` "bazzite"`
+	if !slices.Contains(calls, want) {
+		t.Fatalf("Bazzite default not persisted as %q: %v", want, calls)
+	}
+}
+
 func TestEnsureGamingPanelDefaultLeavesChoicesAlone(t *testing.T) {
 	cases := map[string]struct {
-		gaming bool
+		image  imageinfo.Info
 		values map[string]string
 	}{
-		"not gaming":     {false, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "''"}},
-		"user chose":     {true, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "'cncf'"}},
-		"already on":     {true, map[string]string{KeyPanelEnabled: "true", KeyPanelID: "''"}},
-		"user opted out": {true, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "'open-gaming-collective'"}},
+		"not gaming":     {ordinaryImage, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "''"}},
+		"user chose":     {gamingImage, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "'cncf'"}},
+		"already on":     {gamingImage, map[string]string{KeyPanelEnabled: "true", KeyPanelID: "''"}},
+		"user opted out": {gamingImage, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "'open-gaming-collective'"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			calls := gamingDefaultCalls(t, tc.gaming, tc.values)
+			calls := gamingDefaultCalls(t, tc.image, tc.values)
 			if wroteKey(calls, KeyPanelEnabled) || wroteKey(calls, KeyPanelID) {
 				t.Fatalf("settings changed: %v", calls)
 			}
@@ -70,7 +101,7 @@ func TestEnsureGamingPanelDefaultLeavesChoicesAlone(t *testing.T) {
 func TestEnsureGamingPanelDefaultSkipsWithoutPanelExtension(t *testing.T) {
 	f := rotateState(t, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "''"})
 	enablePanelGroup(t, true)
-	detectGaming = func() bool { return true }
+	useImage(t, gamingImage)
 	originalDesktop := detectDesktop
 	detectDesktop = func() deskenv.Desktop { return deskenv.GNOME }
 	t.Cleanup(func() { detectDesktop = originalDesktop })
@@ -89,7 +120,7 @@ func TestEnsureGamingPanelDefaultSkipsWithoutPanelExtension(t *testing.T) {
 func TestEnsureGamingPanelDefaultSkipsWhenGroupDisabled(t *testing.T) {
 	f := rotateState(t, map[string]string{KeyPanelEnabled: "false", KeyPanelID: "''"})
 	enablePanelGroup(t, false)
-	detectGaming = func() bool { return true }
+	useImage(t, gamingImage)
 	originalDesktop := detectDesktop
 	detectDesktop = func() deskenv.Desktop { return deskenv.GNOME }
 	t.Cleanup(func() { detectDesktop = originalDesktop })

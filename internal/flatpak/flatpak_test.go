@@ -148,7 +148,10 @@ func TestCommandWrappersUseExpectedArguments(t *testing.T) {
 	t.Cleanup(func() { dryrun.Set(false) })
 
 	body := `case "$1" in
-list) printf 'Firefox\torg.mozilla.firefox\t120.0\n' ;;
+list) case "$*" in
+  *--columns=application,arch,branch*) printf 'org.mozilla.firefox\tx86_64\tstable\t120.0\tcurrent\t\n' ;;
+  *) printf 'Firefox\torg.mozilla.firefox\tx86_64\tstable\t120.0\tcurrent\n' ;;
+esac ;;
 remotes) printf 'flathub\n' ;;
 remote-ls) printf 'Firefox\torg.mozilla.firefox\t121.0\n' ;;
 info|remote-info) printf 'org.freedesktop.Platform/x86_64/26.08\n' ;;
@@ -211,6 +214,22 @@ esac`
 		{name: "install system", run: func() error { return Install("org.example.App", false) }, want: []string{"install", "-y", "--system", "org.example.App"}},
 		{name: "install from remote user", run: func() error { return InstallFromRemote("org.example.App", "flathub", true) }, want: []string{"install", "-y", "--user", "flathub", "org.example.App"}},
 		{name: "install from remote system default", run: func() error { return InstallFromRemote("org.example.App", "", false) }, want: []string{"install", "-y", "--system", "org.example.App"}},
+		{
+			name: "sandbox command user",
+			run: func() error {
+				_, err := RunCommand(context.Background(), "org.example.App", "gsettings", true, "get", "org.example.schema", "key")
+				return err
+			},
+			want: []string{"run", "--user", "--command=gsettings", "org.example.App", "get", "org.example.schema", "key"},
+		},
+		{
+			name: "sandbox command system",
+			run: func() error {
+				_, err := RunCommand(context.Background(), "org.example.App", "gsettings", false, "get", "org.example.schema", "key")
+				return err
+			},
+			want: []string{"run", "--system", "--command=gsettings", "org.example.App", "get", "org.example.schema", "key"},
+		},
 		{name: "uninstall user", run: func() error { return Uninstall("org.example.App", true) }, want: []string{"uninstall", "-y", "--user", "org.example.App"}},
 		{name: "uninstall system", run: func() error { return Uninstall("org.example.App", false) }, want: []string{"uninstall", "-y", "--system", "org.example.App"}},
 		{
@@ -248,6 +267,17 @@ esac`
 			},
 			// ListUpdates now ends with the installed-refs read it uses to
 			// drop phantom updates; TestUpdateListArgs covers remote-ls.
+			want: []string{"list", "--user", "--all", "--columns=application,arch,branch,version,active,options"},
+		},
+		{
+			name: "exact ref presence reads the full inventory",
+			run: func() error {
+				installed, err := RefInstalled(context.Background(), "org.mozilla.firefox", "x86_64", "stable", true)
+				if err == nil && !installed {
+					return errors.New("installed ref was not found")
+				}
+				return err
+			},
 			want: []string{"list", "--user", "--all", "--columns=application,arch,branch,version,active,options"},
 		},
 		{name: "remove all user apps", run: RemoveAllUser, want: []string{"uninstall", "--user", "--all", "-y"}},
@@ -412,6 +442,30 @@ func TestListUpdatesDropsPhantomOCIUpdate(t *testing.T) {
 			wantUpdates: []UpdateInfo{{
 				Name: "Ghostty", ApplicationID: "com.mitchellh.ghostty", CurrentVersion: "1.3.0", NewVersion: "1.3.1",
 				Arch: "x86_64", Branch: "master", Installation: "user",
+			}},
+		},
+		// An installed app need not publish a version, so `flatpak list`
+		// leaves that column blank. The blank must not shift the active
+		// commit or options columns the phantom check reads.
+		{
+			name:          "blank installed version still matches the OSTree active commit",
+			remoteRow:     "Firefox\torg.mozilla.firefox\t131.0\taaaaaaaaaaaa\tx86_64\tstable",
+			installedRows: "org.mozilla.firefox\tx86_64\tstable\t\taaaaaaaaaaaa\tcurrent",
+			wantUpdates:   nil,
+		},
+		{
+			name:          "blank installed version still matches the OCI alt-id",
+			remoteRow:     "Ghostty\tcom.mitchellh.ghostty\t1.3.1\taaaaaaaaaaaa\tx86_64\tmaster",
+			installedRows: "com.mitchellh.ghostty\tx86_64\tmaster\t\tbbbbbbbbbbbb\tcurrent,alt-id=aaaaaaaaaaaa",
+			wantUpdates:   nil,
+		},
+		{
+			name:          "blank installed version keeps a real update without an installed version",
+			remoteRow:     "Ghostty\tcom.mitchellh.ghostty\t1.3.2\tbbbbbbbbbbbb\tx86_64\tmaster",
+			installedRows: "com.mitchellh.ghostty\tx86_64\tmaster\t\taaaaaaaaaaaa\tcurrent",
+			wantUpdates: []UpdateInfo{{
+				Name: "Ghostty", ApplicationID: "com.mitchellh.ghostty", NewVersion: "1.3.2",
+				Commit: "bbbbbbbbbbbb", Arch: "x86_64", Branch: "master", Installation: "user",
 			}},
 		},
 	}

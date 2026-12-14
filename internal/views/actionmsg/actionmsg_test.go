@@ -60,7 +60,7 @@ func TestUninstall(t *testing.T) {
 			name:      "live run reports the app as uninstalled",
 			dryRun:    false,
 			appID:     "org.mozilla.firefox",
-			wantExact: "org.mozilla.firefox uninstalled",
+			wantExact: "org.mozilla.firefox uninstalled.",
 		},
 		{
 			name:         "dry-run previews without claiming an uninstall happened",
@@ -114,11 +114,11 @@ func TestPin(t *testing.T) {
 		{
 			name:      "live pin",
 			pin:       true,
-			wantExact: "ripgrep pinned",
+			wantExact: "ripgrep pinned.",
 		},
 		{
 			name:      "live unpin",
-			wantExact: "ripgrep unpinned",
+			wantExact: "ripgrep unpinned.",
 		},
 		{
 			name:      "dry-run pin",
@@ -156,7 +156,7 @@ func TestUpgrade(t *testing.T) {
 			name:      "live run reports the package as upgraded",
 			dryRun:    false,
 			pkgName:   "ripgrep",
-			wantExact: "ripgrep upgraded",
+			wantExact: "ripgrep updated.",
 		},
 		{
 			name:         "dry-run previews without claiming an upgrade happened",
@@ -196,7 +196,7 @@ func TestUpdate(t *testing.T) {
 			name:      "live run reports the app as updated",
 			dryRun:    false,
 			appID:     "org.mozilla.firefox",
-			wantExact: "org.mozilla.firefox updated",
+			wantExact: "org.mozilla.firefox updated.",
 		},
 		{
 			name:         "dry-run previews without claiming an update happened",
@@ -236,7 +236,7 @@ func TestSelfUpdate(t *testing.T) {
 			name:      "live run reports fixed completion message",
 			dryRun:    false,
 			tool:      "Homebrew",
-			wantExact: "Homebrew updated successfully",
+			wantExact: "Homebrew updated.",
 		},
 		{
 			name:         "dry-run previews without claiming an update happened",

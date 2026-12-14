@@ -311,6 +311,14 @@ func classifyFailure(err error, helperPath, stderr string) error {
 	if errors.As(err, &execErr) && errors.Is(execErr.Err, exec.ErrNotFound) {
 		return &NotFoundError{Message: fmt.Sprintf("pkexec or %s not found", path.Base(helperPath))}
 	}
+	// pkexec is a fixed absolute path (internal/pkexec.Command), so a missing
+	// binary surfaces as a *fs.PathError for fork/exec rather than the
+	// exec.ErrNotFound a bare-name lookup produced. It is the same absence,
+	// and the caller-facing sentence is the same one.
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) && errors.Is(pathErr.Err, os.ErrNotExist) {
+		return &NotFoundError{Message: fmt.Sprintf("pkexec or %s not found", path.Base(helperPath))}
+	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		return &Error{

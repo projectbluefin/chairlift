@@ -50,7 +50,7 @@ func TestApplicationHelp(t *testing.T) {
 		"--first-run",
 		"--setup",
 		"--prompt-file",
-		"Don't make any changes to the system.",
+		"Preview actions without making changes.",
 	} {
 		if !bytes.Contains(output, []byte(want)) {
 			t.Errorf("%s --help output does not contain %q\noutput:\n%s", app, want, output)

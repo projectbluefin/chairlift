@@ -32,7 +32,7 @@ func TestUpdateAllCompleteCoversEveryOutcome(t *testing.T) {
 			succeeded:       1,
 			failed:          1,
 			wantTitleHas:    "Problems",
-			wantBodyHas:     "1 part(s) updated, 1 failed.",
+			wantBodyHas:     "1 source updated, 1 failed.",
 			wantUrgency:     UrgencyHigh,
 			restartRequired: false,
 		},
@@ -66,7 +66,7 @@ func TestUpdateAllCompleteCoversEveryOutcome(t *testing.T) {
 			succeeded:         1,
 			maintenanceFailed: true,
 			wantTitleHas:      "Problems",
-			wantBodyHas:       "cleaning up afterwards failed",
+			wantBodyHas:       "cleanup failed",
 			wantBodyLacks:     "already",
 		},
 	}

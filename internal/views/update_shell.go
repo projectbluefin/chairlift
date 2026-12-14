@@ -23,6 +23,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/userprefs"
 	"github.com/projectbluefin/chairlift/internal/views/actionmsg"
 	"github.com/projectbluefin/chairlift/internal/views/activity"
+	"github.com/projectbluefin/chairlift/internal/views/pageview"
 	"github.com/projectbluefin/chairlift/internal/views/trustmsg"
 	"github.com/projectbluefin/chairlift/internal/views/updatepresent"
 
@@ -75,12 +76,21 @@ type UpdateShell struct {
 	breakpointBin       *adw.BreakpointBin
 	// page is the destination's one preferences page; see PreferencesPage.
 	page             *adw.PreferencesPage
+	onCheckFinished  func()
 	onUpdateFinished func(updateflow.Snapshot)
 	// activities is the window's inventory of long-running work; a check
 	// and every admitted mutation report to it. mutationTask is the
 	// admitted mutation's entry, held from beginMutation to finishMutation.
 	activities   *activity.Tracker
 	mutationTask *activity.Task
+}
+
+// SetOnCheckFinished registers a callback invoked on the GTK main thread
+// after an update check settles.
+func (s *UpdateShell) SetOnCheckFinished(fn func()) {
+	if s != nil {
+		s.onCheckFinished = fn
+	}
 }
 
 // SetOnUpdateFinished registers a callback invoked on the GTK main thread
@@ -198,6 +208,10 @@ func (s *UpdateShell) checkFinished() {
 	}
 	if updatepresent.RecheckAfterCheck(s.snapshot, s.currentPreferences()) {
 		s.StartCheck()
+		return
+	}
+	if s.onCheckFinished != nil {
+		s.onCheckFinished()
 	}
 }
 
@@ -309,6 +323,13 @@ func (s *UpdateShell) finishMutation() {
 	if s.closed.Load() {
 		return
 	}
+	// The last snapshot may have rendered while this operation was still
+	// admitted, or there may be no new snapshot. Clear the refused-close
+	// banner here once nothing is running.
+	if s.banner != nil && !s.Busy() {
+		s.closeBlocked = false
+		s.banner.SetRevealed(false)
+	}
 	s.renderPrimaryAction(updatepresent.Snapshot(s.snapshot))
 	s.refresh.SetSensitive(true)
 	s.renderProgress(s.snapshot)
@@ -394,9 +415,9 @@ func (s *UpdateShell) startIndividualUpdate(source updateflow.SourceID, row *adw
 				return
 			}
 			if !outcome.Changed && !outcome.Preview {
-				row.SetSubtitle("No update was applied; the update is still available")
+				row.SetSubtitle("No update applied. The update is still available.")
 				if s.toasts != nil {
-					s.toasts.ShowToast("No update was applied")
+					s.toasts.ShowToast("No update applied.")
 				}
 				return
 			}
@@ -444,7 +465,7 @@ func (s *UpdateShell) StartRestart() {
 				s.renderSources(s.snapshot.Sources)
 				s.renderRestartGatedActions()
 				if s.toasts != nil {
-					s.toasts.ShowToast("Restart your computer to finish the update")
+					s.toasts.ShowToast("Restart this computer to finish updating.")
 				}
 			})
 			return
@@ -465,7 +486,13 @@ func (s *UpdateShell) StartRestart() {
 			}
 			if err != nil {
 				log.Printf("updates: restart: %v", err)
-				s.toasts.ShowErrorToast(updatepresent.RestartFailedMessage())
+				// A dismissed password prompt is not a failure: nothing ran.
+				toast, isError := pageview.PrivilegedFailureToast(err, updatepresent.RestartFailedMessage())
+				if isError {
+					s.toasts.ShowErrorToast(toast)
+				} else {
+					s.toasts.ShowToast(toast)
+				}
 				return
 			}
 			if dryrun.Enabled() {

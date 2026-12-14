@@ -99,7 +99,7 @@ func (uh *UserHome) showCompassState(state compass.State, err error, toggle *gua
 // confirmCompassDisable asks before removing Compass, because the system copy
 // is shared by every account on this computer. The caller holds compassGate.
 func (uh *UserHome) confirmCompassDisable(toggle *guardedSwitch, row *adw.ActionRow) {
-	dialog := adw.NewAlertDialog("Remove Compass?", "Compass is removed for every account on this computer. Your Compass settings are kept.")
+	dialog := adw.NewAlertDialog("Remove Compass?", "Removes Compass for all accounts on this computer. Your settings stay.")
 	dialog.AddResponse("cancel", "Cancel")
 	dialog.AddResponse("remove", "Remove")
 	dialog.SetResponseAppearance("remove", adw.ResponseDestructiveValue)
@@ -135,13 +135,16 @@ func (uh *UserHome) runCompassToggle(enable bool, toggle *guardedSwitch, row *ad
 		if err != nil {
 			log.Printf("views: compass toggle failed: %v", err)
 		}
+		var shortcutErr error
 		if err == nil && !preview {
-			if enable && compass.ShortcutAvailable() {
-				home, _ := os.UserHomeDir()
-				_ = compass.SuppressInternalHotkey(home)
-			}
-			if shortcutErr := compass.SetShortcut(context.Background(), enable); shortcutErr != nil {
+			shortcutErr = compass.SetShortcut(context.Background(), enable)
+			if shortcutErr != nil {
 				log.Printf("views: compass shortcut toggle failed: %v", shortcutErr)
+			} else if enable && compass.ShortcutAvailable() {
+				home, _ := os.UserHomeDir()
+				if suppressErr := compass.SuppressInternalHotkey(home); suppressErr != nil {
+					log.Printf("views: compass internal hotkey suppression failed: %v", suppressErr)
+				}
 			}
 		}
 		state, stateErr := compass.Status()
@@ -149,6 +152,10 @@ func (uh *UserHome) runCompassToggle(enable bool, toggle *guardedSwitch, row *ad
 			defer uh.compassGate.Reset()
 			setActivitySpinner(uh.compassSpinner, false)
 			uh.showCompassState(state, stateErr, toggle, row)
+			if err == nil && shortcutErr != nil {
+				uh.toastAdder.ShowErrorToast(pageview.CompassShortcutFailedToast(enable))
+				return
+			}
 			toast, isError := pageview.CompassToast(preview, enable, changed, err != nil)
 			if isError {
 				uh.toastAdder.ShowErrorToast(toast)

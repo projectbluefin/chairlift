@@ -57,7 +57,7 @@ const (
 func (uh *UserHome) buildResetGroup(page *adw.PreferencesPage) {
 	group := adw.NewPreferencesGroup()
 	group.SetTitle("Powerwash")
-	group.SetDescription("For when something has gone wrong. These can't be undone.")
+	group.SetDescription("Recovery actions. These can't be undone.")
 
 	powerwashRow := adw.NewActionRow()
 	presentation := pageview.PowerwashRow()

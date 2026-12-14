@@ -36,7 +36,10 @@ func (f *fakeRunner) run(_ context.Context, stderr io.Writer, name string, args 
 	return result.err
 }
 
-const composefsRefusal = "ERROR: Target image has the same fs-verity digest as the existing Some(Rollback) deployment\n"
+const (
+	composefsRefusal = "ERROR: Target image has the same fs-verity digest as the existing Some(Rollback) deployment\n"
+	bootedRefusal    = "ERROR: Target image has the same fs-verity digest as the existing Some(Booted) deployment\n"
+)
 
 func TestSwitchImageOutcomes(t *testing.T) {
 	const target = "ghcr.io/projectbluefin/bluefin:stable"
@@ -74,6 +77,12 @@ func TestSwitchImageOutcomes(t *testing.T) {
 			rollbackRef: target,
 			wantCalls:   []string{switchCall, rollbackCall},
 			wantErr:     "bootc switch failed: exit status 1; rollback to " + target + " failed: exit status 2",
+		},
+		{
+			name:      "refusal for the booted content is a no-op",
+			results:   []fakeResult{{stderr: bootedRefusal, err: switchErr}},
+			wantCalls: []string{switchCall},
+			wantLine:  SameContentNotice + ": " + target + " — nothing to switch",
 		},
 		{
 			name:      "plain failure is reported without a rollback attempt",

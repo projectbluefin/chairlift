@@ -1,0 +1,32 @@
+name: Ensure disk space for Dakota
+description: >
+  Free hosted runner disk space via projectbluefin/actions/bootc-build/setup-runner
+  only when available space on / is below min-free-gb.
+inputs:
+  min-free-gb:
+    description: Minimum free GB required on / before skipping cleanup
+    required: false
+    default: "30"
+runs:
+  using: composite
+  steps:
+    - name: Check available disk space
+      id: disk
+      shell: bash
+      env:
+        MIN_FREE_GB: ${{ inputs.min-free-gb }}
+      run: |
+        avail_gb="$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')"
+        echo "Available disk space on /: ${avail_gb}G (threshold: ${MIN_FREE_GB}G)"
+        if [ "${avail_gb}" -lt "${MIN_FREE_GB}" ]; then
+          echo "need_cleanup=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "need_cleanup=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Free disk space for Dakota
+      if: steps.disk.outputs.need_cleanup == 'true'
+      uses: projectbluefin/actions/bootc-build/setup-runner@v1
+      with:
+        storage-backend: remove-software
+        update-podman: "false"

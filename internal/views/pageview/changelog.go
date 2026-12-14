@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/projectbluefin/chairlift/internal/sbom"
+	"github.com/projectbluefin/chairlift/internal/views/updatepresent"
 )
 
 // ChangelogRow returns the drill-down row inside the system-update expander,
@@ -17,14 +18,14 @@ func ChangelogRow(staged bool) Row {
 	}
 	// The fetch is tens of megabytes per side, so it is never automatic —
 	// the subtitle has to say that pressing the button costs a download.
-	row.Subtitle = "See which programs change in the new version. This is a large download."
+	row.Subtitle = "Compare packages in the new version. Large download."
 	return row
 }
 
 // ChangelogSummary returns the subtitle describing a completed comparison.
 func ChangelogSummary(result sbom.Result) string {
 	if result.Empty() {
-		return "No programs change in the new version."
+		return "No package changes in the new version."
 	}
 
 	parts := make([]string, 0, 5)
@@ -60,7 +61,7 @@ func ChangelogSections(result sbom.Result) []ChangelogSection {
 		{"Removed", result.Removed},
 		// "Changed" holds pairs whose order could not be established, so it
 		// is labelled for what it is rather than folded into Upgraded.
-		{"Changed (Version Order Unknown)", result.Changed},
+		{"Other Changes", result.Changed},
 	} {
 		if len(candidate.changes) == 0 {
 			continue
@@ -106,4 +107,12 @@ func joinWithCommas(parts []string) string {
 		result += ", " + part
 	}
 	return result + ", " + parts[len(parts)-1]
+}
+
+// ChangelogFailure is the toast shown when What's Changing cannot compare the
+// two versions. Like the update sources' failures, it names the internet
+// connection only when the error shows the network was the cause; a registry
+// that has no program list for one of the images, or a timeout, is not.
+func ChangelogFailure(err error) string {
+	return "Couldn't compare the two versions. " + updatepresent.FailureHint(err)
 }

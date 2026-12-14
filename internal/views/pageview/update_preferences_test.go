@@ -95,3 +95,34 @@ func TestMaintenancePreferenceLockedWhenCleanupIsDisabled(t *testing.T) {
 		t.Error("buildPreferences binds the maintenance preference without first checking that cleanup is configured")
 	}
 }
+
+// With no settings schema installed the store answers "every source on" and
+// can bind nothing. Preferences must then show those defaults on switches
+// that cannot be flipped, not "off" switches that save nothing.
+func TestPreferencesLockSwitchesThatCannotBeSaved(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate update_preferences_test.go")
+	}
+	read := func(parts ...string) string {
+		t.Helper()
+		path := filepath.Join(append([]string{filepath.Dir(filename), "..", ".."}, parts...)...)
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(source)
+	}
+
+	store := read("settings", "store.go")
+	if !strings.Contains(store, "return s == nil || s.settings == nil || !s.keys[key]") {
+		t.Error("settings.Store.Missing must report every key as missing when no schema is installed")
+	}
+
+	preferences := read("window", "preferences.go")
+	missing := strings.Index(preferences, `store.Missing("maintenance-after-updates")`)
+	bind := strings.Index(preferences, `store.BindBoolean("maintenance-after-updates"`)
+	if missing < 0 || bind < 0 || bind < missing {
+		t.Error("buildPreferences binds the maintenance preference without first checking that its key can be saved")
+	}
+}

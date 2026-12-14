@@ -16,14 +16,14 @@ Feature: Livery
     And the Livery "Top Bar Icon" icon section is collapsed
     And the Livery "Files Icon" icon section is collapsed
     When I expand the Livery "App Launcher Icon" icon section
-    Then the "Customize the App Launcher Icon" switch in the Livery "App Launcher Icon" section is on
+    Then the "Custom App Launcher Icon" switch in the Livery "App Launcher Icon" section is on
     And the Livery "Top Bar Icon" icon section is collapsed
     And the Livery "Files Icon" icon section is collapsed
     When I expand the Livery "Top Bar Icon" icon section
-    Then the "Customize the Top Bar Icon" switch in the Livery "Top Bar Icon" section is on
+    Then the "Custom Top Bar Icon" switch in the Livery "Top Bar Icon" section is on
     And the Livery "Files Icon" icon section is collapsed
     When I expand the Livery "Files Icon" icon section
-    Then the "Customize the Files Icon" switch in the Livery "Files Icon" section is on
+    Then the "Custom Files Icon" switch in the Livery "Files Icon" section is on
     And the Livery page announced no dry-run change
     And no Livery command changed any setting
     And no icon was written under the home directory
@@ -44,7 +44,7 @@ Feature: Livery
     And the More Dinosaurs setup is checked
     And the More Dinosaurs setup is sensitive
     And I do not see "Wallpaper Slideshow"
-    And the Livery "Setup activity" section is not shown
+    And the Livery "Setup Activity" section is not shown
     When I expand the "More Dinosaurs" list under "Wallpapers"
     Then the "More Dinosaurs" list under "Wallpapers" shows exactly
       | title                    |
@@ -92,7 +92,7 @@ Feature: Livery
     And the application log does not contain "Would install More Dinosaurs"
     And the More Dinosaurs setup is unchecked
     And the "Install" button in the "More Dinosaurs" row is sensitive
-    And the Livery "Setup activity" section is not shown
+    And the Livery "Setup Activity" section is not shown
     And More Dinosaurs setup left no files or configuration commands
 
   @wallpaper-slideshow @stub.livery-tools @stub.livery-wallpaper-untapped
@@ -133,7 +133,7 @@ Feature: Livery
   Scenario: An unreadable slideshow status shows its cause without preventing setup
     Given ChairLift is running
     When I open the "Livery" page
-    Then the "More Dinosaurs" row says "sandbox inventory unreadable"
+    Then the "More Dinosaurs" row says "Couldn't check wallpaper setup."
     And the More Dinosaurs setup is sensitive
     And the "Install" button in the "More Dinosaurs" row is sensitive
 
@@ -141,14 +141,14 @@ Feature: Livery
   Scenario: Restoring a saved configuration on load writes nothing
     Given ChairLift is running
     When I open the "Livery" page
-    Then the "Customize the App Launcher Icon" switch in the Livery "App Launcher Icon" section is on
+    Then the "Custom App Launcher Icon" switch in the Livery "App Launcher Icon" section is on
     And the "Brand" row in the Livery "App Launcher Icon" section says "GitLab"
-    And the "Customize the Top Bar Icon" switch in the Livery "Top Bar Icon" section is on
-    And the "Mark" row in the Livery "Top Bar Icon" section says "GNOME Foundation"
+    And the "Custom Top Bar Icon" switch in the Livery "Top Bar Icon" section is on
+    And the "Logo" row in the Livery "Top Bar Icon" section says "GNOME Foundation"
     And the "GNOME Foundation" mark in the Livery "Top Bar Icon" gallery is selected
     And the "Cloud Native Computing Foundation" mark in the Livery "Top Bar Icon" gallery is not selected
     And the "Rotate at Login" switch in the Livery "Top Bar Icon" section is on
-    And the "Customize the Files Icon" switch in the Livery "Files Icon" section is on
+    And the "Custom Files Icon" switch in the Livery "Files Icon" section is on
     And the "Project" row in the Livery "Files Icon" section says "Prometheus"
     And the "Rotate at Login" switch in the Livery "Files Icon" section is on
     And the Livery page announced no dry-run change
@@ -163,9 +163,9 @@ Feature: Livery
     When I open the "Livery" page
     Then the Livery page has finished loading
     And the Livery sections put App Launcher before Top Bar and Files last
-    And the "Customize the Top Bar Icon" switch in the Livery "Top Bar Icon" section is off
-    And the "Mark" row in the Livery "Top Bar Icon" section says "Cloud Native Computing Foundation"
-    And the "Mark" row in the Livery "Top Bar Icon" section is insensitive
+    And the "Custom Top Bar Icon" switch in the Livery "Top Bar Icon" section is off
+    And the "Logo" row in the Livery "Top Bar Icon" section says "Cloud Native Computing Foundation"
+    And the "Logo" row in the Livery "Top Bar Icon" section is insensitive
     And the "Rotate at Login" switch in the Livery "Top Bar Icon" section is insensitive
     And the "Brand" row in the Livery "App Launcher Icon" section is insensitive
     And the "Project" row in the Livery "Files Icon" section is insensitive
@@ -185,14 +185,14 @@ Feature: Livery
   Scenario: Turning the panel mark on installs the default mark as a dry run
     Given ChairLift is running
     When I open the "Livery" page
-    And I toggle the "Customize the Top Bar Icon" switch in the Livery "Top Bar Icon" section
+    And I toggle the "Custom Top Bar Icon" switch in the Livery "Top Bar Icon" section
     Then the Livery dry run would set saved-panel-icon to ""
     And the Livery dry run would set panel-enabled to true
     And the Livery dry run would install the "chairlift-livery-cncf-symbolic" icon in the "hicolor" theme
     And the Livery dry run would point the panel at "chairlift-livery-cncf-symbolic"
-    And the "Customize the Top Bar Icon" switch in the Livery "Top Bar Icon" section is off
-    And the "Customize the Top Bar Icon" switch in the Livery "Top Bar Icon" section is sensitive
-    And the "Mark" row in the Livery "Top Bar Icon" section is insensitive
+    And the "Custom Top Bar Icon" switch in the Livery "Top Bar Icon" section is off
+    And the "Custom Top Bar Icon" switch in the Livery "Top Bar Icon" section is sensitive
+    And the "Logo" row in the Livery "Top Bar Icon" section is insensitive
     And the "Rotate at Login" switch in the Livery "Top Bar Icon" section is insensitive
     And no Livery command changed any setting
     And no icon was written under the home directory
@@ -202,7 +202,7 @@ Feature: Livery
   Scenario: A panel icon the user set themselves is kept for revert
     Given ChairLift is running
     When I open the "Livery" page
-    And I toggle the "Customize the Top Bar Icon" switch in the Livery "Top Bar Icon" section
+    And I toggle the "Custom Top Bar Icon" switch in the Livery "Top Bar Icon" section
     Then the Livery dry run would set saved-panel-icon to "starred-symbolic"
     And the Livery page ran "dconf read -d /org/gnome/shell/extensions/custom-command-list/menuicon-setting"
     And the Livery dry run would point the panel at "chairlift-livery-cncf-symbolic"
@@ -211,8 +211,8 @@ Feature: Livery
   Scenario: Picking a foundation mark from the searchable chooser
     Given ChairLift is running
     When I open the "Livery" page
-    And I activate the "Mark" row in the Livery "Top Bar Icon" section
-    Then the Livery chooser titled "Choose a Mark" is shown
+    And I activate the "Logo" row in the Livery "Top Bar Icon" section
+    Then the Livery chooser titled "Choose a Logo" is shown
     And the Livery chooser offers "Cloud Native Computing Foundation"
     And the Livery chooser offers "Custom SVG…"
     When I search the Livery chooser for "gnome"
@@ -221,7 +221,7 @@ Feature: Livery
     When I pick "GNOME Foundation" in the Livery chooser
     Then the Livery chooser is closed
     And a toast says "[DRY-RUN] Preview: the top bar icon would change — no changes made"
-    And the "Mark" row in the Livery "Top Bar Icon" section says "Cloud Native Computing Foundation"
+    And the "Logo" row in the Livery "Top Bar Icon" section says "Cloud Native Computing Foundation"
     And the Livery dry run would set panel-foundation to "gnome"
     And the Livery dry run would install the "chairlift-livery-gnome-symbolic" icon in the "hicolor" theme
     And the Livery dry run would point the panel at "chairlift-livery-gnome-symbolic"
@@ -233,8 +233,8 @@ Feature: Livery
   Scenario: Escape closes the chooser from its search field
     Given ChairLift is running
     When I open the "Livery" page
-    And I activate the "Mark" row in the Livery "Top Bar Icon" section
-    Then the Livery chooser titled "Choose a Mark" is shown
+    And I activate the "Logo" row in the Livery "Top Bar Icon" section
+    Then the Livery chooser titled "Choose a Logo" is shown
     And the Livery chooser's search field has focus
     When I search the Livery chooser for "gnome"
     And I press "Escape"
@@ -277,7 +277,7 @@ Feature: Livery
     When I search the Livery chooser for "gitlab"
     And I pick "GitLab" in the Livery chooser
     Then the Livery chooser is closed
-    And the "Brand" row in the Livery "App Launcher Icon" section says "Choose a brand mark"
+    And the "Brand" row in the Livery "App Launcher Icon" section says "Choose a brand logo"
     And the Livery dry run would set app-grid-slug to "gitlab"
     And a Livery error toast says "Couldn't download that icon"
     And the Livery dry run would install no icon
@@ -314,7 +314,7 @@ Feature: Livery
   Scenario: A profile picture previews while the artwork services are unreachable
     Given ChairLift is running
     When I open the "Livery" page
-    Then the "No Picture Set" row in the Livery "Profile Picture" section says "Choose a dinosaur from Project Bluefin's artwork"
+    Then the "No Picture Set" row in the Livery "Profile Picture" section says "Choose a dinosaur from Project Bluefin artwork."
     When I press the "Choose…" button in the Livery "Profile Picture" section
     Then the Livery chooser titled "Choose a Profile Picture" is shown
     And the Livery "Apply" button is insensitive
@@ -338,7 +338,7 @@ Feature: Livery
     And the Livery "Profile Picture" section is not shown
     And the Livery "App Launcher Icon" section is not shown
     And the Livery "Wallpapers" section is not shown
-    And the Livery "Setup activity" section is not shown
+    And the Livery "Setup Activity" section is not shown
     And the Livery "Top Bar Icon" section is shown
     And the Livery "Files Icon" section is shown
     And the Livery page announced no dry-run change

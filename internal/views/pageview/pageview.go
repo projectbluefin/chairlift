@@ -4,12 +4,13 @@ package pageview
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/projectbluefin/chairlift/internal/devtools"
 	"github.com/projectbluefin/chairlift/internal/gpu"
-	"github.com/projectbluefin/chairlift/internal/homebrew"
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 	"github.com/projectbluefin/chairlift/internal/pkexec"
 )
 
@@ -35,7 +36,7 @@ type Command struct {
 func HomebrewPackage(name, version string, pinned bool) Row {
 	subtitle := version
 	if pinned {
-		subtitle += " • Pinned"
+		subtitle += " · Pinned"
 	}
 	return Row{Title: name, Subtitle: subtitle}
 }
@@ -53,7 +54,7 @@ func HomebrewPackageButtonName(label, name string) string {
 // The export writes Brewfile in the home folder with --force, so it replaces
 // any Brewfile there — one the person wrote by hand as much as an earlier
 // export — and the subtitle names the file so that person can tell.
-const PackageListExportSubtitle = "Saves everything you installed here to a file named Brewfile in your home folder, so you can put it back later. Replaces any Brewfile already there."
+const PackageListExportSubtitle = "Saves installed apps and tools to ~/Brewfile so you can reinstall them later. Replaces any existing Brewfile."
 
 // UntrustedTap returns the row text for a software source whose updates
 // Homebrew has paused. The source is named, because a person cannot decide
@@ -61,12 +62,12 @@ const PackageListExportSubtitle = "Saves everything you installed here to a file
 // package list: what matters is how much is stuck, not its taxonomy.
 func UntrustedTap(name string, formulae, casks []string) Row {
 	count := len(formulae) + len(casks)
-	row := Row{Title: name, Subtitle: "Updates are paused for software from this source."}
+	row := Row{Title: name, Subtitle: "Updates paused for this source."}
 	switch {
 	case count == 1:
-		row.Subtitle = "Updates are paused for 1 program from this source."
+		row.Subtitle = "Updates paused for 1 item."
 	case count > 1:
-		row.Subtitle = fmt.Sprintf("Updates are paused for %d programs from this source.", count)
+		row.Subtitle = fmt.Sprintf("Updates paused for %d items.", count)
 	}
 	return row
 }
@@ -92,34 +93,27 @@ func TapTrustConfirmation(name string, count int) (title, body string) {
 	const caution = "Only trust sources you recognize."
 	switch {
 	case count == 1:
-		body = fmt.Sprintf("This will trust the 1 installed program from %s, so it can install and update. %s", name, caution)
+		body = fmt.Sprintf("Trusts 1 item from %s so it can update. %s", name, caution)
 	case count > 1:
-		body = fmt.Sprintf("This will trust all %d installed programs from %s at once, so they can install and update. %s", count, name, caution)
+		body = fmt.Sprintf("Trusts all %d items from %s so they can update. %s", count, name, caution)
 	default:
-		body = fmt.Sprintf("This will trust software from %s, so it can install and update. %s", name, caution)
+		body = fmt.Sprintf("Trusts software from %s so it can update. %s", name, caution)
 	}
 	return title, body
 }
 
 // UntrustedTapPackage returns the row text for one installed package from an
 // untrusted tap. qualifiedName is the "user/tap/name" form ListUntrustedTaps
-// records; kind tells the row whether the package is a formula or a cask,
-// since the noun a person reads differs by namespace and Homebrew's own
-// output ("from untrusted tap … formula foo") uses the same distinction.
+// records; both formulae and casks share the same subtitle, so the row takes
+// no package kind.
 //
 // The subtitle names what trusting the package actually buys — that this one
-// program will update again — rather than the implementation detail of which
-// tap trust list it joins. The noun is the user's word, not the system word:
-// formulae are still "programs" here even though Homebrew distinguishes them
-// internally.
-func UntrustedTapPackage(qualifiedName string, kind homebrew.PackageKind) Row {
-	noun := "program"
-	if kind == homebrew.Cask {
-		noun = "app"
-	}
+// item will update again — rather than the implementation detail of which tap
+// trust list it joins.
+func UntrustedTapPackage(qualifiedName string) Row {
 	return Row{
 		Title:    packageDisplayName(qualifiedName),
-		Subtitle: fmt.Sprintf("Updates are paused for this %s — Trust to update", noun),
+		Subtitle: "Updates paused. Trust to allow updates.",
 	}
 }
 
@@ -143,7 +137,7 @@ func packageDisplayName(qualified string) string {
 // the consequences a person cannot discover from a button label.
 func BootcUpdateSubtitle(staged bool, version string) string {
 	if !staged {
-		return "Downloads the newest version of the operating system. Asks for an administrator password; the new version installs when you restart"
+		return "Downloads the latest operating system version. Installs when you restart. Requires your administrator password."
 	}
 	if version == "" {
 		return "A new version installs when you restart."
@@ -168,9 +162,9 @@ func BootcStageResultSubtitle(staged bool, version string) string {
 // on Dakota, bootc logged its progress to the journal, not to the pipe.
 func BootcStageFailureSubtitle(hadOutput bool) string {
 	if hadOutput {
-		return "The update couldn't be downloaded. Open Details to see what happened."
+		return "Couldn't download the update. Open Details for more information."
 	}
-	return "The update couldn't be downloaded"
+	return "Couldn't download the update."
 }
 
 // UpdateBusyToast answers a Download, early-updates, graphics-driver,
@@ -178,7 +172,7 @@ func BootcStageFailureSubtitle(hadOutput bool) string {
 // a check, an update run, or a restart already owns the system. Deployment
 // changes must not race an update run's staging; a refused click must still
 // say why nothing happened.
-const UpdateBusyToast = "Wait for the current update check or installation to finish"
+const UpdateBusyToast = "Wait for the current update to finish."
 
 // PrivilegedFailureToast returns the toast for a privileged action that
 // returned err, and whether that toast is an error. failure is the view's
@@ -209,11 +203,11 @@ func StagingLogSubtitle(shown, total int) string {
 	case total <= 0:
 		return "No output"
 	case shown < total:
-		return fmt.Sprintf("Showing the last %d of %d lines.", shown, total)
+		return fmt.Sprintf("Showing last %d of %d lines", shown, total)
 	case total == 1:
-		return "1 line."
+		return "1 line"
 	default:
-		return fmt.Sprintf("%d lines.", total)
+		return fmt.Sprintf("%d lines", total)
 	}
 }
 
@@ -225,7 +219,7 @@ const ChangelogComparingLabel = "Comparing…"
 // FeatureChangeBusyToast answers an optional-feature toggle refused because
 // another feature change is still running; each is a privileged updex
 // helper call, and two at once would race.
-const FeatureChangeBusyToast = "Wait for the current feature change to finish"
+const FeatureChangeBusyToast = "Wait for the current feature change to finish."
 
 // Feature returns the initial row text for an updex feature.
 func Feature(name, description string) Row {
@@ -234,6 +228,9 @@ func Feature(name, description string) Row {
 
 // FeatureGroupDescription returns the description after features are loaded.
 func FeatureGroupDescription(count int) string {
+	if count == 1 {
+		return "1 feature available"
+	}
 	return fmt.Sprintf("%d features available", count)
 }
 
@@ -253,8 +250,8 @@ func FeaturesEmptyState(bluefinGroups, printers, optionalFeatures bool) (Row, bo
 		return Row{}, false
 	}
 	return Row{
-		Title:    "Nothing to Set Up Here",
-		Subtitle: "This computer has no extra features to set up.",
+		Title:    "No Extra Features",
+		Subtitle: "There are no optional features to set up on this computer.",
 	}, true
 }
 
@@ -267,6 +264,9 @@ func FeaturesEmptyState(bluefinGroups, printers, optionalFeatures bool) (Row, bo
 // project website" on the documentation. "Ask for Help" rather than "Ask
 // Bluefin" because the Ask Bluefin menu entry opens Troubleshooting on the
 // Agents page, a different destination.
+//
+// issues is the destination of the "Report a Problem" row, already resolved
+// by ReportIssueURL.
 func HelpResources(website, issues, chat string) []HelpResource {
 	candidates := []HelpResource{
 		{Title: "Browse Documentation", URL: website},
@@ -280,6 +280,32 @@ func HelpResources(website, issues, chat string) []HelpResource {
 		}
 	}
 	return resources
+}
+
+// bluefinAggregateIssues is the Bluefin-wide issue search the image
+// configuration ships as its "Report a Problem" link. It redirects to a
+// GitHub cross-repository search, whose "New issue" button belongs to no
+// Bluefin repository and can therefore open the signed-in person's own
+// projects instead. ChairLift resolves that link to the running image's
+// repository, whose new-issue form belongs to the right project.
+const bluefinAggregateIssues = "issues.projectbluefin.io"
+
+// ReportIssueURL returns where the "Report a Problem" link opens. configured
+// is the help_resources_group.issues value and imageRepo is the GitHub
+// repository that accepts reports for the running image ("" when unknown;
+// see imageinfo.Info.ReportRepo). The Bluefin-wide aggregate search resolves
+// to imageRepo's new-issue form. Every other value is returned exactly as
+// configured, because only that aggregate is known not to start a report.
+func ReportIssueURL(configured, imageRepo string) string {
+	u, err := url.Parse(strings.TrimSpace(configured))
+	if err != nil || !strings.EqualFold(u.Hostname(), bluefinAggregateIssues) {
+		return configured
+	}
+	parts := strings.Split(strings.Trim(strings.TrimSpace(imageRepo), "/"), "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return configured
+	}
+	return "https://github.com/" + parts[0] + "/" + parts[1] + "/issues/new/choose"
 }
 
 // MaintenanceCommand returns the invocation for a configured maintenance action.
@@ -358,11 +384,11 @@ func ChannelRow(onTesting, switchable bool) Row {
 	row := Row{Title: "Get Updates Early"}
 	switch {
 	case !switchable:
-		row.Subtitle = "Not offered for this computer."
+		row.Subtitle = "Not available on this computer."
 	case onTesting:
-		row.Subtitle = "You get new features sooner, but they're less tested. Changing this needs a restart."
+		row.Subtitle = "Receiving early, less-tested updates. Changing this requires a restart."
 	default:
-		row.Subtitle = "Get new features sooner. They're less tested and can break. Needs a restart."
+		row.Subtitle = "Get new features sooner, with less testing. Requires a restart."
 	}
 	return row
 }
@@ -377,6 +403,123 @@ func ChannelSwitchResultSubtitle(toTesting bool) string {
 	return "Restart to go back to tested updates."
 }
 
+// ChannelSameBuildSubtitle returns the early-updates row subtitle when the
+// counterpart channel currently points to the same OS build as the booted
+// deployment, so a composefs switch cannot run until a newer build lands.
+func ChannelSameBuildSubtitle(onTesting bool) string {
+	if onTesting {
+		return "Already on the same version as tested updates. You can switch back once a newer build is available."
+	}
+	return "Early updates are currently on the same version you're running. Try again once a newer build is available."
+}
+
+// ChannelSameBuildInput captures the current channel lock state and the latest
+// registry digest check result for ResolveChannelSameBuild.
+type ChannelSameBuildInput struct {
+	WasSame         bool
+	Same            bool
+	RefusedByHelper bool
+	RefusedDigest   string
+	TargetDigest    string
+	OnTesting       bool
+	Switchable      bool
+	StagedLoaded    bool
+	HasPendingImage bool
+}
+
+// ChannelSameBuildState describes the channel switch and row updates to apply
+// after checking whether the counterpart channel currently matches the booted
+// deployment.
+type ChannelSameBuildState struct {
+	SameAsBooted    bool
+	RefusedByHelper bool
+	RefusedDigest   string
+	UpdateSwitch    bool
+	SwitchSensitive bool
+	UpdateRow       bool
+	RowActivatable  bool
+	RowSubtitle     string
+}
+
+// ResolveChannelSameBuild computes the channel row and switch transition after
+// checking the counterpart channel tag against the booted deployment.
+//
+// When Same is true, the switch is always disabled and, unless a system switch
+// is already staged (HasPendingImage), the row becomes non-activatable with
+// the same-build explanation.
+//
+// When WasSame was set by the privileged helper's same-content refusal
+// (RefusedByHelper), a manifest-digest mismatch alone does not prove the
+// channels have diverged (a re-pushed stream tag can carry identical composefs
+// content under a different manifest digest). The refusal lock holds until
+// both RefusedDigest and TargetDigest are non-empty and differ.
+//
+// When neither Same nor a holding refusal applies and WasSame was true, the
+// "same as booted" lock clears; if no system switch is staged and the initial
+// staged-deployment check has settled (StagedLoaded), switch sensitivity, row
+// activation, and the normal subtitle are restored. If StagedLoaded is false,
+// the pending or fail-closed initial state stays intact until it settles.
+//
+// When WasSame was already false and Same is false, no widget changes are
+// needed so existing subtitles (such as a fail-closed error or pending restart)
+// remain untouched.
+func ResolveChannelSameBuild(in ChannelSameBuildInput) ChannelSameBuildState {
+	refusalStillHolds := in.WasSame && in.RefusedByHelper &&
+		(in.RefusedDigest == "" || in.TargetDigest == "" || in.TargetDigest == in.RefusedDigest)
+	if in.Same || refusalStillHolds {
+		state := ChannelSameBuildState{
+			SameAsBooted:    true,
+			RefusedByHelper: !in.Same && refusalStillHolds,
+			UpdateSwitch:    true,
+			SwitchSensitive: false,
+		}
+		if state.RefusedByHelper {
+			state.RefusedDigest = in.RefusedDigest
+		}
+		if !in.HasPendingImage {
+			state.UpdateRow = true
+			state.RowActivatable = false
+			state.RowSubtitle = ChannelSameBuildSubtitle(in.OnTesting)
+		}
+		return state
+	}
+	if !in.WasSame {
+		return ChannelSameBuildState{SameAsBooted: false}
+	}
+	state := ChannelSameBuildState{SameAsBooted: false}
+	if in.HasPendingImage || !in.StagedLoaded {
+		return state
+	}
+	state.UpdateSwitch = true
+	state.SwitchSensitive = in.Switchable
+	state.UpdateRow = true
+	state.RowActivatable = in.Switchable
+	state.RowSubtitle = ChannelRow(in.OnTesting, in.Switchable).Subtitle
+	return state
+}
+
+// ChannelSwitchSameContentToast explains a channel switch that staged
+// nothing because the other channel currently publishes exactly the content
+// this host already runs. A re-pushed stream tag can make that true for a
+// while, and nothing about it calls for a restart. It names the updates the
+// host still gets, in the row's own words, because the switch did not move
+// the channel.
+func ChannelSwitchSameContentToast(stillOnTesting bool) string {
+	stillOn := "tested updates"
+	if stillOnTesting {
+		stillOn = "early updates"
+	}
+	return fmt.Sprintf("Already on this content — the other channel publishes the same system right now. You still get %s.", stillOn)
+}
+
+// SameContentSwitchToast explains an image switch that staged nothing
+// because the target carries exactly the content this host already runs.
+// Like a channel switch, the helper exits 0 for that no-op, so the row must
+// not claim a restart is due.
+func SameContentSwitchToast(target string) string {
+	return fmt.Sprintf("Already on this content — switching to %s would install the same system right now.", target)
+}
+
 // DeveloperRow returns the developer-tools switch row text. It names the
 // capability, never the supplementary groups that carry it: which groups an
 // account is added to is an implementation detail of how access is granted,
@@ -388,7 +531,7 @@ func DeveloperRow(active bool) Row {
 		row.Subtitle = "Developer Mode is on."
 		return row
 	}
-	row.Subtitle = "Set up containers and virtual machines. Asks for your administrator password."
+	row.Subtitle = "Access containers, virtual machines, and hardware devices. Requires your administrator password."
 	return row
 }
 
@@ -402,6 +545,20 @@ func DeveloperResultSubtitle(enabled bool) string {
 	return "Log out and back in to finish turning this off."
 }
 
+// ShowGamingGroup reports whether the Gaming preference group should be shown
+// for the running OS variant. Bazzite ships its own gaming stack and has no
+// non-gaming switch target, so the group is omitted there.
+func ShowGamingGroup(variant imageinfo.Variant) bool {
+	return variant != imageinfo.VariantBazzite
+}
+
+// ShowChannelGroup reports whether the Release Channel / Advanced group should
+// be shown for the running OS variant. Channel switching is left off on
+// Bazzite.
+func ShowChannelGroup(variant imageinfo.Variant) bool {
+	return variant != imageinfo.VariantBazzite
+}
+
 // DockerControlAllowed follows the requested direction, including after a
 // successful mutation changes which helper action the switch would dispatch.
 // on is DockerSwitchOn's answer, not merely whether a unit runs.
@@ -411,7 +568,7 @@ func DockerControlAllowed(on, canEnable, canDisable bool) bool {
 
 // DockerHelperOutdated is the Docker row's subtitle when the image's
 // privileged helper predates the Homebrew-bottle install (v26.11.1).
-const DockerHelperOutdated = "Turning on Docker needs a newer system version. Update this computer, restart, then try again."
+const DockerHelperOutdated = "Requires a newer system version. Update, restart, and try again."
 
 // DockerCanEnable reports whether the installed helper can turn Docker on
 // here. The GUI ships through Homebrew and the helper through the OS image,
@@ -442,11 +599,15 @@ func DockerSwitchOn(state devtools.DockerState) bool {
 // installed by the privileged helper from verified Homebrew bottles into a
 // root-owned location; the CLI set is ordinary user-scope Homebrew formulae.
 const (
-	DockerRuntimeContents = "Homebrew, installed for the whole computer"
-	DockerCLIContents     = "Homebrew formula"
+	DockerRuntimeContents = "Homebrew · system service"
+	DockerCLIContents     = "Homebrew · command-line tool"
 )
 
 // DockerSubtitle distinguishes system activation from this session's access.
+//
+// Docker is turned on by its own fixed helper, which installs the daemon and
+// grants the docker group, so enabling it never promotes Developer Mode and
+// asks for exactly the one administrator password these subtitles name (#990).
 func DockerSubtitle(state devtools.DockerState, err error) string {
 	switch {
 	case state.NeedsLogin || errors.Is(err, devtools.ErrDockerNewLogin):
@@ -454,25 +615,25 @@ func DockerSubtitle(state devtools.DockerState, err error) string {
 	case state.Unavailable != "":
 		return state.Unavailable
 	case state.Ready:
-		return "System Docker is ready for this account."
+		return "Ready for your account."
 	case state.NoAccess:
 		return "Docker is running, but your account can't use it yet. Turn this on to get access."
 	case state.Active:
-		return "Docker is running, but its socket is not responding."
+		return "Docker is running, but isn't responding."
 	case err != nil:
-		return "Couldn't check Docker's system service."
+		return "Couldn't check Docker status."
 	case !state.Installed:
-		return "Enables Developer Mode first if needed, then installs Docker from verified Homebrew packages for all accounts. Administrator approval is required."
+		return "Installs Docker for all accounts. Requires your administrator password."
 	default:
-		return "Enables Developer Mode first if needed, then turns on system Docker for all accounts. Administrator approval is required."
+		return "Starts Docker for all accounts. Requires your administrator password."
 	}
 }
 
 func DockerEditorFailure(preview bool) string {
 	if preview {
-		return "[DRY-RUN] VS Code setup needs attention; no Docker changes made. See the application log for details."
+		return "[DRY-RUN] Preview: VS Code setup didn't finish — no changes made"
 	}
-	return "Docker access is enabled, but VS Code setup couldn't finish. See the application log for details."
+	return "Docker is on, but VS Code setup failed. Details are in the log."
 }
 
 // Compass row text. The check reads both Flatpak installations and the
@@ -489,11 +650,11 @@ const (
 func CompassSubtitle(installed, supported, remote bool) string {
 	switch {
 	case installed:
-		return "Installed for everyone on this computer. Open Compass from the app grid."
+		return "Installed for all accounts. Open Compass from the app launcher."
 	case !supported:
-		return "Compass is only available for x86_64 computers."
+		return "Only available on x86_64 computers."
 	case !remote:
-		return "Compass installs from FlatPark, which isn't set up on this computer."
+		return "Requires the FlatPark software source."
 	default:
 		return "A fast, keyboard-first launcher for apps, files, and commands. Installs from FlatPark."
 	}
@@ -529,24 +690,35 @@ func CompassToast(dryRun, enable, changed, failed bool) (toast string, isError b
 	}
 }
 
+// CompassShortcutFailedToast answers a Compass toggle whose install or
+// removal step worked while the Super+Space shortcut change did not. The
+// removal text does not say Compass was removed, because a copy installed
+// outside Flatpak stays.
+func CompassShortcutFailedToast(enable bool) string {
+	if enable {
+		return "Compass is installed, but the Super+Space shortcut couldn't be set."
+	}
+	return "The Super+Space shortcut for Compass couldn't be removed."
+}
+
 // GameModeConfirmation returns the exact title and body for the Game Mode switch warning.
 func GameModeConfirmation() (title, body string) {
-	return "Game Mode Requires a Reboot",
-		"This mode includes Steam and Gamescope built in with an Open Gaming Collective kernel."
+	return "Game Mode Requires a Restart",
+		"Switches to the gaming system image with built-in Steam, Gamescope, and the Open Gaming Collective kernel. Requires a restart."
 }
 
 // GameModeRow returns the Game Mode row presentation.
 func GameModeRow(active, canSwitch bool) Row {
 	row := Row{Title: "Game Mode"}
 	if active {
-		row.Subtitle = "Steam, Gamescope, and Open Gaming Collective kernel are active."
+		row.Subtitle = "Active with Steam, Gamescope, and the Open Gaming Collective kernel."
 		return row
 	}
 	if !canSwitch {
-		row.Subtitle = "A matching gaming system image is not available for this computer."
+		row.Subtitle = "Not available on this computer."
 		return row
 	}
-	row.Subtitle = "Switch to the gaming system image with Steam, Gamescope, and an Open Gaming Collective kernel."
+	row.Subtitle = "Includes built-in Steam, Gamescope, and the Open Gaming Collective kernel. Requires a restart."
 	return row
 }
 
@@ -555,7 +727,7 @@ func GameModeResultSubtitle(enabled bool) string {
 	if enabled {
 		return "Restart to switch to Game Mode."
 	}
-	return "Restart to switch to the standard mode."
+	return "Restart to return to standard mode."
 }
 
 // BootcRollbackRow returns the previous-version row text. version and
@@ -637,9 +809,9 @@ func GraphicsDriverRow(current, hardware, recommended string) Row {
 	}
 	switch {
 	case recommended != "" && hardware != "":
-		row.Subtitle = fmt.Sprintf("Switch to the %s driver for your %s graphics. Needs a restart.", recommended, hardware)
+		row.Subtitle = fmt.Sprintf("Switch to the %s driver for %s graphics. Requires a restart.", recommended, hardware)
 	case recommended != "":
-		row.Subtitle = fmt.Sprintf("Switch to the %s driver. Needs a restart.", recommended)
+		row.Subtitle = fmt.Sprintf("Switch to the %s driver. Requires a restart.", recommended)
 	case current != "" && hardware != "":
 		row.Subtitle = fmt.Sprintf("Using the %s driver for your %s graphics.", current, hardware)
 	case current != "":
@@ -677,7 +849,7 @@ func GraphicsDriverResultSubtitle(driver string) string {
 func PowerwashRow() Row {
 	return Row{
 		Title:    "Remove Flatpak Apps and Containers",
-		Subtitle: "Removes every Flatpak app and Distrobox container in your account. Your files and everything on the Apps page stay.",
+		Subtitle: "Removes all Flatpak apps and Distrobox containers in your account. Your files and Apps page packages stay.",
 	}
 }
 
@@ -704,15 +876,15 @@ func PowerwashResultSubtitle(succeeded, failed int) string {
 // application and container cannot be undone from within ChairLift.
 func PowerwashConfirmation() (title, body string) {
 	return "Remove Flatpak Apps and Containers?",
-		"Every Flatpak app and Distrobox container in your account will be removed. " +
-			"Your files and everything on the Apps page stay. " +
+		"Removes all Flatpak apps and Distrobox containers in your account. " +
+			"Your files and Apps page packages stay. " +
 			"This can't be undone."
 }
 
 // FactoryResetRow returns the Factory Reset row text.
 func FactoryResetRow() Row {
 	return Row{
-		Title:    "Reset This Computer",
+		Title:    "Factory Reset",
 		Subtitle: "Reinstall the operating system the next time you restart. Your files and apps stay.",
 	}
 }
@@ -725,10 +897,9 @@ func FactoryResetRow() Row {
 // to change a user's mind.
 func FactoryResetConfirmation() (title, body string) {
 	return "Factory Reset This Computer?",
-		"The operating system will be reinstalled and any changes made to it " +
-			"will be lost. Your files and apps stay. This uses a reset method " +
-			"that is still experimental, and it can't be undone. " +
-			"The reset happens the next time you restart."
+		"Reinstalls the operating system on your next restart and discards system changes. " +
+			"Your files and apps stay. " +
+			"This feature is experimental and can't be undone."
 }
 
 // FactoryResetResultSubtitle returns the subtitle after a factory reset is

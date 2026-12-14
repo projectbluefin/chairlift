@@ -65,7 +65,7 @@ func (uh *UserHome) buildDeveloperOptions(group *adw.PreferencesGroup, status ub
 
 	for _, choice := range []struct{ kind, title string }{
 		{"wsl", "WSL Mode"},
-		{"docker", "Enable Docker"},
+		{"docker", "Docker"},
 	} {
 		item := &developerOptionRow{kind: choice.kind, row: adw.NewExpanderRow(), spinner: newActivitySpinner()}
 		item.row.SetUseMarkup(false)
@@ -114,7 +114,7 @@ func (uh *UserHome) buildDeveloperOptions(group *adw.PreferencesGroup, status ub
 			combo := adw.NewComboRow()
 			combo.SetTitle("Virtual Machine Engine")
 			combo.SetSubtitle(devtools.EngineSubtitle(""))
-			combo.SetModel(gtk.NewStringList([]string{"Built-in (recommended)", "Lima"}))
+			combo.SetModel(gtk.NewStringList([]string{"Built-in (Recommended)", "Lima"}))
 			uh.wslSuppress = true
 			if uh.wslBackend == devtools.BackendLima {
 				combo.SetSelected(1)
@@ -242,9 +242,9 @@ func (uh *UserHome) refreshDeveloperOptions(status ublue.Status) {
 						item.toggle.set(item.active)
 						item.row.SetSubtitle(pageview.WSLSubtitle(backend, wsl, wslErr))
 						if !wsl.Running && !devtools.HostSupported() {
-							item.row.SetSubtitle("WSL Mode doesn't work on this kind of computer.")
+							item.row.SetSubtitle("Not supported on this computer's architecture.")
 						} else if !wsl.Running && !brew {
-							item.row.SetSubtitle("Lima can't be installed on this computer.")
+							item.row.SetSubtitle("Requires Homebrew.")
 						} else if !wsl.Running && !kvmExists {
 							item.row.SetSubtitle(devtools.NeedsVirtualization)
 						} else if !wsl.Running && !kvmAccess {
@@ -266,12 +266,12 @@ func (uh *UserHome) refreshDeveloperOptions(status ublue.Status) {
 							item.canEnable = false
 							item.allowed = false
 							item.toggle.set(item.active)
-							item.row.SetSubtitle("The built-in engine doesn't work on this kind of computer. Try Lima.")
+							item.row.SetSubtitle("The built-in engine requires x86_64. Try Lima.")
 						} else if !brew && !nslInstalled {
 							item.canEnable = false
 							item.allowed = false
 							item.toggle.set(item.active)
-							item.row.SetSubtitle("The built-in engine can't be installed on this computer.")
+							item.row.SetSubtitle("Built-in engine requires Homebrew.")
 						} else if !kvmExists {
 							item.canEnable = false
 							item.allowed = false
@@ -320,12 +320,14 @@ func (uh *UserHome) refreshDeveloperOptions(status ublue.Status) {
 					if observed && !item.active && pageview.DockerHelperNeedsUpdate(docker, enableCmd, updateCmd) {
 						item.row.SetSubtitle(pageview.DockerHelperOutdated)
 					} else if observed && !item.allowed && docker.Unavailable == "" && !docker.NeedsLogin {
-						item.row.SetSubtitle("Docker controls aren't available on this computer.")
+						item.row.SetSubtitle("Not available on this computer.")
 					}
 				}
-				if !item.active && !uh.developerEnabled && !uh.developerCanToggle {
+				// WSL Mode promotes Developer Mode, so it cannot start
+				// without dx-enable. Docker's own helper is enough.
+				if item.kind == "wsl" && !item.active && !uh.developerEnabled && !uh.developerCanToggle {
 					item.allowed = false
-					item.row.SetSubtitle("Developer Mode must be enabled first, but its administrator action isn't installed.")
+					item.row.SetSubtitle("Requires Developer Mode, which isn't available on this computer.")
 				}
 			}
 			uh.setDeveloperSensitive(true)
@@ -361,10 +363,16 @@ func (uh *UserHome) setWSLDiagnostic(item *developerOptionRow, detail string) {
 }
 
 func (uh *UserHome) onDeveloperOption(item *developerOptionRow, enabled bool) {
-	uh.runDeveloperOption(item, enabled, false, enabled && !uh.developerEnabled)
+	// WSL Mode promotes Developer Mode because nsl needs the developer
+	// groups. Docker does not: docker-enable installs the daemon and grants
+	// the docker group itself, so promoting here would ask for the
+	// administrator password twice for one action and open the developer
+	// documentation between the two prompts (#990).
+	promote := enabled && !uh.developerEnabled && item.kind != "docker"
+	uh.runDeveloperOption(item, enabled, false, promote)
 }
 
-func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry, post bool) {
+func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry, promote bool) {
 	allowed := item.allowed
 	if retry {
 		if item.kind == "docker" {
@@ -379,7 +387,7 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 		sgtk.RunOnMainThread(func() { item.toggle.set(item.active) })
 		return
 	}
-	request := devsetup.ChildRequest(uh.developerEnabled, enabled, dryrun.Enabled())
+	request := devsetup.ChildRequest(uh.developerEnabled, enabled && promote, dryrun.Enabled())
 	if request.ChangeDeveloper && !uh.developerCanToggle {
 		uh.developerGate.Reset()
 		sgtk.RunOnMainThread(func() { item.toggle.set(item.active) })
@@ -397,7 +405,12 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 		uh.developerSetupActivity.detail(stage)
 		sgtk.RunOnMainThread(func() { item.row.SetSubtitle(stage) })
 	}
-	tasks := []devsetup.Task{
+	var helperOutcome ublue.DeveloperModeOutcome
+	var tasks []devsetup.Task
+	if promote {
+		tasks = append(tasks, uh.developerVirtualizationTask(enabled, request.ChangeDeveloper, retry, &helperOutcome)...)
+	}
+	tasks = append(tasks, []devsetup.Task{
 		{Stage: devsetup.Tools, Run: func() error {
 			switch item.kind {
 			case "wsl":
@@ -470,7 +483,7 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 			}
 			return nil
 		}},
-	}
+	}...)
 	if item.kind == "docker" && enabled {
 		tasks = append(tasks, devsetup.Task{Stage: devsetup.VSCode, Optional: true, Run: func() error {
 			if operationErr != nil && !errors.Is(operationErr, devtools.ErrDockerNewLogin) {
@@ -484,11 +497,11 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 			return editorErr
 		}})
 	}
-	if post {
+	if promote {
 		tasks = append(tasks, uh.developerPostTasks(true, true)...)
 	}
 	if !uh.developerSetupActivity.begin(title, setupStages(request.ChangeDeveloper, tasks), retry, func() {
-		uh.runDeveloperOption(item, enabled, true, post)
+		uh.runDeveloperOption(item, enabled, true, promote)
 	}) {
 		uh.developerGate.Reset()
 		sgtk.RunOnMainThread(func() { item.toggle.set(item.active) })
@@ -506,7 +519,8 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 			helperCtx, cancel := ublue.DefaultContext()
 			defer cancel()
 			var err error
-			skipped, err = ublue.SetDeveloperMode(helperCtx, true)
+			helperOutcome, err = ublue.SetDeveloperModeWithOutcome(helperCtx, true)
+			skipped = helperOutcome.Skipped
 			grantSucceeded = err == nil
 			return err
 		}, tasks, previous, uh.developerSetupReport(true))
@@ -585,12 +599,17 @@ func (uh *UserHome) runDeveloperOption(item *developerOptionRow, enabled, retry,
 			if !request.Preview && len(result.Completed) > 0 {
 				uh.homebrewInventoryChanged()
 			}
+			// Log before choosing the toast: a run that ends "Awaiting new login"
+			// can still carry a failed step, and the log is the only place that
+			// keeps its cause.
+			if result.Err != nil {
+				log.Printf("views: %s setup failed: %v", title, result.Err)
+			}
 			if (item.kind == "docker" && result.AwaitingLogin) || errors.Is(operationErr, devtools.ErrDockerNewLogin) {
 				uh.toastAdder.ShowToast(pageview.DockerSubtitle(docker, devtools.ErrDockerNewLogin))
 			} else if errors.Is(operationErr, devtools.ErrNewLogin) {
 				uh.toastAdder.ShowToast(pageview.KVMAccessNeedsNewLogin)
 			} else if result.Err != nil && editorErr == nil {
-				log.Printf("views: %s setup failed: %v", title, result.Err)
 				uh.toastAdder.ShowErrorToast(pkexec.UserMessage(result.Err, pageview.DeveloperSetupFailure(title, result.Err)))
 			} else if request.Preview && editorErr == nil {
 				uh.toastAdder.ShowToast("[DRY-RUN] Preview: " + title + " — no changes made")

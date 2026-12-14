@@ -42,6 +42,46 @@ func TestParseAcceptsRealSPDX(t *testing.T) {
 	}
 }
 
+func TestParseSkipsBuildStreamNonPackageSPDXEntries(t *testing.T) {
+	doc := `{
+		"spdxVersion": "SPDX-2.3",
+		"packages": [
+			{"SPDXID": "SPDXRef-1", "name": "bash", "versionInfo": "5.3", "sourceInfo": "git_repo"},
+			{"SPDXID": "SPDXRef-2", "name": "chairlift", "versionInfo": "26.12.5", "sourceInfo": "tar"},
+			{"SPDXID": "SPDXRef-3", "name": "mesa", "versionInfo": "25.2.3-1.fc44"},
+			{"SPDXID": "SPDXRef-4", "name": "modules.txt", "versionInfo": "a9d7d82f9a2fc28ebe35c3022733a4b4732f7dbc01e5b55b9836c25560ba9c3e/86", "sourceInfo": "local"},
+			{"SPDXID": "SPDXRef-5", "name": "bash", "versionInfo": "e7a38fe0c52924d0b99c3d1bbde5e01e517e810ad4b20832b47ea81733d32719", "sourceInfo": "patch"},
+			{"SPDXID": "SPDXRef-6", "name": "alsa-lib", "versionInfo": "fd5516bc7a7948549f2314e08237dce8c5536a5f28a81cf2710f2e98f8914d73", "sourceInfo": "patch_queue"},
+			{"SPDXID": "SPDXRef-7", "name": "v0.0.0", "versionInfo": "f094ecfc4554a9ca70f0ade41747123f3161a15fb1a6112305b99731befc8648", "sourceInfo": "go_mod_vendor"},
+			{"SPDXID": "SPDXRef-8", "name": "chairlift"},
+			{"SPDXID": "SPDXRef-9", "name": "wrapper-only"}
+		]
+	}`
+
+	packages, err := Parse([]byte(doc))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+
+	if len(packages) != 3 {
+		t.Fatalf("parsed %d packages, want 3: %v", len(packages), packages)
+	}
+	if packages["bash"] != "5.3" {
+		t.Errorf("bash = %q, want 5.3", packages["bash"])
+	}
+	if packages["chairlift"] != "26.12.5" {
+		t.Errorf("chairlift = %q, want 26.12.5", packages["chairlift"])
+	}
+	if packages["mesa"] != "25.2.3-1.fc44" {
+		t.Errorf("mesa = %q, want 25.2.3-1.fc44", packages["mesa"])
+	}
+	for _, excluded := range []string{"modules.txt", "alsa-lib", "v0.0.0", "wrapper-only"} {
+		if _, ok := packages[excluded]; ok {
+			t.Errorf("unexpected non-package entry %q in parsed map", excluded)
+		}
+	}
+}
+
 // A document in neither shape must fail loudly. Every field in both schemas
 // is optional, so the natural implementation returns an empty map and the
 // UI renders a blank changelog with no error anywhere to notice.
@@ -179,6 +219,12 @@ func TestCompareVersions(t *testing.T) {
 		{"3f8a2b1c9d4e5f6071829304a5b6c7d8e9f0a1b2", "c7d8e9f0a1b23f8a2b1c9d4e5f6071829304a5b6", 0},
 		// A hash against a version has no order either.
 		{"3f8a2b1c9d4e5f6071829304a5b6c7d8e9f0a1b2", "1.2.3", 0},
+		// BuildStream CAS digests (<hex>/<byte-size>) have no order.
+		{"59e473ec076d1eeb6ff1f3e170aef92a677ac5ffdd4807c29bcffa13b1ec15ed/86", "a9d7d82f9a2fc28ebe35c3022733a4b4732f7dbc01e5b55b9836c25560ba9c3e/86", 0},
+		{"59e473ec076d1eeb6ff1f3e170aef92a677ac5ffdd4807c29bcffa13b1ec15ed/86", "1.2.3", 0},
+		// Algorithm-prefixed digests (e.g. sha256:<hex>) have no order.
+		{"sha256:a0af46ae477b366f1a39274b14e7fd724bf7f2ebc1f2c64eb4413f26d3509a73", "sha256:e04b3981b4f3e208cee14973ce81bde95b608e191fab5b09a3fc33db2e99dd28", 0},
+		{"sha256:a0af46ae477b366f1a39274b14e7fd724bf7f2ebc1f2c64eb4413f26d3509a73", "1.2.3", 0},
 	}
 
 	for _, tt := range tests {

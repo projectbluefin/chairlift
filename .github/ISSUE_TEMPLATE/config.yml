@@ -15,3 +15,6 @@ contact_links:
   - name: "How issues and PRs work here"
     url: https://github.com/projectbluefin/common/blob/main/docs/skills/label-workflow.md
     about: "What happens after you file a report or open a pull request."
+  - name: "ChairLift issue lifecycle"
+    url: https://github.com/projectbluefin/chairlift/blob/main/docs/issue-verification.md
+    about: "Delivery evidence and reporter verification after a fix merges."

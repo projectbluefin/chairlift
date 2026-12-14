@@ -112,6 +112,13 @@ features_page:
   # Agent Mode (llmman, installed with Homebrew and run as a systemd user
   # unit) lives on its own Agents page; see agents_page above.
 
+# OEM hardware enablement for ASUS laptops (asusctl-linux, ROG Control
+# Center, and top-bar logo) and Framework systems (framework-tool, wallpapers,
+# and GNOME hardware defaults). Hidden on unsupported machines.
+hardware_page:
+  oem_hardware_group:
+    enabled: true
+
 # Desktop appearance and wallpaper setup. Icons and converted wallpaper
 # copies are user-owned; Valhalla installs system-wide through Flatpak's own
 # authorization. No wallpaper setup runs until Install is pressed.

@@ -261,6 +261,37 @@ exit 1`)
 		}
 	})
 
+	// A direct brew install or brew upgrade prints this advisory on stderr
+	// while a third-party tap has nothing trusted in it. It is not why the
+	// command failed, so brew's own error must be reported.
+	t.Run("untrusted taps advisory on stderr with an unrelated error yields Error", func(t *testing.T) {
+		script := fakeBrew(t, `echo "Warning: The following taps are not trusted:" >&2
+echo "  some/untrusted-tap" >&2
+echo "Homebrew is currently ignoring formulae, casks and commands" >&2
+echo "from these taps because tap trust is required." >&2
+echo "Error: Failed to download resource chezmoi" >&2
+exit 1`)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		_, err := runBrewCommandAt(ctx, script, "upgrade", "chezmoi")
+		if err == nil {
+			t.Fatal("runBrewCommandAt = nil error, want failure")
+		}
+		var trustErr *UntrustedTapError
+		if errors.As(err, &trustErr) {
+			t.Fatalf("err = %T (%v), want a regular *Error: the advisory is not the cause", err, err)
+		}
+		var brewErr *Error
+		if !errors.As(err, &brewErr) {
+			t.Fatalf("err = %T (%v), want *Error", err, err)
+		}
+		if !strings.Contains(brewErr.Detail, "Failed to download resource") {
+			t.Errorf("Detail = %q, want brew's own error line", brewErr.Detail)
+		}
+	})
+
 	// A third-party installer's stdout is replayed into the diagnostic, so a
 	// forged "from untrusted tap" line there must not reclassify an unrelated
 	// failure of a non-bundle command: the toast would otherwise tell the user

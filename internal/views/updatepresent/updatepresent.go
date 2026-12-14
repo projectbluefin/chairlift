@@ -116,7 +116,7 @@ func Source(state updateflow.SourceState) (title, subtitle string) {
 	case state.CheckErr != nil:
 		return title, gotext.Get("Couldn't check for updates. %s", FailureHint(state.CheckErr))
 	case state.RestartRequired:
-		return title, gotext.Get("Deployment staged")
+		return title, gotext.Get("Ready to install on restart")
 	case len(state.Items) > 0:
 		if item, ok := soleOSItem(state); ok {
 			return title, soleItemSubtitle(item)
@@ -164,8 +164,26 @@ func soleOSItem(state updateflow.SourceState) (updateflow.Item, bool) {
 // soleItemSubtitle is the source row's subtitle when its one pending item is
 // folded into it.
 func soleItemSubtitle(item updateflow.Item) string {
+	if item.CurrentImage != "" && item.AvailableImage != "" && item.CurrentImage != item.AvailableImage {
+		current := item.CurrentImage
+		available := item.AvailableImage
+		if item.CurrentVersion != "" {
+			current = gotext.Get("%s (%s)", current, item.CurrentVersion)
+		}
+		if item.AvailableVersion != "" {
+			available = gotext.Get("%s (%s)", available, item.AvailableVersion)
+		}
+		return gotext.Get("Update available: %s → %s", current, available)
+	}
 	switch {
 	case item.CurrentVersion != "" && item.AvailableVersion != "":
+		if item.CurrentVersion == item.AvailableVersion {
+			// A same-day respin can have new content under an unchanged
+			// build date. Saying "20261207 → 20261207" reads like a no-op,
+			// so the row names the update without pretending the version
+			// moved (#993).
+			return gotext.Get("Update available")
+		}
 		return gotext.Get("Update available: %s → %s", item.CurrentVersion, item.AvailableVersion)
 	case item.AvailableVersion != "":
 		return gotext.Get("Update available: %s", item.AvailableVersion)
@@ -388,7 +406,7 @@ func logHint() string {
 // a FailureHint: a raw %v here would reintroduce the exact failure chairlift#554
 // was filed for, so the message is deliberately not built from err.
 func RestartFailedMessage() string {
-	return gotext.Get("Couldn't restart your computer. Try again.")
+	return gotext.Get("Couldn't restart this computer. Try again.")
 }
 
 // networkPhrases are what the tools behind the update sources print when a

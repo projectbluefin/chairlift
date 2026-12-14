@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"strings"
+	"syscall"
 )
 
 // DockerGroup is the group whose members may use the system Docker socket.
@@ -158,15 +160,23 @@ const DockerSELinuxStorePrefix = "docker runtime cannot be labelled:"
 // the image has to make its store manageable or ship the rule itself.
 var ErrSELinuxStoreUnmanaged = errors.New(DockerSELinuxStorePrefix + " semanage cannot open this image's SELinux policy store, so the file-context rule Docker needs cannot be added")
 
-// semanageUnmanagedStore is what semanage prints when it cannot open the
-// policy store. The helper runs semanage as root, so it means the store is
-// missing, unreadable, or not writable, not that the caller lacks privilege.
+// semanageUnmanagedStore is what semanage prints when policycoreutils rejects
+// the store before opening a connection. The helper runs semanage as root, so
+// it means the store is missing, unreadable, or not writable, not that the
+// caller lacks privilege.
 const semanageUnmanagedStore = "SELinux policy is not managed or store cannot be accessed"
 
+// semanageReadOnlyFS is what libsemanage and Python report when the store
+// directory exists on a read-only mount (such as /usr/lib/selinux) and opening
+// semanage.read.LOCK or semanage.trans.LOCK fails with EROFS.
+const semanageReadOnlyFS = "read-only file system"
+
 // SemanageStoreUnmanaged reports whether semanage's stderr is its refusal to
-// open the policy store.
+// open or lock the policy store.
 func SemanageStoreUnmanaged(stderr []byte) bool {
-	return strings.Contains(string(stderr), semanageUnmanagedStore)
+	s := string(stderr)
+	return strings.Contains(s, semanageUnmanagedStore) ||
+		strings.Contains(strings.ToLower(s), semanageReadOnlyFS)
 }
 
 // DefaultSemanageStoreRoot is libsemanage's store-root when semanage.conf
@@ -187,6 +197,59 @@ func SemanageStoreRoot(conf []byte) string {
 		}
 	}
 	return root
+}
+
+// UnmanagedSELinuxStore formats ErrSELinuxStoreUnmanaged with semanage's
+// configured store-root, noting when access(W_OK) or semanage itself reported
+// a read-only file system (the reason on images that point store-root into /usr).
+func UnmanagedSELinuxStore(conf []byte, accessErr error, stderr []byte) error {
+	root := SemanageStoreRoot(conf)
+	if errors.Is(accessErr, syscall.EROFS) || strings.Contains(strings.ToLower(string(stderr)), semanageReadOnlyFS) {
+		return fmt.Errorf("%w: store-root %s is on a read-only file system", ErrSELinuxStoreUnmanaged, root)
+	}
+	return fmt.Errorf("%w (store-root %s)", ErrSELinuxStoreUnmanaged, root)
+}
+
+// SemanageEquivalence interprets the output of `semanage fcontext -l -C` for
+// dockerRoot against the policy store configured in conf, where storeAccess
+// runs access(storeRoot, W_OK).
+//
+// An existing "<dockerRoot> = <SELinuxSource>" customization returns (true, nil).
+// A failed semanage command whose stderr refuses the store — or that exited
+// non-zero on a read-only store-root — returns ErrSELinuxStoreUnmanaged. When
+// the rule is absent and store-root is on a read-only file system, adding it
+// cannot succeed either, so ErrSELinuxStoreUnmanaged is returned immediately.
+func SemanageEquivalence(out []byte, err error, dockerRoot string, conf []byte, storeAccess func(storeRoot string) error) (bool, error) {
+	checkAccess := func() error {
+		if storeAccess == nil {
+			return nil
+		}
+		return storeAccess(SemanageStoreRoot(conf))
+	}
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			return false, err
+		}
+		accessErr := checkAccess()
+		if SemanageStoreUnmanaged(exit.Stderr) || (exit.Exited() && errors.Is(accessErr, syscall.EROFS)) {
+			return false, UnmanagedSELinuxStore(conf, accessErr, exit.Stderr)
+		}
+		if detail := strings.TrimSpace(string(exit.Stderr)); detail != "" {
+			return false, fmt.Errorf("%w: %s", err, detail)
+		}
+		return false, err
+	}
+	want := dockerRoot + " = " + SELinuxSource
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if strings.TrimSpace(line) == want {
+			return true, nil
+		}
+	}
+	if accessErr := checkAccess(); errors.Is(accessErr, syscall.EROFS) {
+		return false, UnmanagedSELinuxStore(conf, accessErr, nil)
+	}
+	return false, nil
 }
 
 // relabelReady refuses an enforcing host that cannot label the runtime:

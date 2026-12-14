@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -88,5 +89,75 @@ func TestFailedSetupRemovesUnitWhenServiceAlreadyStopped(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, app.UnitName())); !os.IsNotExist(err) {
 		t.Fatalf("stopped service left unit: %v", err)
+	}
+}
+
+// A start that leaves PAPPL listening beyond loopback is a failed start: on
+// host networking it would serve unauthenticated administration to the LAN, so
+// the unit is stopped and a fresh install leaves nothing behind.
+func TestEnableStopsAndRemovesAUnitThatListensBeyondLoopback(t *testing.T) {
+	dir, calls := stubUnitDir(t)
+	stubListeners(t, "0.0.0.0")
+	app := Select(Families()[0])
+
+	if err := Enable(context.Background(), app); err == nil {
+		t.Fatal("Enable returned no error for a unit listening beyond loopback")
+	}
+	if _, err := os.Stat(filepath.Join(dir, app.UnitName())); !os.IsNotExist(err) {
+		t.Fatalf("unsafe unit was left installed: %v", err)
+	}
+	want := strings.Join([]string{
+		"daemon-reload",
+		"start " + app.ServiceName(),
+		"stop " + app.ServiceName(),
+		"stop " + app.ServiceName(),
+		"daemon-reload",
+	}, "|")
+	if got := strings.Join(*calls, "|"); got != want {
+		t.Errorf("systemctl calls = %q, want %q", got, want)
+	}
+}
+
+// Refreshing an installed app onto an unsafe listener puts the previous unit
+// back and starts it again, so a failed driver update does not silently leave
+// host networking behind for the next start.
+func TestRefreshRestoresThePreviousUnitWhenTheNewOneListensBeyondLoopback(t *testing.T) {
+	dir, calls := stubUnitDir(t)
+	app := Select(Families()[1])
+	if err := Enable(context.Background(), app); err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	previous := readUnit(t, dir, app)
+	*calls = nil
+	// The refreshed unit answers on every interface; the published-port unit
+	// the rollback restores answers on loopback again, as it does in reality.
+	previousHosts, previousGrace := listenerHosts, listenerGrace
+	answers := [][]string{{"0.0.0.0"}, {"127.0.0.1"}, {"127.0.0.1"}}
+	listenerHosts = func(context.Context, int) ([]string, error) {
+		next := answers[0]
+		if len(answers) > 1 {
+			answers = answers[1:]
+		}
+		return next, nil
+	}
+	listenerGrace = 0
+	t.Cleanup(func() { listenerHosts, listenerGrace = previousHosts, previousGrace })
+
+	if err := Refresh(context.Background(), app); err == nil {
+		t.Fatal("Refresh returned no error for a unit listening beyond loopback")
+	}
+	if got := readUnit(t, dir, app); got != previous {
+		t.Errorf("unit after a failed refresh =\n%s\nwant the previous unit", got)
+	}
+	want := strings.Join([]string{
+		"daemon-reload",
+		"restart " + app.ServiceName(),
+		"stop " + app.ServiceName(),
+		"stop " + app.ServiceName(),
+		"daemon-reload",
+		"start " + app.ServiceName(),
+	}, "|")
+	if got := strings.Join(*calls, "|"); got != want {
+		t.Errorf("systemctl calls = %q, want %q", got, want)
 	}
 }

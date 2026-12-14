@@ -120,7 +120,7 @@ func (c *Coordinator) Check(
 
 	stateMu.Lock()
 	state.Sources = cloneSources(sources)
-	state.LastChecked = time.Now()
+	state.LastChecked = now()
 	state.Generation = generation
 	state.Current = ""
 	state.Progress = ""
@@ -433,12 +433,19 @@ func (c *Coordinator) checkSources(
 		configured := policy[id].Configured
 		available := policy[id].Supported && provider.Available()
 		enabled := configured && available && preferenceEnabled(preferences, id)
+		// Carry the previous items only into a source this check will run:
+		// they keep its list on screen while it is checked. A source that is
+		// not checked would keep them forever.
+		var items []Item
+		if enabled {
+			items = append([]Item(nil), previousSource.Items...)
+		}
 		sources[index] = SourceState{
 			ID:              id,
 			Configured:      configured,
 			Available:       available,
 			Enabled:         enabled,
-			Items:           append([]Item(nil), previousSource.Items...),
+			Items:           items,
 			RestartRequired: previousSource.RestartRequired,
 			Checking:        enabled,
 		}
@@ -553,4 +560,19 @@ func hasPendingWork(state Snapshot) bool {
 		}
 	}
 	return false
+}
+
+// now supplies the LastChecked timestamp. It is a variable only so the
+// screenshot walkthrough can pin the clock; see SetClock.
+var now = time.Now
+
+// SetClock replaces the clock that stamps LastChecked, so two screenshot
+// captures show the same "checked at" time. It is called exclusively from
+// ChairLift's chairlift_e2e-tagged build; no released binary contains a call
+// site.
+func SetClock(replacement func() time.Time) {
+	if replacement == nil {
+		return
+	}
+	now = replacement
 }

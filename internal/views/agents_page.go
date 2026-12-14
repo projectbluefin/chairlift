@@ -172,7 +172,7 @@ func (uh *UserHome) showAgentModeState(state aistack.State) {
 				log.Printf("views: read active model failed: node=%v alias=%v", errNode, errAlias)
 				uh.agentModelSuppress = true
 				uh.agentModelRow.SetSensitive(false)
-				uh.agentModelRow.SetSubtitle("Couldn't check the model. Use Manage Models to pick one.")
+				uh.agentModelRow.SetSubtitle("Couldn't check active model. Open Manage Models to choose one.")
 				uh.agentModelSuppress = false
 				return
 			}
@@ -254,7 +254,7 @@ func (uh *UserHome) onAgentModelSelected() {
 				log.Printf("views: configure active model failed: %v", err)
 				uh.toastAdder.ShowErrorToast("Couldn't select the model.")
 			} else if dryrun.Enabled() {
-				uh.toastAdder.ShowToast(fmt.Sprintf("[DRY-RUN] Would switch to %s", targetModel))
+				uh.toastAdder.ShowToast(fmt.Sprintf("[DRY-RUN] Preview: would switch to %s — no changes made", targetModel))
 			} else {
 				uh.agentModelActive = targetModel
 				uh.toastAdder.ShowToast(fmt.Sprintf("Selected %s.", targetModel))
@@ -297,11 +297,17 @@ func (uh *UserHome) activateSingleModel(target string) {
 			if err != nil {
 				log.Printf("views: auto-select active model failed: %v", err)
 				uh.toastAdder.ShowErrorToast("Couldn't select the model.")
+				uh.agentModelSuppress = true
+				uh.agentModelRow.SetSubtitle(pageview.AgentModeSelectFailedSubtitle())
+				uh.agentModelSuppress = false
 				return
 			}
 			if dryrun.Enabled() {
 				// The alias is not written in dry-run, so a refresh would
 				// re-trigger the auto-select; stop here instead.
+				uh.agentModelSuppress = true
+				uh.agentModelRow.SetSubtitle(pageview.AgentModeActiveModelSubtitle(""))
+				uh.agentModelSuppress = false
 				uh.toastAdder.ShowToast(fmt.Sprintf("[DRY-RUN] Would switch to %s", target))
 				return
 			}

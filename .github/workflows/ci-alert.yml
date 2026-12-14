@@ -54,17 +54,14 @@ jobs:
 
       - name: Check for existing alert issue
         id: find
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          WORKFLOW: ${{ github.event.workflow_run.name }}
-        run: |
-          set -euo pipefail
-          ISSUE_NUM=$(gh api --paginate --slurp "repos/${REPO}/issues?state=all&per_page=100" \
-            | jq -r --arg title "[CI] ${WORKFLOW} failed" '[.[][] | select(.pull_request == null and .title == $title)]
-                  | if length > 1 then error("Multiple CI alert issues match; refusing to select one")
-                    else .[0].number // empty end')
-          echo "issue_number=${ISSUE_NUM:-}" >> "$GITHUB_OUTPUT"
+        # v1 is a moving tag in projectbluefin/actions, so this SHA pin stops
+        # matching the tag as soon as v1 advances; zizmor's online
+        # ref-version-mismatch audit calls that a medium finding. The frozen
+        # call site is the point of this pin, and Renovate's first-party digest
+        # rule moves the SHA deliberately, so keep the exception.
+        uses: projectbluefin/actions/actions/find-alert-issue@972af676563f82b1b41095665e6dfbe46ae63549 # v1 # zizmor: ignore[ref-version-mismatch]
+        with:
+          title: "[CI] ${{ github.event.workflow_run.name }} failed"
 
       - name: Create or reopen alert issue
         if: github.event.workflow_run.conclusion != 'success' && (github.event.workflow_run.conclusion != 'cancelled' || steps.jobs.outputs.count != '0')

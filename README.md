@@ -23,73 +23,33 @@ shown in the real application, captured by `make screenshots`.
 
 ## Features
 
-### 📦 Homebrew Package Management
+### Homebrew Package Management
 
 - **Manage Installed Packages**: Browse installed formulae and casks, uninstall
   either type, and pin or unpin formulae with confirmed, refresh-safe actions
-- **Search & Install**: Search formulae and casks, confirm the selected package
-  type, and install with loading, error, refresh, and dry-run states
 - **Update & Upgrade**: Keep Homebrew up-to-date and upgrade outdated packages individually
 - **App Collections**: Install a curated set of apps and tools in one step
 - **Tap Trust Management**: Homebrew 6's per-tap trust model hides packages installed from untrusted taps; Control Center detects them and lets you trust a tap (and resume its updates) with one click, without requiring root
 
-### 🤖 Agents
+### Agents
 
 - **Agent Mode**: one switch installs [llmman](https://github.com/llmmanorg/llmman)
-  from Homebrew and runs it as a systemd
-  user service on `127.0.0.1:17434`, with its web shell and prompt history
-  off. llmman picks the engine for your hardware; apps opened afterwards find
-  it through `OLLAMA_HOST`. Turning it off keeps the software and models.
-  Nothing needs administrator authentication
+  from Homebrew and runs it as a systemd user service on `127.0.0.1:17434`, with its web shell and prompt history off. llmman picks the engine for your hardware; apps opened afterwards find   it through `OLLAMA_HOST`. Turning it off keeps the software and models. 
 
-### 🖥️ Bluefin, Bluefin LTS & Dakota
+### Bluefin, Bluefin LTS & Dakota
 
-On [Bluefin](https://projectbluefin.io), Bluefin LTS, and Dakota, Control Center adds
+On [Bluefin](https://projectbluefin.io) Control Center adds
 three switches ported from [bluefinctl](https://github.com/projectbluefin/bluefinctl).
 Each hides itself on a system without `/usr/share/ublue-os/image-info.json`,
 so they cost nothing on any other host.
 
 - **Testing Channel**: Stage a `bootc switch` between the stable and testing
-  release streams, then restart to apply. Control Center resolves the target
-  reference from a per-image table rather than a tag suffix, so it never
-  targets a tag the image does not publish — which also means the switch is
-  correctly unavailable on Bluefin Stable's `latest`/`stable`/`gts`/`beta`
-  streams, where no testing image exists. Downstream images add themselves
-  through `channels.yml`; see [`channels.example.yml`](channels.example.yml)
+  release streams, then restart to apply. 
 - **Developer Mode**: Join the container, VM, and serial-device groups
   (`docker`, `incus-admin`, `libvirt`, `dialout`), effective at next login.
-  This is group membership, not a rebase to a `-dx` image. A distribution may
-  also configure it to install the Pulp feed reader and stage a curated list
-  of developer feeds in your home folder once you switch it on — both are off
-  by default, and turning Developer Mode back off never removes the reader, the
-  staged file, or anything you imported from it.
-- **Gaming Mode**: One switch installs ProtonPlus, Protontricks, GOverlay,
-  and MangoHud as system-wide Flatpaks from Flathub — nothing is layered onto
-  the system image, so a system update never has to reconcile it. Switching
-  it off removes them again, leaving any copy the image ships in place.
-  MangoHud is a Vulkan layer extending the freedesktop runtime rather than an
-  application, and is inventoried as such, so it is installed once and
-  removed again with the rest of the stack
+- **Gaming Mode**: One switch stages a `bootc swtich` to a gaming image with an Open Gaming Collective kernel. 
 
-### 🔄 Unified Updates
-
-The Updates page leads with the system's status — "Up to date · checked at …", or
-how many updates are waiting — above an **Update Sources** list naming the five
-kinds of thing it can update: Applications, Developer Tools, Printer Drivers,
-System Components, and Operating System. Only the sources this computer can
-actually manage are listed, so one it cannot use — a backing tool that is not
-here, or a source switched off for the whole machine by the image or by an
-administrator — is absent rather than explained at length; **Preferences**
-still lists every source, with its switch off and the reason. One primary
-action covers all of them: **Check Again**
-when nothing is pending, **Update All** when something is, and **Retry Failed**
-when a source did not finish. Once an OS image is staged, the **Operating
-System** row carries its own **Restart Now** suffix instead.
-A source that fails does not stop the others, and the restart prompt appears
-only when an image was actually staged, so a system that was already current
-never asks for a reboot.
-
-### 🔁 Automatic Updates & Rollback
+### Automatic Updates & Rollback
 
 - **Automatic Updates**: one switch for whether the system updates itself in
   the background. Hidden on systems without the unattended-update timer
@@ -98,7 +58,7 @@ never asks for a reboot.
 - **Published versions**: under Recovery, list the versions of your release
   stream the image registry still offers from the last 90 days (read-only)
 
-### 🎨 Livery
+### Livery
 
 - **App Launcher Icon**: your own mark on GNOME's Show Applications button or
   the configured KDE Plasma Kickoff applet — searchable across all
@@ -107,19 +67,14 @@ never asks for a reboot.
 - **Top Bar Icon**: a mark in the top bar — CNCF, Linux Foundation,
   GNOME, freedesktop.org, Apache, Rust, Universal Blue, Bazzite, Aurora, or
   the Open Gaming Collective, which is the default on a gaming image
+  (Bazzite starts on its own mark)
 - **Files Icon**: your CNCF project's own color icon on the Files icon —
   search all 214 projects that publish artwork, from Kubernetes to bootc
 - **Rotate at Login**: the two foundation sections can advance one step each
   time you sign in. Any section also accepts an SVG of your own
 
-### 🔧 Updates & Maintenance
+### Updates & Maintenance
 
-- **System Updates**: On bootc-based systems, download and stage the next OS image update (applied on restart) and view booted/staged/rollback deployment status
-- **Update Now**: on hosts carrying the integrated updater, one row runs a
-  full system update immediately instead of waiting for the background timer
-- **Homebrew Updates**: Check for and install package updates; actions show
-  progress, reject repeated clicks, and refresh the outdated rows and sidebar
-  badge after successful live operations
 - **Outdated Packages**: View and upgrade packages that have newer versions available
 - **Free Up Space**: one button removes cached downloads and supporting
   software nothing uses any more, leaving your apps, files, and containers
@@ -259,10 +214,10 @@ chairlift
 
 ### Command Line Options
 
-- `--setup`, `-s`: open the first-run onboarding assistant. The assistant
-  normally appears only once, the first time Control Center runs; this flag
-  re-runs it at any time, as does **Setup Assistant…** in the application
-  menu. Control Center is a single-instance application, so running it with
+- `--setup`, `-s`: open the first-run onboarding assistant. On Bluefin, the
+  assistant opens on login until you finish or dismiss it; this flag re-runs
+  it at any time, as does **Setup Assistant…** in the application menu.
+  Control Center is a single-instance application, so running it with
   this flag while a window is already open re-opens the assistant on that
   window rather than starting a second copy — and if the assistant is
   already open, it is brought forward on the step you were on. Choosing
@@ -273,9 +228,8 @@ chairlift
   Dedicated setup controls and dismissal handling are tracked in
   [#225](https://github.com/projectbluefin/chairlift/issues/225); the current
   dialog still presents task descriptions.
-- `--dry-run`, `-d`: preview actions without changing the system. Automatic
-  presentation of the onboarding assistant is suppressed in this mode;
-  `--setup` still opens it explicitly.
+- `--dry-run`, `-d`: preview actions without changing the system.
+  `--setup` still opens the assistant explicitly.
 
 ### Main Sections
 
@@ -290,13 +244,16 @@ chairlift
    with Goose
 4. **Features**: Enable, disable, and update configured system features, plus
    Developer Mode and Gaming Mode
-5. **Livery**: Choose the icons shown on the app-grid button, the top-bar menu,
+5. **Hardware**: Shown only on supported ASUS laptops and Framework machines —
+   enable ASUS laptop controls and ROG Control Center or Framework tools,
+   wallpapers, top-bar logo, and recommended defaults
+6. **Livery**: Choose the icons shown on the app-grid button, the top-bar menu,
    and Files — a personal brand from Simple Icons, a foundation mark, or a CNCF
    project's artwork, optionally advancing at each login
-6. **Maintenance**: Free Up Space, run administrator-configured maintenance
+7. **Maintenance**: Free Up Space, run administrator-configured maintenance
    scripts, and — where an administrator has opted in — Powerwash or Factory
    Reset
-7. **Help**: Documentation and support resources
+8. **Help**: Documentation and support resources
 
 ### Keyboard Shortcuts
 

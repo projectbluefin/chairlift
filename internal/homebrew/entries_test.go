@@ -74,6 +74,18 @@ func TestPackageFromTapNeedsAKnownTap(t *testing.T) {
 	}
 }
 
+func TestQualifiedNameUsesTapWhenFullNameIsBare(t *testing.T) {
+	tests := []Package{
+		{Name: "dcg", FullName: "dcg", Tap: "dtg01100/tap"},
+		{Name: "goose-linux", FullName: "goose-linux", Tap: "ublue-os/tap"},
+	}
+	for _, pkg := range tests {
+		if got := pkg.QualifiedName(); got != pkg.Tap+"/"+pkg.Name {
+			t.Errorf("QualifiedName() for %+v = %q, want %q", pkg, got, pkg.Tap+"/"+pkg.Name)
+		}
+	}
+}
+
 // One brew transaction per kind: a partially selected collection installs
 // its formulae in a single command, not one command per formula.
 func TestBatchedInstallRunsOneTransactionPerKind(t *testing.T) {
@@ -228,6 +240,32 @@ func TestBundleTapsReadsTheDeclaredTrust(t *testing.T) {
 		{Name: "ublue-os/tap", Trusted: true},
 		{Name: "projectbluefin/tap", Trusted: true},
 		{Name: "colindean/fonts-nonfree"},
+	}
+	if !reflect.DeepEqual(taps, want) {
+		t.Errorf("BundleTaps = %+v, want %+v", taps, want)
+	}
+}
+
+// A # comment after a tap directive is not part of its options: it can
+// neither add a trust the file does not declare nor hide one it does.
+func TestBundleTapsIgnoresTrailingComments(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "custom.Brewfile")
+	body := "" +
+		"tap \"ublue-os/tap\", trusted: true # ships goose\n" +
+		"tap \"anomalyco/tap\" #, trusted: true\n" +
+		"tap \"charmbracelet/tap\" # was: tap \"charmbracelet/tap\", trusted: true\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	taps, err := BundleTaps(path)
+	if err != nil {
+		t.Fatalf("BundleTaps returned error: %v", err)
+	}
+	want := []BundleTap{
+		{Name: "ublue-os/tap", Trusted: true},
+		{Name: "anomalyco/tap"},
+		{Name: "charmbracelet/tap"},
 	}
 	if !reflect.DeepEqual(taps, want) {
 		t.Errorf("BundleTaps = %+v, want %+v", taps, want)

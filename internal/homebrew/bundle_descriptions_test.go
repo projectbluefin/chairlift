@@ -152,8 +152,12 @@ func TestBundleDescriptionsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	got, err := DescribeBundleItems(ctx, []BundleItem{{Name: "jq", Kind: BundleItemBrew}})
-	if err == nil || len(got) != 1 {
-		t.Fatalf("got %#v, %v", got, err)
+	// Any error is not enough: with the caller's context ignored, the fake
+	// brew's "sleep 30" still ends in an error (the read timeout, or empty
+	// output that does not parse). Only a cancellation error proves the
+	// cancelled context reached the command.
+	if !errors.Is(err, context.Canceled) || len(got) != 1 {
+		t.Fatalf("got %#v, %v; want a context.Canceled error and the item back", got, err)
 	}
 }
 

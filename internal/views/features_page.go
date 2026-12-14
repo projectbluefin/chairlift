@@ -98,7 +98,6 @@ func (uh *UserHome) buildFeaturesPage() {
 	if compassEnabled {
 		uh.buildCompassGroup(page)
 	}
-	uh.buildHardwareGroup(page)
 
 	// A host that offers nothing here — no ublue-os descriptor, no Podman,
 	// and no optional features — would otherwise show a blank page. The
@@ -337,28 +336,31 @@ func (uh *UserHome) buildBluefinGroups(page *adw.PreferencesPage) bool {
 	// asserts on this line to confirm the captured session really built the
 	// Bluefin-family rows, rather than capturing a page where they were
 	// silently hidden and calling the frame "rendered".
+	showGaming := gamingEnabled && pageview.ShowGamingGroup(status.Variant)
 	log.Printf("views: bluefin groups built variant=%s tag=%s channel=%s switchable=%v developer=%v dx_group=%v gaming_group=%v",
 		status.Variant, status.Tag, status.Channel,
 		status.CanSwitchTo != imageinfo.ChannelUnknown, status.Developer,
-		dxEnabled, gamingEnabled)
+		dxEnabled, showGaming)
 
-	if gamingEnabled {
+	built := false
+	if showGaming {
 		uh.buildGamingGroup(page, status)
+		built = true
 	}
 
 	// Optional user tools remain discoverable even without installed access
 	// actions; the privileged switch stays insensitive and explains why.
 	if dxEnabled {
 		uh.buildDeveloperEntryRow(page, status)
+		built = true
 	}
-	return true
+	return built
 }
 
 // buildDeveloperGroup builds the developer-tools switch.
 func (uh *UserHome) buildDeveloperGroup(page *adw.PreferencesPage, status ublue.Status) {
 	group := adw.NewPreferencesGroup()
 	group.SetTitle("Developer")
-	group.SetDescription("Tools for building and running software on this computer.")
 
 	presentation := pageview.DeveloperRow(status.Developer)
 
@@ -516,7 +518,7 @@ func (uh *UserHome) runGameModeSwitchConfirmed(enabled bool, toggle *guardedSwit
 		ctx, cancel := ublue.ImageSwitchContext()
 		defer cancel()
 
-		err := ublue.SetGamingMode(ctx, enabled)
+		line, err := ublue.SetGamingMode(ctx, enabled)
 
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
@@ -528,6 +530,17 @@ func (uh *UserHome) runGameModeSwitchConfirmed(enabled bool, toggle *guardedSwit
 				row.SetSubtitle(before)
 				log.Printf("views: switching Game Mode failed: %v", err)
 				uh.showPrivilegedFailure(err, "Couldn't switch Game Mode")
+				return
+			}
+
+			if ubluehelper.AlreadyOnContent(line) {
+				// The target carries the booted content, so nothing was
+				// staged. Revert the switch and leave the row describing the
+				// running system instead of promising a restart.
+				toggle.set(!enabled)
+				toggle.widget.SetSensitive(true)
+				row.SetSubtitle(before)
+				uh.toastAdder.ShowToast(pageview.SameContentSwitchToast("Game Mode"))
 				return
 			}
 
@@ -622,7 +635,11 @@ func (uh *UserHome) applyInitialStagedSettled() {
 		return
 	}
 	if uh.channelSwitch != nil {
-		uh.channelSwitch.SetSensitive(uh.channelSwitchable)
+		uh.channelSwitch.SetSensitive(uh.channelSwitchable && !uh.channelSameAsBooted)
+	}
+	if uh.channelRow != nil && uh.channelSwitch != nil && uh.channelSwitchable && !uh.channelSameAsBooted {
+		uh.channelRow.SetActivatableWidget(&uh.channelSwitch.Widget)
+		uh.channelRow.SetSubtitle(pageview.ChannelRow(uh.channelOnTesting, uh.channelSwitchable).Subtitle)
 	}
 	if uh.driverButton != nil {
 		uh.driverButton.SetSensitive(uh.driverSwitchable)
@@ -643,7 +660,9 @@ func (uh *UserHome) runDeveloperToggle(enabled bool, toggle *guardedSwitch, row 
 		return
 	}
 	request := devsetup.Request{Developer: uh.developerEnabled, ChangeDeveloper: enabled != uh.developerEnabled, EnableDeveloper: enabled, Preview: dryrun.Enabled()}
-	tasks := uh.developerPostTasks(enabled, request.ChangeDeveloper || retry)
+	var helperOutcome ublue.DeveloperModeOutcome
+	tasks := uh.developerVirtualizationTask(enabled, request.ChangeDeveloper, retry, &helperOutcome)
+	tasks = append(tasks, uh.developerPostTasks(enabled, request.ChangeDeveloper || retry)...)
 	if !uh.developerSetupActivity.begin(row.GetTitle(), setupStages(request.ChangeDeveloper, tasks), retry, func() {
 		uh.runDeveloperToggle(enabled, toggle, row, true)
 	}) {
@@ -664,7 +683,8 @@ func (uh *UserHome) runDeveloperToggle(enabled bool, toggle *guardedSwitch, row 
 			helperCtx, cancel := ublue.DefaultContext()
 			defer cancel()
 			var err error
-			skipped, err = ublue.SetDeveloperMode(helperCtx, enabled)
+			helperOutcome, err = ublue.SetDeveloperModeWithOutcome(helperCtx, enabled)
+			skipped = helperOutcome.Skipped
 			grantSucceeded = err == nil
 			return err
 		}, tasks, previous, uh.developerSetupReport(enabled))

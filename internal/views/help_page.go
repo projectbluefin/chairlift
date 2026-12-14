@@ -12,11 +12,11 @@ import (
 
 	sgtk "github.com/frostyard/snowkit/gtk"
 	"github.com/projectbluefin/chairlift/internal/bootc"
-	"github.com/projectbluefin/chairlift/internal/branding"
 	"github.com/projectbluefin/chairlift/internal/deskenv"
 	"github.com/projectbluefin/chairlift/internal/gpu"
 	"github.com/projectbluefin/chairlift/internal/imageinfo"
 	"github.com/projectbluefin/chairlift/internal/launcher"
+	"github.com/projectbluefin/chairlift/internal/ublue"
 	"github.com/projectbluefin/chairlift/internal/views/actionstate"
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
 
@@ -36,11 +36,19 @@ func (uh *UserHome) buildHelpPage() {
 	if uh.groupEnabled("help_page", "help_resources_group") {
 		group := adw.NewPreferencesGroup()
 		group.SetTitle("Help &amp; Resources")
-		group.SetDescription("Get help and learn more about " + branding.AppName)
+		group.SetDescription("Documentation, support, and bug reports.")
 
 		groupCfg := uh.config.GetGroupConfig("help_page", "help_resources_group")
 		if groupCfg != nil {
-			resources := pageview.HelpResources(groupCfg.Website, groupCfg.Issues, groupCfg.Chat)
+			// The image's own repository is where a report belongs; the
+			// configured link is resolved against it only where that link
+			// cannot start one (see pageview.ReportIssueURL).
+			repo := ""
+			if info, err := ublue.DetectImage(); err == nil {
+				repo = info.ReportRepo()
+			}
+			issues := pageview.ReportIssueURL(groupCfg.Issues, repo)
+			resources := pageview.HelpResources(groupCfg.Website, issues, groupCfg.Chat)
 			for _, resource := range resources {
 				row := adw.NewActionRow()
 				// Titles and URLs come from configuration and are not Pango

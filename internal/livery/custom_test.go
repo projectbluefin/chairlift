@@ -66,7 +66,7 @@ func TestCustomFileIsInstalledForEverySurface(t *testing.T) {
 // repaired away as though it were a stale catalog id — which would silently
 // drop the user back to a default the moment they reopened the page.
 func TestCustomSelectionSurvivesAReload(t *testing.T) {
-	if got := resolveID(CustomID, false); got != CustomID {
+	if got := resolveID(CustomID, DefaultID); got != CustomID {
 		t.Errorf("panel custom selection resolved to %q, want %q", got, CustomID)
 	}
 	if got := resolveCNCFID(CustomID); got != CustomID {
@@ -186,9 +186,7 @@ func TestCustomPathWithAnApostropheRoundTrips(t *testing.T) {
 	const path = `/home/o'brien/mark.svg`
 
 	f := newFakeCommands(t)
-	detectGamingOriginal := detectGaming
-	detectGaming = func() bool { return false }
-	t.Cleanup(func() { detectGaming = detectGamingOriginal })
+	useImage(t, ordinaryImage)
 	f.reply["gsettings list-recursively "+SchemaID] = strings.Join([]string{
 		SchemaID + " " + KeyPanelCustom + ` "` + path + `"`,
 		SchemaID + " " + KeyDockCustom + ` "/home/o\'brien/dock.svg"`,

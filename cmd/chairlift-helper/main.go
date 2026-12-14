@@ -18,6 +18,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,6 +35,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -84,6 +86,8 @@ func main() {
 		runDockerRuntime(ctx, invocation)
 	case ubluehelper.CommandDockerDisable:
 		runDocker(ctx, invocation)
+	case ubluehelper.CommandASUSEnable, ubluehelper.CommandASUSDisable:
+		runASUS(ctx, invocation)
 	default:
 		// Unreachable: ParseInvocation accepts only the commands above. The
 		// arm exists so a command added to the parser without a dispatch arm
@@ -228,7 +232,40 @@ func runDevGroups(ctx context.Context, invocation ubluehelper.Invocation) {
 	if err != nil {
 		fatal(err.Error())
 	}
+	if invocation.Command == ubluehelper.CommandDXEnable {
+		if err := ubluehelper.ApplyVirtualization(ctx, runVirtCapture, invocation.DryRun, os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "%s%v\n", ubluehelper.VirtualizationFailurePrefix, err)
+		}
+	}
 	fmt.Println(ubluehelper.DevGroupsAppliedLine(invocation.Command, applied, account.Username))
+}
+
+// runVirtCapture executes one virtualization command and returns only its
+// stdout: callers parse XML and column lists, so a warning on stderr must not
+// corrupt the answer. Like runCapture it reports the argv through the helper's
+// machine-readable prefix, which is what the GUI's action journal records as
+// the executed commands.
+func runVirtCapture(ctx context.Context, name string, args ...string) (string, error) {
+	if line, err := json.Marshal(append([]string{name}, args...)); err == nil {
+		fmt.Printf("%s%s\n", ubluehelper.HelperExecPrefix, line)
+	}
+	if name == "virsh" || name == "firewall-cmd" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+	if err := cmd.Run(); err != nil {
+		detail := strings.TrimSpace(stderr.String())
+		if detail == "" {
+			detail = strings.TrimSpace(stdout.String())
+		}
+		return "", fmt.Errorf("%w: %s", err, detail)
+	}
+	return stdout.String(), nil
 }
 
 // runRestart restarts the machine. It is the last thing this process does on
@@ -335,6 +372,29 @@ func runDocker(ctx context.Context, invocation ubluehelper.Invocation) {
 	}
 	if err := run(ctx, "systemctl", args...); err != nil {
 		fatal(fmt.Sprintf("changing Docker daemon: %v", err))
+	}
+}
+
+// runASUS enables or disables the validated ASUS laptop system services installed
+// by asusctl-linux without letting any unit name or binary path cross pkexec.
+func runASUS(ctx context.Context, invocation ubluehelper.Invocation) {
+	readExecStart := func(ctx context.Context, unit string) (string, error) {
+		output, err := exec.CommandContext(ctx, ubluehelper.ASUSSystemctlPath,
+			"show", "--property=ExecStart", "--value", unit).CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("%w: %s", err, output)
+		}
+		return string(output), nil
+	}
+	unitExists := func(ctx context.Context, unit string) bool {
+		output, err := exec.CommandContext(ctx, ubluehelper.ASUSSystemctlPath,
+			"list-unit-files", unit).CombinedOutput()
+		return err == nil && strings.Contains(string(output), unit)
+	}
+	if err := ubluehelper.ApplyASUSService(
+		ctx, invocation, readExecStart, unitExists, filepath.EvalSymlinks, os.Lstat, os.ReadDir, runCapture, os.Stdout,
+	); err != nil {
+		fatal(err.Error())
 	}
 }
 
@@ -521,39 +581,11 @@ func dockerContainersRunning(ctx context.Context) (bool, error) {
 // A store semanage cannot open is reported as ErrSELinuxStoreUnmanaged.
 func hasDockerEquivalence(ctx context.Context) (bool, error) {
 	out, err := exec.CommandContext(ctx, "semanage", "fcontext", "-l", "-C").Output()
-	if err != nil {
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) {
-			return false, err
-		}
-		if ubluehelper.SemanageStoreUnmanaged(exit.Stderr) {
-			return false, unmanagedSELinuxStore()
-		}
-		if detail := strings.TrimSpace(string(exit.Stderr)); detail != "" {
-			return false, fmt.Errorf("%w: %s", err, detail)
-		}
-		return false, err
-	}
-	want := dockerbrew.Root + " = " + ubluehelper.SELinuxSource
-	for line := range strings.SplitSeq(string(out), "\n") {
-		if strings.TrimSpace(line) == want {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// unmanagedSELinuxStore names semanage's configured store-root, and says so
-// when it is on a read-only file system (the reason on images that point
-// store-root into /usr).
-func unmanagedSELinuxStore() error {
 	conf, _ := os.ReadFile("/etc/selinux/semanage.conf")
-	root := ubluehelper.SemanageStoreRoot(conf)
-	// W_OK; access(2) reports EROFS for a read-only mount even to root.
-	if err := syscall.Access(root, 2); errors.Is(err, syscall.EROFS) {
-		return fmt.Errorf("%w: store-root %s is on a read-only file system", ubluehelper.ErrSELinuxStoreUnmanaged, root)
-	}
-	return fmt.Errorf("%w (store-root %s)", ubluehelper.ErrSELinuxStoreUnmanaged, root)
+	return ubluehelper.SemanageEquivalence(out, err, dockerbrew.Root, conf, func(root string) error {
+		// W_OK; access(2) reports EROFS for a read-only mount even to root.
+		return syscall.Access(root, 2)
+	})
 }
 
 // defaultFileContext is the context the loaded file contexts assign path,

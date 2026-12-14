@@ -152,6 +152,47 @@ func TestEntryPointsOnComposefsNeverRunBootc(t *testing.T) {
 	}
 }
 
+// A tag re-pushed with the deployment's own layers is current content even
+// though its manifest digest moved, so the stager must not run for it either:
+// composefs bootc refuses that target exactly as it refuses a no-op upgrade.
+func TestStageUpdateSkipsTheScriptForARepushedTagWithTheSameLayers(t *testing.T) {
+	withHostRoot(t, dakotaHost())
+	bootedLayers := []string{"sha256:layer001", "sha256:layer002"}
+	repushed := "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d"
+	withRegistryTag(t, func(_ context.Context, _ string, reference string) (registrytags.Tag, error) {
+		switch reference {
+		case "testing":
+			return registrytags.Tag{Digest: repushed, Created: time.Date(2026, 12, 7, 21, 0, 48, 0, time.UTC), Layers: bootedLayers}, nil
+		case bootedDigest:
+			return registrytags.Tag{Digest: reference, Layers: bootedLayers}, nil
+		case stagedDigest:
+			return registrytags.Tag{Digest: reference, Layers: []string{"sha256:staged"}}, nil
+		}
+		return registrytags.Tag{}, errors.New("unexpected reference " + reference)
+	})
+
+	staged := false
+	ch := make(chan ProgressEvent, 4)
+	err := stageUpdate(testContext(t), ch, func(_ context.Context, ch chan<- ProgressEvent) error {
+		staged = true
+		close(ch)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("stageUpdate: %v", err)
+	}
+	if staged {
+		t.Fatal("stage script ran for a tag whose layers are already deployed")
+	}
+	var events []ProgressEvent
+	for event := range ch {
+		events = append(events, event)
+	}
+	if len(events) != 1 || events[0] != (ProgressEvent{Type: EventComplete, Message: "Already up to date"}) {
+		t.Errorf("events = %+v, want one up-to-date completion", events)
+	}
+}
+
 // A composefs `bootc upgrade` on a current system fails instead of exiting 0,
 // so staging must not run the script when the registry reports nothing newer
 // than the booted (or already staged) deployment. Every other answer, and

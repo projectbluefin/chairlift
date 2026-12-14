@@ -80,14 +80,21 @@ func (b Bottle) Dir() string {
 	return b.Version
 }
 
+// LayoutVersion versions the installed tree and its ELF patches. It is part
+// of SetID, so a set built by an older layout is never mistaken for the
+// current one when the bottles themselves did not change. Bump it whenever
+// the patching or extraction semantics change.
+const LayoutVersion = 2
+
 // Manifest records the installed set.
 type Manifest struct {
 	Arch    string   `json:"arch"`
+	Layout  int      `json:"layout"`
 	Bottles []Bottle `json:"bottles"`
 }
 
-// SetID is a short, order-independent hash of the bottle digests; it names
-// the set directory under Root.
+// SetID is a short, order-independent hash of the layout and bottle digests;
+// it names the set directory under Root.
 func (m Manifest) SetID() string {
 	lines := make([]string, 0, len(m.Bottles))
 	for _, b := range m.Bottles {
@@ -96,6 +103,7 @@ func (m Manifest) SetID() string {
 	sort.Strings(lines)
 	h := sha256.New()
 	h.Write([]byte(m.Arch + "\n"))
+	h.Write([]byte(strconv.Itoa(m.Layout) + "\n"))
 	for _, l := range lines {
 		h.Write([]byte(l))
 	}
@@ -132,11 +140,27 @@ func Loader(arch string) string {
 }
 
 // Outdated reports whether latest names a different bottle for any installed
-// formula, or a formula the installed set lacks. An empty latest carries no
-// information and is never outdated.
-func Outdated(installed Manifest, latest []Bottle) bool {
+// formula, a formula the installed set lacks, or a layout the installed helper
+// can write while the installed set predates it. supportedLayout is the layout
+// the installed helper advertises through its PolicyKit action; 0 means it
+// advertises none, which suppresses every layout-only repair because a GUI can
+// be newer than the image that supplies the helper. A helper that advertises
+// an older layout than the installed set gets no offer at all, because writing
+// its layout would downgrade the runtime. An empty latest carries no bottle
+// information, so it never offers an update the helper cannot describe.
+func Outdated(installed Manifest, latest []Bottle, supportedLayout int) bool {
 	if len(latest) == 0 {
 		return false
+	}
+	if supportedLayout > 0 {
+		if installed.Layout > supportedLayout {
+			// The installed helper writes an older layout than the one
+			// installed; an update would downgrade the runtime.
+			return false
+		}
+		if installed.Layout < min(LayoutVersion, supportedLayout) {
+			return true
+		}
 	}
 	have := make(map[string]string, len(installed.Bottles))
 	for _, b := range installed.Bottles {

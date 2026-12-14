@@ -15,7 +15,7 @@ func TestWallpaperSetupDistinguishesReadinessAndFailures(t *testing.T) {
 	}{
 		{"not configured", false, nil, "Valhalla slideshow and extra Bluefin wallpapers."},
 		{"verified ready", true, nil, "Valhalla slideshow and extra Bluefin wallpapers. (Installed)"},
-		{"read failed", false, errors.New("sandbox read denied"), "Couldn't check setup: sandbox read denied"},
+		{"read failed", false, errors.New("sandbox read denied"), "Couldn't check wallpaper setup."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := WallpaperSetupRow(tc.installed, tc.err); got.Title != "More Dinosaurs" || got.Subtitle != tc.want {
@@ -28,14 +28,14 @@ func TestWallpaperSetupDistinguishesReadinessAndFailures(t *testing.T) {
 func TestWallpaperSetupResultNeverTurnsFailureOrPreviewIntoSuccess(t *testing.T) {
 	for _, preview := range []bool{false, true} {
 		got := WallpaperSetupResult(errors.New("writing manual-folders: access denied"), preview)
-		if !strings.Contains(got, "writing manual-folders: access denied") || strings.Contains(got, "installed") {
-			t.Fatalf("failure result = %q, want cause and no success", got)
+		if !strings.Contains(got, "Couldn't set up More Dinosaurs") || strings.Contains(got, "ready") {
+			t.Fatalf("failure result = %q, want failure and no success", got)
 		}
 	}
 	if got := WallpaperSetupResult(nil, true); !strings.Contains(got, "[DRY-RUN]") || !strings.Contains(got, "no changes made") {
 		t.Fatalf("preview result = %q", got)
 	}
-	if got := WallpaperSetupResult(nil, false); got != "More Dinosaurs installed and configured. Open Valhalla to use it." {
+	if got := WallpaperSetupResult(nil, false); got != "More Dinosaurs is ready. Open Valhalla to start the slideshow." {
 		t.Fatalf("live result = %q", got)
 	}
 }

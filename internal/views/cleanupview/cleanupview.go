@@ -31,7 +31,7 @@ const (
 	GroupTitle       = "Storage"
 	GroupDescription = "Remove files this computer no longer needs."
 	RowTitle         = "Free Up Space"
-	RowSubtitle      = "Delete old downloads and app parts nothing uses."
+	RowSubtitle      = "Remove cached downloads and unused app files."
 	// ButtonLabel carries no ellipsis: the button acts immediately, it does
 	// not open a dialog.
 	ButtonLabel = "Clean Up"
@@ -44,8 +44,8 @@ const (
 // the one-button cleanup above.
 const (
 	ScriptsGroupTitle       = "Maintenance Tasks"
-	ScriptsGroupDescription = "Set up by whoever set up this computer."
-	ScriptsAdminSubtitle    = "Asks for your administrator password."
+	ScriptsGroupDescription = "Added by your system administrator."
+	ScriptsAdminSubtitle    = "Requires your administrator password."
 	ScriptsButtonLabel      = "Run"
 	ScriptsBusyLabel        = "Running…"
 )
@@ -96,9 +96,9 @@ type Outcome struct {
 func Label(id updateproviders.StepID) string {
 	switch id {
 	case updateproviders.StepOldDownloads:
-		return "old downloads"
+		return "cached downloads"
 	case updateproviders.StepUnusedSupport:
-		return "unused app parts"
+		return "unused app files"
 	default:
 		return ""
 	}

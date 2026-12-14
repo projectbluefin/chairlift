@@ -45,7 +45,9 @@ type Info struct {
 // Variant identifies which supported OS is running.
 type Variant string
 
-// The supported variants. VariantUnknown covers every other bootc image,
+// The classified variants. Only Dakota, Bluefin and Bluefin LTS are
+// Supported(); Bazzite is recognised for branding, bug reports and group
+// gating but stays unsupported. VariantUnknown covers every other bootc image,
 // including Aurora and uCore: ChairLift still renders read-only status for
 // those, but hides the channel switch, because the tag mapping below is not
 // known to be correct for them.
@@ -53,6 +55,7 @@ const (
 	VariantDakota     Variant = "dakota"
 	VariantBluefin    Variant = "bluefin"
 	VariantBluefinLTS Variant = "bluefin-lts"
+	VariantBazzite    Variant = "bazzite"
 	VariantUnknown    Variant = "unknown"
 )
 
@@ -65,6 +68,8 @@ func (v Variant) DisplayName() string {
 		return "Bluefin"
 	case VariantBluefinLTS:
 		return "Bluefin LTS"
+	case VariantBazzite:
+		return "Bazzite"
 	default:
 		return "Unknown"
 	}
@@ -371,8 +376,31 @@ func (i Info) Variant() Variant {
 		return VariantDakota
 	case strings.Contains(haystack, "bluefin"):
 		return VariantBluefin
+	case strings.Contains(haystack, "bazzite"):
+		return VariantBazzite
 	default:
 		return VariantUnknown
+	}
+}
+
+// ReportRepo returns the GitHub repository that accepts bug reports for the
+// running image, or "" when ChairLift does not know where its reports go.
+// Each image ChairLift classifies reports in its active
+// repository; the Bluefin LTS pin is ublue-os/bluefin-lts, the live project,
+// not the archived projectbluefin/bluefin-lts that built the older LTS
+// image. Any other bootc image keeps the tracker its configuration names.
+func (i Info) ReportRepo() string {
+	switch i.Variant() {
+	case VariantDakota:
+		return "projectbluefin/dakota"
+	case VariantBluefin:
+		return "ublue-os/bluefin"
+	case VariantBluefinLTS:
+		return "ublue-os/bluefin-lts"
+	case VariantBazzite:
+		return "ublue-os/bazzite"
+	default:
+		return ""
 	}
 }
 
@@ -390,12 +418,16 @@ const gamingSuffix = "-gaming"
 // rest of the stack as system packages. This classification drives the Game
 // Mode image switch and the default gaming panel mark, not Flatpak management.
 //
-// Two signals are accepted because only the first is authoritative and it is
+// Bazzite always ships the gaming stack, so its variant alone answers true.
+// Otherwise two signals are accepted because only the first is authoritative and it is
 // not present on every descriptor: the descriptor's own image-flavor, and the
 // "-gaming" suffix on the image name. Either one is enough. Both are compared
 // case-insensitively, and the suffix is checked against the image name and
 // the clean ref so a descriptor carrying only one of them still matches.
 func (i Info) IsGaming() bool {
+	if i.Variant() == VariantBazzite {
+		return true
+	}
 	if strings.EqualFold(strings.TrimSpace(i.Flavor), gamingFlavor) {
 		return true
 	}

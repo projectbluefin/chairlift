@@ -29,7 +29,7 @@ Feature: Apps destination
       | jq      |
       | ripgrep |
     And the "jq" row says "1.7.1"
-    And the "ripgrep" row says "14.1.1 • Pinned"
+    And the "ripgrep" row says "14.1.1 · Pinned"
     And the "Pin jq" button in the "jq" row is sensitive
     And the "Unpin ripgrep" button in the "ripgrep" row is sensitive
     And I do not see "libunistring"
@@ -84,7 +84,7 @@ Feature: Apps destination
     Examples:
       | action | name    | command           | verb  | subtitle        |
       | Pin    | jq      | brew pin jq       | pin   | 1.7.1           |
-      | Unpin  | ripgrep | brew unpin ripgrep | unpin | 14.1.1 • Pinned |
+      | Unpin  | ripgrep | brew unpin ripgrep | unpin | 14.1.1 · Pinned |
 
   @config.apps-bundles @stub.apps-brew-unreadable @stub.apps-collections
   Scenario: An unreadable Homebrew inventory leaves collections and export usable
@@ -93,7 +93,7 @@ Feature: Apps destination
     Then the "Command-Line Tools" apps group says "Couldn't load this list."
     And the "Installed Apps" apps group says "Couldn't load this list."
     And the "Install" button in the "Install Selected" row is sensitive
-    And the "Export" button in the "Export Package List" row is sensitive
+    And the "Export" button in the "Export App List" row is sensitive
 
   @config.apps-bundles @stub.apps-brew @env.CHAIRLIFT_CAPABILITIES=image-descriptor,flatpak
   Scenario: A host without Homebrew omits Apps even with Flatpak available
@@ -195,11 +195,11 @@ Feature: Apps destination
   @config.apps-bundles @stub.apps-brew
   Scenario: Exporting the app list is previewed and writes nothing
     When I open the "Apps" page
-    Then the "Export Package List" row says "Replaces any Brewfile already there."
-    When I click the "Export" button in the "Export Package List" row
+    Then the "Export App List" row says "Replaces any existing Brewfile."
+    When I click the "Export" button in the "Export App List" row
     Then the application log contains "[DRY-RUN] Would execute: brew bundle dump --file="
     And the application log contains "/home/Brewfile --force"
-    And the "Export" button in the "Export Package List" row is sensitive
+    And the "Export" button in the "Export App List" row is sensitive
     And the home directory has no "Brewfile"
     And Homebrew was never asked to "bundle dump"
 
@@ -210,7 +210,7 @@ Feature: Apps destination
     Then the "Pin jq" button in the "jq" row is sensitive
     And the "Install" button in the "Install Selected" row is sensitive
     And the "Uninstall visual-studio-code" button in the "visual-studio-code" row is sensitive
-    And the "Export" button in the "Export Package List" row is sensitive
+    And the "Export" button in the "Export App List" row is sensitive
     And the "Select All in Monospace Fonts" button is sensitive
     And every visible action control has an accessible name and an action
 

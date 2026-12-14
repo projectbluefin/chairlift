@@ -64,27 +64,29 @@ type Window struct {
 	contentPage  *adw.NavigationPage // Content navigation page for dynamic title
 	toasts       *adw.ToastOverlay
 
-	pages           map[string]*adw.ToolbarView
-	pageHeaders     map[string]*adw.HeaderBar  // Each page's title bar; the Activity indicator follows the shown one
-	navRows         map[string]*gtk.ListBoxRow // Store references to nav rows for badges
-	config          *config.Config
-	capabilities    capability.Set // Resolved once; the policy floor for every entry path
-	configError     *config.LoadError
-	views           *views.UserHome
-	updateShell     *views.UpdateShell
-	updateSettings  *settings.Store // The one updates-preference store: the shell reads it, Preferences binds to it
-	firstRunSteps   []string
-	firstRunIndex   int
-	firstRunActive  bool
-	narrow          bool // The narrow breakpoint is applied; see syncCollapsed
-	firstRunContent *gtk.Stack
-	firstRunFooter  *adw.ToolbarView // Reveals the setup flow's bottom bar
-	firstRunBack    *gtk.Button
-	firstRunNext    *gtk.Button
-	updateBadge     *gtk.Label        // Noninteractive badge for the updates count
-	navItems        []navigation.Item // Visible primaries: the sidebar rows, actions, and shortcuts
-	navRoutes       []navigation.Item // navItems plus the details they offer; the Resolve inventory
-	backRoute       string            // The primary the shown detail's Back returns to; "" on a primary
+	pages              map[string]*adw.ToolbarView
+	pageHeaders        map[string]*adw.HeaderBar  // Each page's title bar; the Activity indicator follows the shown one
+	navRows            map[string]*gtk.ListBoxRow // Store references to nav rows for badges
+	config             *config.Config
+	capabilities       capability.Set // Resolved once; the policy floor for every entry path
+	configError        *config.LoadError
+	views              *views.UserHome
+	updateShell        *views.UpdateShell
+	updateSettings     *settings.Store // The one updates-preference store: the shell reads it, Preferences binds to it
+	firstRunSteps      []string
+	firstRunIndex      int
+	firstRunActive     bool
+	firstRunFinishing  bool // Finish is persisting completion; quit waits for it
+	hardwareCommitting bool
+	narrow             bool // The narrow breakpoint is applied; see syncCollapsed
+	firstRunContent    *gtk.Stack
+	firstRunFooter     *adw.ToolbarView // Reveals the setup flow's bottom bar
+	firstRunBack       *gtk.Button
+	firstRunNext       *gtk.Button
+	updateBadge        *gtk.Label        // Noninteractive badge for the updates count
+	navItems           []navigation.Item // Visible primaries: the sidebar rows, actions, and shortcuts
+	navRoutes          []navigation.Item // navItems plus the details they offer; the Resolve inventory
+	backRoute          string            // The primary the shown detail's Back returns to; "" on a primary
 	// activities is the one inventory of long-running work every page
 	// reports to; activity draws it in the shown page's header bar and the
 	// Activity dialog. See internal/views/activity.
@@ -235,6 +237,7 @@ func (w *Window) buildUI() {
 	w.views.SetCloseDeveloperDetail(w.navigateBack)
 	log.Printf("window: views built in %s", time.Since(start))
 
+	w.updateShell.SetOnCheckFinished(w.views.OnCheckFinished)
 	w.updateShell.SetOnUpdateFinished(w.views.OnUpdateFinished)
 	// Connected once, here: a source toggled in Preferences (or by
 	// gsettings) re-checks the shell instead of waiting for Refresh.
@@ -251,11 +254,11 @@ func (w *Window) buildUI() {
 	w.bindActivity()
 	w.ui.SetupStack.AddNamed(w.buildFirstRunBookend(
 		"Welcome to",
-		"Your system is set up and ready to go. Continue through the next few pages to customize your developer tools, set up automated troubleshooting, and change other system defaults.",
+		"Your computer is ready. Continue to customize your desktop, features, apps, and agentic tools.",
 		"Be the one who moves, not the one who is moved.", "Zavala", brand, true), "welcome")
 	w.ui.SetupStack.AddNamed(w.buildFirstRunBookend(
 		"You Are Ready",
-		"You can return to this app at any time by choosing "+branding.AppName+" in your app menu.",
+		"Open "+branding.AppName+" anytime from your app menu.",
 		"There are two ways of spreading light: to be the candle or the mirror that reflects it.", "Edith Wharton", brand, false), "conclusion")
 	w.bindFirstRunFooter()
 
@@ -773,8 +776,14 @@ func (w *Window) PresentFirstRun() {
 	}
 	w.firstRunIndex = -1
 	w.firstRunActive = true
+	w.hardwareCommitting = false
+	for _, step := range w.firstRunSteps {
+		if step == "hardware" {
+			w.views.SetHardwareWizardMode(true)
+			break
+		}
+	}
 	w.views.BeginBluefinCLISetup()
-	w.views.EnableHardware()
 	w.sidebarList.SetSensitive(false)
 	// The collapsed split view's native Back goes to the sidebar, not the
 	// previous setup step. Disable that route while the wizard owns navigation.
@@ -828,6 +837,12 @@ func (w *Window) NavigateToDXModePage() {
 	w.navigateToPage(navigation.DXModeRoute)
 }
 
+// NavigateToFeaturesPage opens the Features page.
+// Both cold-start and running-instance --features requests use the same route.
+func (w *Window) NavigateToFeaturesPage() {
+	w.navigateToPage(navigation.FeaturesRoute)
+}
+
 // ShowMissingPrerequisite shows an error toast naming the prerequisite preventing
 // Goose Desktop / Ask Bluefin from launching.
 func (w *Window) ShowMissingPrerequisite(reason string) {
@@ -851,17 +866,42 @@ func (w *Window) bindFirstRunFooter() {
 	w.firstRunBack = w.ui.SetupBack
 	w.firstRunNext = w.ui.SetupNext
 	back := func(gtk.Button) {
+		if w.hardwareCommitting || w.firstRunFinishing {
+			return
+		}
 		if w.firstRunActive && w.firstRunIndex >= 0 {
 			w.firstRunIndex--
 			w.showFirstRunStep()
 		}
 	}
 	next := func(gtk.Button) {
-		if !w.firstRunActive {
+		if !w.firstRunActive || w.hardwareCommitting || w.firstRunFinishing {
 			return
 		}
 		if w.firstRunIndex == len(w.firstRunSteps) {
 			w.finishFirstRun(true)
+			return
+		}
+		if w.firstRunIndex >= 0 && w.firstRunIndex < len(w.firstRunSteps) &&
+			w.firstRunSteps[w.firstRunIndex] == "hardware" && w.views.HardwareHasPendingWizardTasks() {
+			index := w.firstRunIndex
+			w.hardwareCommitting = true
+			w.firstRunNext.SetSensitive(false)
+			w.firstRunBack.SetSensitive(false)
+			w.firstRunNext.SetLabel("Setting Up…")
+			w.views.CommitHardwareWizardTasks(func(ok bool) {
+				w.hardwareCommitting = false
+				if !w.firstRunActive || w.firstRunIndex != index {
+					return
+				}
+				w.firstRunNext.SetLabel("Next")
+				w.firstRunNext.SetSensitive(true)
+				w.firstRunBack.SetSensitive(w.firstRunIndex >= 0)
+				if ok {
+					w.firstRunIndex++
+					w.showFirstRunStep()
+				}
+			})
 			return
 		}
 		if w.firstRunIndex >= 0 && w.firstRunIndex < len(w.firstRunSteps) && w.firstRunSteps[w.firstRunIndex] == "features" {
@@ -886,6 +926,9 @@ func (w *Window) bindFirstRunFooter() {
 	}
 	dismiss := func(gtk.Button) { w.finishFirstRun(false) }
 	closeRequest := func(gtk.Window) bool {
+		if w.firstRunFinishing {
+			return true
+		}
 		if w.firstRunActive {
 			w.finishFirstRun(false)
 			return true
@@ -929,28 +972,16 @@ func (w *Window) showFirstRunStep() {
 }
 
 func (w *Window) finishFirstRun(completed bool) {
-	if !w.firstRunActive {
+	if !w.firstRunActive || w.firstRunFinishing {
 		return
 	}
-	w.views.EndBluefinCLISetup()
 	if completed {
-		w.firstRunActive = false
-		w.firstRunFooter.SetRevealBottomBars(false)
-		w.firstRunContent.SetVisibleChildName("pages")
-		w.sidebarList.SetSensitive(true)
-		w.contentPage.SetCanPop(true)
-		w.syncCollapsed()
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), firstrun.WriteTimeout)
-			defer cancel()
-			store := firstrun.NewGSettingsStore()
-			if err := store.SetDisposition(ctx, firstrun.DispositionCompleted); err != nil {
-				log.Printf("window: recording setup completion failed: %v", err)
-				sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save your setup progress.") })
-			}
-		}()
+		w.saveFirstRunCompletion()
 		return
 	}
+	w.hardwareCommitting = false
+	w.views.SetHardwareWizardMode(false)
+	w.views.EndBluefinCLISetup()
 	w.firstRunActive = false
 	w.firstRunFooter.SetRevealBottomBars(false)
 	w.firstRunContent.SetVisibleChildName("pages")
@@ -964,9 +995,65 @@ func (w *Window) finishFirstRun(completed bool) {
 		_, _, err := firstrun.RecordSkip(ctx, store)
 		if err != nil {
 			log.Printf("window: recording setup disposition failed: %v", err)
-			sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save your setup progress. Setup may open again next time.") })
+			sgtk.RunOnMainThread(func() { w.ShowErrorToast("Couldn't save setup progress.") })
 		}
 	}()
+}
+
+// saveFirstRunCompletion persists completed setup before quitting. The wizard
+// stays visible with its controls disabled until the write succeeds: quitting
+// first would race the gsettings write and could reopen setup on the next
+// launch, while quitting after a failed write would leave no visible way to
+// retry.
+func (w *Window) saveFirstRunCompletion() {
+	w.firstRunFinishing = true
+	w.firstRunNext.SetSensitive(false)
+	w.firstRunBack.SetSensitive(false)
+	w.ui.SetupDismiss.SetSensitive(false)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), firstrun.WriteTimeout)
+		defer cancel()
+		store := firstrun.NewGSettingsStore()
+		if err := store.SetDisposition(ctx, firstrun.DispositionCompleted); err != nil {
+			log.Printf("window: recording setup completion failed: %v", err)
+			sgtk.RunOnMainThread(func() {
+				w.firstRunFinishing = false
+				w.firstRunNext.SetSensitive(true)
+				w.firstRunBack.SetSensitive(true)
+				w.ui.SetupDismiss.SetSensitive(true)
+				w.ShowErrorToast("Couldn't save setup progress.")
+			})
+			return
+		}
+		sgtk.RunOnMainThread(func() { w.quitAfterFirstRun() })
+	}()
+}
+
+// quitAfterFirstRun leaves the wizard and exits ChairLift. Quit, not Close,
+// is what a completed first run means: the app was opened to set the computer
+// up, and the control panel is available from the app menu when wanted.
+func (w *Window) quitAfterFirstRun() {
+	w.firstRunFinishing = false
+	w.hardwareCommitting = false
+	w.views.SetHardwareWizardMode(false)
+	w.firstRunActive = false
+	w.firstRunFooter.SetRevealBottomBars(false)
+	w.firstRunContent.SetVisibleChildName("pages")
+	w.sidebarList.SetSensitive(true)
+	w.contentPage.SetCanPop(true)
+	w.syncCollapsed()
+	application := w.GetApplication()
+	if application == nil {
+		log.Printf("window: setup finished with no application attached; closing the window")
+		w.Close()
+		return
+	}
+	application.Quit()
+}
+
+// SavingFirstRun reports whether Finish is still persisting completion.
+func (w *Window) SavingFirstRun() bool {
+	return w.firstRunFinishing
 }
 
 func (w *Window) buildFirstRunBookend(eyebrowText, message, quotation, author string, brand firstrun.ImageBrand, showIntro bool) *gtk.Widget {

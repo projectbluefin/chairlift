@@ -97,12 +97,18 @@ type Package struct {
 	Pinned             bool     `json:"pinned"`
 	Outdated           bool     `json:"outdated"`
 	Dependencies       []string `json:"dependencies,omitempty"`
+	// AvailableVersion is the version `brew outdated` reports an outdated
+	// package would move to. Every other listing leaves it empty.
+	AvailableVersion string `json:"available_version,omitempty"`
 }
 
 // QualifiedName is the name a Brewfile would use for this package: the
 // qualified name when the package comes from a tap, the bare name
 // otherwise.
 func (p Package) QualifiedName() string {
+	if p.FromTap() {
+		return p.Tap + "/" + p.Name
+	}
 	if p.FullName != "" {
 		return p.FullName
 	}
@@ -248,18 +254,24 @@ func runBrewCommandCtx(ctx context.Context, args ...string) (string, error) {
 	return runBrewCommandAt(ctx, brewExecutable(), args...)
 }
 
-// runBrewCommandAt runs exe with args under ctx. Read-only commands return
-// full stdout for parsers; state-changing commands discard successful output
-// and retain only bounded stdout/stderr tails for failure diagnostics. The
-// executable and context are parameters so tests can drive a fake script and
-// control the deadline; the sole production caller (runBrewCommandCtx) passes
-// the path brewExecutable resolved, so the binary that runs is the one
-// ExecutablePath reported as installed.
+// runBrewCommandAt runs one command at exe, setting Homebrew's environment and
+// process-group cancellation.
+func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, error) {
+	return runBrewCommandAtWithEnv(ctx, exe, nil, args...)
+}
+
+// runBrewCommandAtWithEnv runs exe with args and extraEnv under ctx. Read-only
+// commands return full stdout for parsers; state-changing commands discard
+// successful output and retain only bounded stdout/stderr tails for failure
+// diagnostics. The executable and context are parameters so tests can drive a
+// fake script and control the deadline; production callers (runBrewCommandCtx
+// and askpass cask helpers in askpass.go) pass the path brewExecutable resolved,
+// so the binary that runs is the one ExecutablePath reported as installed.
 //
 // The command runs in its own process group and cancellation signals the
 // whole group, so brew's helper processes (git, curl, download workers) die
 // with it rather than being orphaned. cmd.Run still reaps the child.
-func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, error) {
+func runBrewCommandAtWithEnv(ctx context.Context, exe string, extraEnv []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	// brew's own children (a cask preflight's rpm2cpio | cpio) resolve
 	// tools on $PATH, which a direct launch does not give Homebrew.
@@ -279,6 +291,9 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 		// each collection on load. A read must not fetch and rewrite tap
 		// state (or do so under --dry-run), so it skips the auto-update.
 		cmd.Env = append(cmd.Env, "HOMEBREW_NO_AUTO_UPDATE=1")
+	}
+	if len(extraEnv) > 0 {
+		cmd.Env = append(cmd.Env, extraEnv...)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
@@ -558,17 +573,19 @@ func ListOutdated() ([]Package, error) {
 	var packages []Package
 	for _, f := range data.Formulae {
 		packages = append(packages, Package{
-			Name:     f.Name,
-			Version:  strings.Join(f.InstalledVersions, ", "),
-			Outdated: true,
-			Pinned:   f.Pinned,
+			Name:             f.Name,
+			Version:          strings.Join(f.InstalledVersions, ", "),
+			AvailableVersion: f.CurrentVersion,
+			Outdated:         true,
+			Pinned:           f.Pinned,
 		})
 	}
 	for _, c := range data.Casks {
 		packages = append(packages, Package{
-			Name:     c.Name,
-			Version:  strings.Join(c.InstalledVersions, ", "),
-			Outdated: true,
+			Name:             c.Name,
+			Version:          strings.Join(c.InstalledVersions, ", "),
+			AvailableVersion: c.CurrentVersion,
+			Outdated:         true,
 		})
 	}
 

@@ -22,6 +22,7 @@ from apps import expander_header, expander_rows, focus_by_tab
 from stubs_printers import quadlet_dir
 
 UBLUE_HELPER = "/usr/bin/chairlift-helper"
+PKEXEC = "/usr/bin/pkexec"
 PULP_ID = "org.gnome.gitlab.cheywood.Pulp"
 OPML_PATH = os.path.join(".local", "share", "chairlift", "developer-feeds.opml")
 
@@ -66,11 +67,16 @@ def _calls(context):
         return []
 
 
+def _flatpak_capability(context):
+    caps = getattr(context, "launch_env", {}).get("CHAIRLIFT_CAPABILITIES", "")
+    return "flatpak" in caps.split(",")
+
+
 @step("I capture the Developer Mode detail evidence")
 def step_capture_developer_detail(context):
     from wayland_remote import screenshot
 
-    name = "developer-activity.png" if _groups(context, "Setup activity") else "developer-detail.png"
+    name = "developer-activity.png" if _groups(context, "Setup Activity") else "developer-detail.png"
     screenshot(os.path.join(context.scenario_dir, name))
 
 
@@ -90,10 +96,10 @@ def step_development_apps(context):
         assert any(source in text for text in texts), \
             f"{title!r} does not disclose {source}: {texts}"
         if source == "Flatpak":
-            assert any("system" in text.lower() for text in texts), \
-                f"{title!r} does not disclose system scope: {texts}"
             assert any(entry["remote"].lower() in text.lower() for text in texts), \
                 f"{title!r} does not disclose {entry['remote']}: {texts}"
+            assert any("system scope" in text.lower() for text in texts), \
+                f"{title!r} does not disclose system scope: {texts}"
         names = {f"{action} {title}" for action in
                  ("Checking", "Install", "Installed", "Unavailable", "Retry", "Installing")}
         button = atspi.find(row, lambda node: any(atspi.is_button(node, name) for name in names),
@@ -121,7 +127,7 @@ def _feature_surface(context, developer):
 
 
 def _switch(context, row):
-    _feature_surface(context, row in ("Developer Mode", "WSL Mode", "Enable Docker"))
+    _feature_surface(context, row in ("Developer Mode", "WSL Mode", "Docker"))
     target = atspi.row_containing(_content(context), row)
     return atspi.find(target, lambda n: atspi.role(n) == "switch", f"a switch in the {row!r} row")
 
@@ -138,9 +144,9 @@ def _developer_action(context):
 
 
 def _assert_parent_preview(context, count, child_action):
+    # Docker is its own administrator action: toggling it never previews a
+    # Developer Mode promotion first (#990).
     actions = [child_action]
-    if child_action == "docker-enable" and not _developer_initial(context):
-        actions.insert(0, "dx-enable")
     entries = _journal(context)
     expected = actions * count
     assert [entry.get("action") for entry in entries] == expected, \
@@ -148,7 +154,7 @@ def _assert_parent_preview(context, count, child_action):
     for entry in entries:
         action = entry["action"]
         assert entry.get("suppressed") == "dry-run", f"helper was not a preview: {entry}"
-        assert entry.get("would_run") == ["pkexec", UBLUE_HELPER, action, "--dry-run"], entry
+        assert entry.get("would_run") == [PKEXEC, UBLUE_HELPER, action, "--dry-run"], entry
         assert not entry.get("args") and not entry.get("outcome"), entry
 
 
@@ -167,15 +173,15 @@ def _never(predicate, what, window=NEGATIVE_WINDOW):
 # ---------------------------------------------------------------- package disclosures
 
 
-FEATURE_SWITCH_ROWS = ("Developer Mode", "WSL Mode", "Enable Docker", "Game Mode", "Compass")
+FEATURE_SWITCH_ROWS = ("Developer Mode", "WSL Mode", "Docker", "Game Mode", "Compass")
 
 # internal/dockerbrew's daemon set (root-owned, for the whole computer) and its
 # user-scope CLI formulae, with the provenance each disclosure row states.
 DOCKER_DAEMON_FORMULAE = ("docker-engine", "containerd", "runc", "tini", "libpathrs", "libseccomp")
 DOCKER_CLI_FORMULAE = ("docker", "docker-buildx", "docker-compose")
 DOCKER_PROVENANCE = {
-    **{name: "Homebrew, installed for the whole computer" for name in DOCKER_DAEMON_FORMULAE},
-    **{name: "Homebrew formula" for name in DOCKER_CLI_FORMULAE},
+    **{name: "Homebrew · system service" for name in DOCKER_DAEMON_FORMULAE},
+    **{name: "Homebrew · command-line tool" for name in DOCKER_CLI_FORMULAE},
 }
 
 
@@ -198,14 +204,14 @@ def _mutation_calls(context):
 
 
 def _disclosure_header(context, title):
-    assert title in {"Developer Mode", "WSL Mode", "Enable Docker", "Dakota dev flatpaks"}, \
+    assert title in {"Developer Mode", "WSL Mode", "Docker", "Dakota dev flatpaks"}, \
         f"{title!r} is not a package disclosure"
     _feature_surface(context, True)
     return expander_header(context, title, "Developer")
 
 
 def _disclosure_rows(context, title):
-    non_packages = {"Virtual Machine Engine", "Developer access", "developer-feeds.opml", "Dakota dev flatpaks"}
+    non_packages = {"Virtual Machine Engine", "Developer Access", "developer-feeds.opml", "Dakota dev flatpaks"}
     return [name for name in expander_rows(_disclosure_header(context, title)) if name not in non_packages]
 
 
@@ -276,7 +282,7 @@ def step_packages_informational(context, title):
             row, lambda node: atspi.role(node) in (*atspi.TOGGLE_ROLES, *atspi.BUTTON_ROLES)
         )
         assert not controls, f"package {package!r} offers individual mutation controls: {atspi.describe(controls)}"
-        if title == "Enable Docker":
+        if title == "Docker":
             want = DOCKER_PROVENANCE[package]
             assert want in atspi.all_text_under(row), f"{package!r} is not labelled {want!r}"
 
@@ -339,10 +345,10 @@ def step_gaming_first(context):
 @then("Setup activity is the first Developer preference group")
 def step_setup_first_developer(context):
     activity = atspi.find(_content(context), lambda node: atspi.role(node) == "grouping"
-                          and atspi.name(node) == "Setup activity", "the Setup activity group")
+                          and atspi.name(node) == "Setup Activity", "the Setup Activity group")
     groups = [atspi.name(node) for node in atspi.children(activity.parent)
               if atspi.role(node) == "grouping" and atspi.showing(node) and atspi.name(node)]
-    assert groups and groups[0] == "Setup activity", f"Developer group order is {groups}"
+    assert groups and groups[0] == "Setup Activity", f"Developer group order is {groups}"
 
 
 @then("Setup activity shows these stage statuses")
@@ -351,82 +357,78 @@ def step_setup_statuses(context):
 
     def statuses_match():
         group = atspi.find(_content(context), lambda node: atspi.role(node) == "grouping"
-                           and atspi.name(node) == "Setup activity", "Setup activity", timeout=1)
+                           and atspi.name(node) == "Setup Activity", "Setup Activity", timeout=1)
         for stage, status in wanted:
             row = atspi.row_containing(group, stage, timeout=1)
             if status not in atspi.all_text_under(row):
                 return False
         return True
 
-    assert atspi.poll(statuses_match), f"Setup activity did not show {wanted}"
+    assert atspi.poll(statuses_match), f"Setup Activity did not show {wanted}"
 
 
 @then("Setup activity has no running progress or fabricated percentage")
 def step_setup_settled(context):
     def settled():
         group = atspi.find(_content(context), lambda node: atspi.role(node) == "grouping"
-                           and atspi.name(node) == "Setup activity", "Setup activity", timeout=1)
+                           and atspi.name(node) == "Setup Activity", "Setup Activity", timeout=1)
         return not atspi.find_all(group, lambda node: atspi.role(node) == "progress bar")
 
-    assert atspi.poll(settled), "Setup activity kept its running progress after the preview"
-    group = _groups(context, "Setup activity")[0]
-    assert not any("%" in text for text in atspi.all_text_under(group)), "Setup activity invented a percentage"
+    assert atspi.poll(settled), "Setup Activity kept its running progress after the preview"
+    group = _groups(context, "Setup Activity")[0]
+    assert not any("%" in text for text in atspi.all_text_under(group)), "Setup Activity invented a percentage"
 
 
 @then("Setup activity shows running progress without a percentage")
 def step_setup_running(context):
     group = atspi.find(_content(context), lambda node: atspi.role(node) == "grouping"
-                       and atspi.name(node) == "Setup activity", "Setup activity")
+                       and atspi.name(node) == "Setup Activity", "Setup Activity")
     atspi.find(group, lambda node: atspi.role(node) == "progress bar", "running setup progress")
-    assert not any("%" in text for text in atspi.all_text_under(group)), "Setup activity invented a percentage"
-
-
-@then("the Developer access activity matches this account's required promotion")
-def step_implicit_access_activity(context):
-    group = _groups(context, "Setup activity")[0]
-    access = atspi.find_all(group, lambda node: atspi.role(node) in atspi.ROW_ROLES
-                            and atspi.name(node) == "Developer access")
-    if _developer_initial(context):
-        assert not access, "an already enabled account was offered Developer access again"
-    else:
-        row = atspi.row_containing(group, "Developer access")
-        assert "Preview" in atspi.all_text_under(row), "implicit access was not marked as a preview"
+    assert not any("%" in text for text in atspi.all_text_under(group)), "Setup Activity invented a percentage"
 
 
 @then("Setup activity has no Developer access stage")
 def step_no_access_stage(context):
-    group = _groups(context, "Setup activity")[0]
+    group = _groups(context, "Setup Activity")[0]
     assert not atspi.find_all(group, lambda node: atspi.role(node) in atspi.ROW_ROLES
-                             and atspi.name(node) == "Developer access"), \
+                             and atspi.name(node) == "Developer Access"), \
         "stopping a child tool requested a Developer Mode change"
 
 
 @then("the direct Developer activity matches the previewed action")
 def step_direct_developer_activity(context):
-    want = ["Developer access"]
+    want = ["Developer Access"]
     if not _developer_initial(context):
+        want.append("Virtual Machine Setup")
         want.append("Dev Container CLI")
-    group = _groups(context, "Setup activity")[0]
-    rows = atspi.find_all(group, lambda node: atspi.role(node) in atspi.ROW_ROLES
-                         and atspi.name(node) and atspi.name(node) != "Setup progress")
-    assert [atspi.name(row) for row in rows] == want, atspi.describe(rows)
-    for row in rows:
+        if _flatpak_capability(context):
+            want.append("Virtual Machine Manager")
+
+    def rows():
+        group = _groups(context, "Setup Activity")[0]
+        return atspi.find_all(group, lambda node: atspi.role(node) in atspi.ROW_ROLES
+                              and atspi.name(node) and atspi.name(node) != "Setup Progress")
+
+    # A later stage row appears when its worker starts, after the one before
+    # it settled; poll so the inventory is not read mid-dispatch.
+    assert atspi.poll(lambda: [atspi.name(row) for row in rows()] == want), atspi.describe(rows())
+    for row in rows():
         assert "Preview" in atspi.all_text_under(row), f"{atspi.name(row)!r} was not marked Preview"
 
 
 @then("the Docker activity contains only this run's stages")
 def step_docker_stage_inventory(context):
-    want = ["Tools and service", "Verify readiness", "VS Code setup"]
-    if not _developer_initial(context):
-        want = ["Developer access", *want, "Dev Container CLI"]
+    # Docker is its own administrator action: it never promotes Developer
+    # Mode or runs the promotion's follow-ons (#990).
+    want = ["Tools and Service", "Verify Setup", "VS Code Setup"]
 
     def titles():
-        group = _groups(context, "Setup activity")[0]
+        group = _groups(context, "Setup Activity")[0]
         return [atspi.name(node) for node in atspi.descendants(group, only_showing=True)
                 if atspi.role(node) in atspi.ROW_ROLES and atspi.name(node)
-                and atspi.name(node) != "Setup progress"]
+                and atspi.name(node) != "Setup Progress"]
 
-    assert atspi.poll(lambda: titles() == want), f"Setup activity rows are {titles()}, want {want}"
+    assert atspi.poll(lambda: titles() == want), f"Setup Activity rows are {titles()}, want {want}"
 
 
 
@@ -454,7 +456,7 @@ def step_developer_journal(context):
     assert len(everything) == 1, f"one toggle must journal one privileged action, got {everything}"
     entry = entries[0]
     assert entry.get("suppressed") == "dry-run", f"{action} was not suppressed as a dry run: {entry}"
-    want = ["pkexec", UBLUE_HELPER, action, "--dry-run"]
+    want = [PKEXEC, UBLUE_HELPER, action, "--dry-run"]
     assert entry.get("would_run") == want, f"journalled argv {entry.get('would_run')} != {want}"
     assert not entry.get("args"), f"{action} passed arguments across the pkexec boundary: {entry}"
 
@@ -474,6 +476,18 @@ def step_devcontainer_preview(context):
     except FileNotFoundError:
         brew_calls = []
     assert not [c for c in brew_calls if c[:1] == ["install"]], "a dry run executed brew install"
+
+
+@then("the Virtual Machine Manager setup is previewed only when enabling")
+def step_vmm_preview(context):
+    if not _flatpak_capability(context):
+        return
+    line = "[DRY-RUN] Would set up Virtual Machine Manager"
+    if _developer_initial(context):
+        assert not atspi.poll(lambda: line in _log(context), timeout=2), \
+            "disabling Developer Mode previewed Virtual Machine Manager setup"
+    else:
+        assert atspi.poll(lambda: line in _log(context)), f"chairlift.log never contained {line!r}"
 
 
 @then("the Developer Mode switch returns to its restored state")
@@ -647,7 +661,7 @@ def step_vscode_preview(context):
 def step_vscode_skipped(context):
     def feedback():
         return next((text for text in _texts(context)
-                     if "VS Code setup needs attention" in text or "VS Code setup couldn't finish" in text), None)
+                     if "VS Code setup failed" in text or "VS Code setup didn't finish" in text), None)
     _never(feedback, "an editor failure for a computer without VS Code")
     settings = os.path.join(context.home, ".config", "Code", "User", "settings.json")
     assert not os.path.lexists(settings), "a skipped editor setup created settings"
@@ -656,25 +670,17 @@ def step_vscode_skipped(context):
 
 @then("the editor preview failure reports that no Docker changes were made")
 def step_vscode_preview_failure(context):
-    feedback = _wait_for_text(context, lambda text: text.startswith("[DRY-RUN] VS Code setup needs attention;")
-                              and "no Docker changes made" in text, "truthful editor preview failure")
+    feedback = _wait_for_text(context, lambda text: text.startswith("[DRY-RUN] Preview: VS Code setup didn't finish")
+                              and "no changes made" in text, "truthful editor preview failure")
     assert len(feedback) < 180, "editor preview feedback is not a short message"
     for diagnostic in ("read VS Code setup version:", "invalid character", "not JSON", "setup_versioning.json"):
         assert not any(diagnostic in text for text in _texts(context)), "raw editor diagnostic leaked into the UI"
-    assert not any("Docker access is enabled" in text for text in _texts(context)), "preview claimed Docker access changed"
+    assert not any("Docker is on" in text for text in _texts(context)), "preview claimed Docker is on"
     assert not [call for call in _calls(context) if call[0] == "code"], "failed preview executed native code"
     settings = os.path.join(context.home, ".config", "Code", "User", "settings.json")
     assert not os.path.lexists(settings), "failed preview created editor settings"
     with open(context.launch_env["SETUP_CHECKER_FILE"], encoding="utf-8") as handle:
         assert handle.read() == "not JSON", "failed preview rewrote setup state"
-
-
-@then("Developer onboarding is previewed once per implicit promotion")
-def step_implicit_devcontainer_preview(context):
-    expected = 0 if _developer_initial(context) else 2
-    marker = "[DRY-RUN] Would execute: brew install devcontainer"
-    assert sum(line.endswith(marker) for line in _log(context).splitlines()) == expected, \
-        "implicit promotion repeated or skipped its Dev Container CLI follow-through"
 
 
 # ---------------------------------------------------------------- fakes
@@ -702,7 +708,7 @@ def step_game_mode_preview(context, word, count, times):
     for entry in _journal(context):
         assert entry.get("action") == "gaming-switch", entry
         assert entry.get("suppressed") == "dry-run", entry
-        assert entry.get("would_run") == ["pkexec", UBLUE_HELPER, "gaming-switch", word, "--dry-run"], entry
+        assert entry.get("would_run") == [PKEXEC, UBLUE_HELPER, "gaming-switch", word, "--dry-run"], entry
         assert entry.get("args") == {"args": word}, entry
         assert not entry.get("outcome"), entry
 
@@ -822,6 +828,65 @@ def step_printer_rows_off(context):
         assert PRINTER_OFF_SUBTITLE in texts, f"{title!r} row does not say what turning it on does: {texts}"
     got = [atspi.label_text(r) for r in _printer_rows(context)]
     assert len(got) == len(want), f"Printers group rows {got} != {want}"
+
+
+# pageview.PrinterUSBRowTitle.
+PRINTER_USB_ROW_TITLE = "USB Printer"
+
+
+def _usb_pickers(context):
+    groups = _groups(context, PRINTERS_GROUP)
+    assert groups, f"no {PRINTERS_GROUP!r} group on the Features page"
+    return atspi.find_all(
+        groups[0],
+        lambda n: atspi.role(n) == "combo box"
+        and atspi.name(n) == PRINTER_USB_ROW_TITLE,
+    )
+
+
+@then("the Printers group shows no USB Printer picker")
+def step_no_usb_picker(context):
+    # Each family's picker is built with the group, before the "printers group
+    # built" log line, and shows only while its driver is on (#1025). With
+    # every family off, none of the four may be showing.
+    pickers = _usb_pickers(context)
+    assert not pickers, (
+        f"a {PRINTER_USB_ROW_TITLE!r} picker is showing while every driver "
+        f"is off: {atspi.describe(pickers)}"
+    )
+
+
+@then('only the "{row}" row shows a USB Printer picker')
+def step_only_usb_picker_for_row(context, row):
+    pickers = _usb_pickers(context)
+    assert len(pickers) == 1, (
+        f"expected only {row!r} to show a {PRINTER_USB_ROW_TITLE!r} picker, "
+        f"found {len(pickers)}: {atspi.describe(pickers)}"
+    )
+
+    # Adw.ComboRow also publishes its same-named title as a child label, so
+    # match the control role above. In the PreferencesGroup's accessible list
+    # each USB row follows its driver's switch row; the preceding switch row
+    # therefore identifies this picker's family.
+    group = _groups(context, PRINTERS_GROUP)[0]
+    nodes = list(atspi.search_nodes(group))
+    picker_index = next(
+        i
+        for i, node in enumerate(nodes)
+        if atspi.role(node) == "combo box"
+        and atspi.name(node) == PRINTER_USB_ROW_TITLE
+    )
+    family_rows = [
+        node
+        for node in nodes[:picker_index]
+        if atspi.role(node) in atspi.ROW_ROLES
+        and atspi.find_all(node, lambda child: atspi.role(child) == "switch")
+    ]
+    owner = atspi.label_text(family_rows[-1]) if family_rows else ""
+    assert owner == row, (
+        f"the visible {PRINTER_USB_ROW_TITLE!r} picker follows "
+        f"{owner!r}, not {row!r}"
+    )
 
 
 @then("no printer quadlet was written")

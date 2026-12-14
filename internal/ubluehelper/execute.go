@@ -45,6 +45,12 @@ func SwitchImage(ctx context.Context, run Runner, rollbackRef RollbackRefLookup,
 	if err == nil {
 		return fmt.Sprintf("switched to %s — restart to apply", target), nil
 	}
+	if IsSameBootedRefusal(captured.String()) {
+		// The two streams publish the same content right now. Nothing was
+		// staged, so reporting a switch would promise a restart that will
+		// not apply anything (#993).
+		return fmt.Sprintf("%s: %s — nothing to switch", SameContentNotice, target), nil
+	}
 	if IsSameRollbackRefusal(captured.String()) {
 		if ref, lookupErr := rollbackRef(ctx); lookupErr == nil && ref == target {
 			if rerr := run(ctx, nil, "bootc", RollbackArgs()...); rerr != nil {

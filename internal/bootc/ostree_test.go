@@ -48,6 +48,9 @@ func ostreeHost() fstest.MapFS {
 		deploy + ostreeStagedCsum + ".0.origin":   withModTime(ostreeOrigin("ostree-unverified-registry:"+ostreeRef), ostreeStagedAt),
 		deploy + ostreeRollbackCsum + ".0.origin": withModTime(ostreeOrigin("ostree-unverified-registry:"+ostreeRef), ostreeRollbackAt),
 		"usr/lib/os-release":                      {Data: []byte("NAME=\"Bluefin\"\nIMAGE_VERSION=\"20261117\"\n")},
+
+		deploy + ostreeStagedCsum + ".0/usr/lib/os-release":   {Data: []byte("VERSION_ID=44\nIMAGE_VERSION=\"20261124\"\n")},
+		deploy + ostreeRollbackCsum + ".0/usr/lib/os-release": {Data: []byte("VERSION_ID='20261110'\n")},
 	}
 }
 
@@ -87,8 +90,14 @@ func TestOstreeStatusReadsDeploymentsWithoutRoot(t *testing.T) {
 	if got := status.Status.Staged.ImageRef(); got != ostreeRef {
 		t.Errorf("staged image = %q, want %q", got, ostreeRef)
 	}
+	if got := status.Status.Staged.Version(); got != "20261124" {
+		t.Errorf("staged version = %q, want its own IMAGE_VERSION 20261124", got)
+	}
 	if got := status.Status.Rollback.ImageRef(); got != ostreeRef {
 		t.Errorf("rollback image = %q, want %q", got, ostreeRef)
+	}
+	if got := status.Status.Rollback.Version(); got != "20261110" {
+		t.Errorf("rollback version = %q, want its own VERSION_ID 20261110", got)
 	}
 	if status.Spec.Image == nil || status.Spec.Image.Image != ostreeRef {
 		t.Errorf("spec image = %+v, want %q", status.Spec.Image, ostreeRef)
@@ -98,6 +107,26 @@ func TestOstreeStatusReadsDeploymentsWithoutRoot(t *testing.T) {
 	// than comparing an empty digest.
 	if got := status.Status.Booted.Digest(); got != "" {
 		t.Errorf("booted digest = %q, want empty when the repository read fails", got)
+	}
+}
+
+func TestOstreeStatusKeepsDeploymentsWithoutVersions(t *testing.T) {
+	noOstreeDigest(t)
+	host := ostreeHost()
+	const deploy = "ostree/deploy/" + ostreeOS + "/deploy/"
+	delete(host, deploy+ostreeStagedCsum+".0/usr/lib/os-release")
+	host[deploy+ostreeRollbackCsum+".0/usr/lib/os-release"] = &fstest.MapFile{Data: []byte("NAME=Bluefin\n")}
+
+	status, err := readOstreeStatus(t.Context(), host)
+	if err != nil {
+		t.Fatalf("readOstreeStatus: %v", err)
+	}
+	for name, deployment := range map[string]*Deployment{"staged": status.Status.Staged, "rollback": status.Status.Rollback} {
+		if deployment == nil {
+			t.Errorf("%s deployment was dropped when its version was unavailable", name)
+		} else if got := deployment.Version(); got != "" {
+			t.Errorf("%s version = %q, want empty rather than the running version", name, got)
+		}
 	}
 }
 
@@ -120,6 +149,9 @@ func TestOstreeStatusWithoutStagedDeployment(t *testing.T) {
 	}
 	if got := status.Status.Rollback.ImageRef(); got != ostreeRef {
 		t.Errorf("rollback image = %q, want %q", got, ostreeRef)
+	}
+	if got := status.Status.Rollback.Version(); got != "20261124" {
+		t.Errorf("rollback version = %q, want newest non-booted deployment's version 20261124", got)
 	}
 }
 
@@ -144,6 +176,9 @@ func TestOstreeStatusDefersOnOtherHosts(t *testing.T) {
 // resolving it is what makes the bootcsum-to-csum mapping correct.
 func TestOstreeStatusResolvesTheBootSymlink(t *testing.T) {
 	noOstreeDigest(t)
+	// On a real host the deployment directory is named after the commit
+	// checksum, not the boot checksum, so only the symlink finds it.
+	const deployCsum = "4444444444444444444444444444444444444444444444444444444444444444"
 	root := t.TempDir()
 	write := func(name, content string) {
 		t.Helper()
@@ -157,12 +192,12 @@ func TestOstreeStatusResolvesTheBootSymlink(t *testing.T) {
 	}
 	write("proc/cmdline", "root=UUID=1 ostree=/ostree/boot.1/"+ostreeOS+"/"+ostreeBootedCsum+"/"+ostreeSerial+" rw\n")
 	write("usr/lib/os-release", "IMAGE_VERSION=\"20261117\"\n")
-	write("ostree/deploy/"+ostreeOS+"/deploy/"+ostreeBootedCsum+".0.origin", "[origin]\ncontainer-image-reference=ostree-unverified-registry:"+ostreeRef+"\n")
+	write("ostree/deploy/"+ostreeOS+"/deploy/"+deployCsum+".0.origin", "[origin]\ncontainer-image-reference=ostree-unverified-registry:"+ostreeRef+"\n")
 	bootDir := filepath.Join(root, "ostree", "boot.1", ostreeOS, ostreeBootedCsum)
 	if err := os.MkdirAll(bootDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("../../../deploy/"+ostreeOS+"/deploy/"+ostreeBootedCsum+".0", filepath.Join(bootDir, ostreeSerial)); err != nil {
+	if err := os.Symlink("../../../deploy/"+ostreeOS+"/deploy/"+deployCsum+".0", filepath.Join(bootDir, ostreeSerial)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -413,7 +448,7 @@ func TestCheckUpdateOnOstreeComparesTheRepositoryDigest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckUpdate: %v", err)
 	}
-	want := AvailableUpdate{Available: true, Version: "20261117", Digest: published}
+	want := AvailableUpdate{Available: true, ImageRef: ostreeRef, Version: "20261117", Digest: published}
 	if update != want {
 		t.Fatalf("CheckUpdate = %+v, want %+v", update, want)
 	}

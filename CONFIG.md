@@ -119,9 +119,9 @@ unattended-update switch is `updates_page.automatic_updates_group`.
 - `automatic_updates_group`: The automatic-background-updates switch, and nothing else — whether this system installs updates on its own schedule. Updating now is the update shell's single primary action and has no configuration key. Hidden entirely on a host with no unattended-update timer
 - `bootc_updates_group`: System-wide bootc updates
 - `flatpak_updates_group`: Available Flatpak application updates (user and system)
-- `brew_updates_group`: Homebrew package updates and outdated packages, plus the Docker engine when Enable Docker installed it from Homebrew bottles
+- `brew_updates_group`: Homebrew package updates and outdated packages, plus the Docker engine when turning on Docker installed it from Homebrew bottles
 - `brew_trust_group`: Untrusted Homebrew taps with installed packages (Homebrew 6 tap trust); only shown when there is something to trust
-- `channel_group`: Release channel and graphics-driver switching. Both replace the operating system and require a restart, so they sit with updates. Shown only when `/usr/share/ublue-os/image-info.json` is present
+- `channel_group`: Release channel and graphics-driver switching. Both replace the operating system and require a restart, so they sit with updates. Shown only when `/usr/share/ublue-os/image-info.json` is present. Downstream images add their own stable/testing pairs through a `channels.yml` table at `/etc/chairlift/channels.yml` or `/usr/share/chairlift/channels.yml`; see [`channels.example.yml`](channels.example.yml)
 - `bootc_status_group`: Compact system-version readout, with build identifiers behind a details row (when available)
 
 ### Applications Page (`applications_page`)
@@ -167,26 +167,29 @@ section above); administrators can remove them when convenient.
 
 ### Features Page (`features_page`)
 
-- `bluefin_cli_group`: Bluefin CLI, a single Bash-only Features switch. Enabled by default where Homebrew is available. Chairlift embeds its package list (including `ugrep`) and Bash payload; it does not require Common's Brewfiles or bling scripts. Turning on installs missing tools and configures `~/.bashrc`; turning off removes only recognized managed Bash blocks and keeps packages. Fish and Zsh are unsupported and untouched. Wizard setup selects it by default unless previously disabled and applies the choice on Next from Features.
+- `bluefin_cli_group`: Bluefin CLI, a single Bash-only Features switch. Enabled by default where Homebrew is available. Chairlift embeds its package list (including `ugrep`) and Bash payload; it does not require Common's Brewfiles or bling scripts. Turning on installs missing tools and configures `~/.bashrc`; turning off removes only recognized managed Bash blocks and keeps packages. Fish and Zsh are unsupported and untouched. Wizard setup leaves it off by default unless already enabled and applies any change on Next from Features.
 - `desktop_integrations_group`: Tailscale Integration and Sync Folder Integration GNOME extension switches. Enabled by default; missing extensions or an unavailable GNOME session leave the switches insensitive with an explanation. Existing GNOME preferences are read on load and only explicit user actions change them.
 - `features_group`: System features managed by updex (requires `updex` command)
-- `dx_group`: Developer Mode; adds the invoking account to container, VM, and serial-device groups, and after a confirmed enable installs the Dev Container CLI (`devcontainer`) through Homebrew when Homebrew is available — a failed install is reported on its own and does not roll back developer access (shown only when `/usr/share/ublue-os/image-info.json` is present)
+- `dx_group`: Developer Mode; adds the invoking account to container, VM, and serial-device groups, and after a confirmed enable installs the Dev Container CLI (`devcontainer`) through Homebrew when Homebrew is available — a failed install is reported on its own and does not roll back developer access. Every confirmed enable also prepares the local modular libvirt daemon, with no separate opt-in: the privileged enable helper enables the `virtqemud`, `virtinterfaced`, `virtnetworkd`, `virtnodedevd`, `virtnwfilterd`, `virtsecretd`, `virtstoraged`, and `virtproxyd` services with their local sockets plus the `virtlogd` and `virtlockd` helper sockets, starts those sockets, and, when the default NAT network exists, binds its bridge to the `libvirt` firewalld zone both permanently and at runtime (if firewalld is not running, this step is reported as a failure). A host whose modular libvirt units are missing or masked, whose legacy `libvirtd` or third-party libvirt deployment is active or enabled, or whose bridge already belongs to a custom firewall zone refuses the virtualization step. On Flatpak-capable machines the enable then installs Virtual Machine Manager (`org.virt_manager.virt-manager`) system-wide from Flathub — an existing user-scope copy is reused instead of installing a second one — installs its matching QEMU Flatpak add-on, and, only when its connection list is empty, records the default `qemu:///system` (autoconnect) and `qemu:///session` connections. The `flatpak` CLI authorizes those installs through Flatpak's own PolicyKit, which may ask for an administrator password. Virtualization failures are reported on their own and never roll back the granted access, and turning Developer Mode off removes neither Virtual Machine Manager, its add-on, the libvirt units, nor the firewall binding (shown only when `/usr/share/ublue-os/image-info.json` is present)
   - `wsl_backend`: Backend for WSL Mode (`nsl` or `lima`). Defaults to `nsl`; any other value is a configuration error
   - `install_pulp`: After a confirmed enable, install the Pulp feed reader (`org.gnome.gitlab.cheywood.Pulp`) as a system-scope Flatpak from the system Flathub remote, unless a copy is already installed in either scope. Defaults to `false`. Opt-in and outside ChairLift's privilege boundary: the `flatpak` CLI authorizes the install through Flatpak's own PolicyKit, which may ask for an administrator password, and a failure here is reported as its own failure rather than rolling back developer access
   - `stage_feeds`: After a confirmed enable, write the curated developer feed catalog to `~/.local/share/chairlift/developer-feeds.opml` so the user can import it into their reader. Defaults to `false`. ChairLift writes the file and stops — nothing is imported automatically, and Pulp's own database is never touched. Disabling Developer Mode never removes Pulp, the staged file, or anything already imported from it
   - `install_dev_apps`: After a confirmed enable, install the `dakota-dev-flatpaks` app collection with `brew bundle install`. Defaults to `false`. Skipped when `applications_page.brew_bundles_group` is disabled or Homebrew is unavailable; a failure is reported as its own failure rather than rolling back developer access, and disabling Developer Mode removes nothing
 - `gaming_group`: Game Mode; stages a switch between the supported standard and gaming system images through the fixed `gaming-switch` helper, preserving the release stream and graphics driver. Confirmation names Steam, Gamescope, the Open Gaming Collective kernel, and the required restart. It never inventories, installs, removes, or cleans up Flatpaks in either scope, including apps installed by older releases (shown only when `/usr/share/ublue-os/image-info.json` is present).
-- `printers_group`: Printer applications; one switch per driver family (Ghostscript, PostScript, HPLIP, Gutenprint), each a rootless Podman quadlet under `~/.config/containers/systemd` driven with `systemctl --user`, with no `pkexec` route (shown only when `podman` is on `$PATH`). Turning a family on verifies its `ghcr.io/projectbluefin/<id>-printer-app:stable` image's signature against the family's publishing workflow and pins the unit to that verified digest, without registry auto-update ([ADR-0023](docs/adr/0023-verify-printer-images-before-installing.md)); the pinned image does not change until the family is turned off and on again. The application is published on `127.0.0.1` only ([ADR-0020](docs/adr/0020-printer-apps-loopback-only-on-moving-stable-tag.md)): its unauthenticated settings page and IPP are reachable only from this computer (`http://localhost:<port>/`, `ipp://localhost:<port>/ipp/print`), so other computers on the network cannot print to it and it is not advertised over DNS-SD. The rows evaluate systemd state, journal logs, and container images to diagnose and surface actionable failures (device access, image availability, plugin verification, service crash) rather than a false enabled indicator
+- `printers_group`: Printer applications; one switch per driver family (Ghostscript, PostScript, HPLIP, Gutenprint), each a rootless Podman quadlet under `~/.config/containers/systemd` driven with `systemctl --user`, with no `pkexec` route (shown only when `podman` is on `$PATH`). Turning a family on verifies its `ghcr.io/projectbluefin/<id>-printer-app:stable` image's signature against the family's publishing workflow and pins the unit to that verified digest, without registry auto-update ([ADR-0023](docs/adr/0023-verify-printer-images-before-installing.md)); the pinned image changes only when a newer verified image is applied: from **Printer Drivers** on the Updates page, when a USB printer is chosen for a family that is on, or when the family is turned off and on again. There is no background update. The application is published on `127.0.0.1` only ([ADR-0020](docs/adr/0020-printer-apps-loopback-only-on-moving-stable-tag.md)): its unauthenticated settings page and IPP are reachable only from this computer (`http://localhost:<port>/`, `ipp://localhost:<port>/ipp/print`), so other computers on the network cannot print to it and it is not advertised over DNS-SD. The rows evaluate systemd state, journal logs, and container images to diagnose and surface actionable failures (device access, image availability, plugin verification, service crash) rather than a false enabled indicator
 - `compass_group`: Compass, TunaOS's keyboard-first launcher; one switch that installs `org.tunaos.compass` system-wide from the image's FlatPark system remote (`flatpak install --system flatpark org.tunaos.compass`, authorized by Flatpak's own PolicyKit) and, after confirmation, removes it from every scope it is installed in while keeping user data, and binds Super+Space without a background service. ChairLift never adds the remote: without an enabled `flatpark` system remote, or on a non-x86_64 host (FlatPark publishes Compass for x86_64 only), the switch can only remove an existing copy (shown only when `flatpak` is on `$PATH`)
 
 The Developer group also offers WSL Mode (nsl by default, with Lima as alternative)
-and system Docker. Turning either on first enables Developer Mode when it is
+and system Docker. Turning WSL Mode on first enables Developer Mode when it is
 off, through the existing fixed `dx-enable` helper under one shared action gate.
-Authentication failure or cancellation aborts child setup; a later child failure
-keeps granted developer access, and turning a child off never demotes it. Direct
-and implicit promotion use the same follow-on opt-ins above. Dry-run preserves
-observed switches; the shared Setup activity checklist distinguishes preview,
-cancellation, failure, and completion, and failed stages remain retryable.
+Docker does not promote: its fixed `docker-enable` helper installs the daemon and
+grants the `docker` group, so the Docker switch asks for one administrator
+password and leaves Developer Mode alone. Authentication failure or cancellation
+aborts the action; a later child failure keeps granted developer access, and
+turning a child off never demotes Developer Mode. A WSL Mode promotion uses the
+same follow-on opt-ins above. Dry-run preserves observed switches; the shared
+Setup Activity checklist distinguishes preview, cancellation, failure, and
+completion, and failed stages remain retryable.
 nsl requires an x86-64 Linux host; Lima supports amd64 and arm64. Both require
 hardware virtualization and access to `/dev/kvm`; its fixed permission grant
 may also ask for authentication and requires a new login. Missing helper
@@ -200,12 +203,12 @@ bottles it verifies against Homebrew's signed formula index into root-owned
 executes the user's Homebrew prefix
 ([ADR-0024](docs/adr/0024-rootful-docker-from-verified-homebrew-bottles.md)).
 No configuration key selects the formulae, index, install root, or unit
-paths; they are fixed in the helper. The action needs network access and may
-ask for administrator approval separately from `dx-enable`. When Homebrew is
+paths; they are fixed in the helper. The action needs network access, and its
+administrator approval is the Docker switch's only prompt. When Homebrew is
 available, ChairLift then installs the user-scope `docker`, `docker-buildx`,
 and `docker-compose` formulae. Once system Docker is on, enable also turns off
 a rootless Docker daemon an earlier ChairLift set up. The package disclosure labels the daemon formulae
-**Homebrew, installed for the whole computer**. Masked units or missing helper
+**Homebrew · system service**. Masked units or missing helper
 actions need an image/administrator fix.
 Readiness requires `/var/run/docker.sock` to answer HTTP 200 `OK`; installed
 CLI tools or active units alone are insufficient. Newly granted group access
@@ -232,6 +235,10 @@ another. nsl creates an Ubuntu machine, but keeps using the Debian machine an
 older ChairLift created rather than adding a second one.
 
 
+### Hardware Page (`hardware_page`)
+
+- `oem_hardware_group`: Conditional OEM hardware enablement for supported ASUS laptops (`asusctl-linux` via graphical `SUDO_ASKPASS`, `rog-control-center-linux`, `asusd.service` / `asus-shutdown.service` via `asus-enable` / `asus-disable` helper actions, and the ASUS top-bar logo) and Framework hardware (`framework-tool`, `framework-wallpapers`, top-bar logo, and GNOME/WirePlumber defaults). The page is gated by the `oem-hardware` capability floor and stays hidden on all other systems (including ASUS desktop motherboards).
+
 ### Livery Page (`livery_page`)
 
 Who you are, who you stand with, and what you roll with. Each icon section
@@ -241,8 +248,8 @@ privileged. Icon settings and assets stay in `$XDG_DATA_HOME` and `$XDG_CONFIG_H
 Profile pictures are staged in `$XDG_CACHE_HOME`, with a face-file fallback
 in `$HOME`.
 
-- `account_group`: Profile Picture; the account's picture, chosen from Project Bluefin's dinosaur artwork. Nothing is downloaded until a picture is picked, and it is set only on Apply, through AccountsService (`busctl`, unprivileged) with a `~/.face.icon`/`~/.face` fallback that takes effect at the next sign-in
-- `wallpapers_group`: Wallpapers, directly below Profile Picture; default-checked More Dinosaurs setup installs Valhalla and extra Bluefin wallpapers, converts SVG/JXL/AVIF artwork to PNG, and configures its manual folders only on Install. A staged Setup activity checklist shows actual progress and outcomes. Requires Homebrew; no setup runs on page load
+- `account_group`: Profile Picture; the account's picture, chosen from Project Bluefin's dinosaur artwork. The pictures are bundled with ChairLift, so nothing is downloaded, and the picture is set only on Apply, through AccountsService (`busctl`, unprivileged) with a `~/.face.icon`/`~/.face` fallback that takes effect at the next sign-in
+- `wallpapers_group`: Wallpapers, directly below Profile Picture; default-checked More Dinosaurs setup installs Valhalla and extra Bluefin wallpapers, converts SVG/JXL/AVIF artwork to PNG, and configures its manual folders only on Install. A staged Setup Activity checklist shows actual progress and outcomes. Requires Homebrew; no setup runs on page load
 - `livery_app_grid_group`: App Launcher Icon; the Show Applications mark on GNOME or the configured Kickoff applets on KDE Plasma, fetched from simpleicons.org by brand name. Set once — there is no rotation; unavailable on Plasma if no Kickoff applet is configured
 - `livery_foundation_group`: Top Bar Icon; the GNOME top-bar menu mark, optionally advancing at each login (requires the Custom Command Menu GNOME extension; omitted on Plasma)
 - `livery_dock_group`: Files Icon; the Files application icon, set to a CNCF project's own color mark from cncf/artwork and chosen with a searchable picker, optionally advancing at each login. GNOME stores one icon per application, so this changes Files everywhere it is drawn, not only on the dock
@@ -255,7 +262,7 @@ controls, without changing settings.
 
 - `help_resources_group`: Help and support resources
   - `website`: URL to the project website
-  - `issues`: URL to the issue tracker for bug reports and feature requests
+  - `issues`: URL the "Report a Problem" link opens. The Bluefin-wide `https://issues.projectbluefin.io/` search opens the running image's own new-issue form (Bluefin, Bluefin LTS, or Dakota) because that search cannot start a report in the right repository; every other URL opens exactly as configured
   - `chat`: URL to the documentation. The key is named `chat` for backward compatibility; the link is titled "Documentation"
 
 ## Example: Disabling Homebrew Features

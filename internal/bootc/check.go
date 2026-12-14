@@ -19,6 +19,7 @@ const (
 // AvailableUpdate is the result of a read-only `bootc upgrade --check`.
 type AvailableUpdate struct {
 	Available bool
+	ImageRef  string
 	Version   string
 	Digest    string
 }
@@ -106,6 +107,10 @@ func parseUpgradeCheck(output string) (AvailableUpdate, error) {
 			}
 			headerSeen = true
 			update.Available = true
+			update.ImageRef = strings.TrimSpace(strings.TrimPrefix(line, upgradeAvailablePrefix))
+			if update.ImageRef == "" {
+				return AvailableUpdate{}, &Error{Message: fmt.Sprintf("unexpected bootc upgrade --check output: %q", line)}
+			}
 		case strings.HasPrefix(line, upgradeVersionPrefix):
 			if !update.Available || update.Version != "" {
 				return AvailableUpdate{}, &Error{Message: fmt.Sprintf("unexpected bootc upgrade --check output: %q", line)}

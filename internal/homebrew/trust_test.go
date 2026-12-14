@@ -116,7 +116,10 @@ func TestUntrustedTapMessageDetection(t *testing.T) {
 		want bool
 	}{
 		{"Error: Refusing to load formula opencode from untrusted tap anomalyco/tap.", true},
-		{"Warning: The following taps are not trusted:\n  multica-ai/tap", true},
+		// brew install and brew upgrade print this advisory while a
+		// third-party tap has nothing trusted in it. It is not a refusal.
+		{"Warning: The following taps are not trusted:\n  multica-ai/tap", false},
+		{"Error: The following taps are not trusted:\n  multica-ai/tap", true},
 		{"Error: No such formula", false},
 		{"", false},
 	}

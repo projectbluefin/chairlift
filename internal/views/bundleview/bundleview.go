@@ -89,7 +89,7 @@ var catalog = map[string]catalogEntry{
 	},
 	"ai-tools": {
 		title:   "Agentic Tools",
-		summary: "AI assistants and model runners for the terminal.",
+		summary: "Agentic assistants and model runners for the terminal.",
 		curated: true,
 		order:   5,
 	},
@@ -184,13 +184,39 @@ func MemberBundles(id string, discovered map[string]homebrew.Bundle) []homebrew.
 	return result
 }
 
+// MergeMemberItems appends a member collection's entries to its parent's and
+// drops every entry the merged list already holds, by kind and name.
+// duplicates is how many were dropped, so the row's stated total stays the
+// number of distinct entries it shows.
+func MergeMemberItems(items, member []homebrew.BundleItem) (merged []homebrew.BundleItem, duplicates int) {
+	type key struct {
+		kind homebrew.BundleItemKind
+		name string
+	}
+	seen := make(map[key]struct{}, len(items)+len(member))
+	for _, item := range items {
+		seen[key{item.Kind, item.Name}] = struct{}{}
+	}
+	merged = items
+	for _, item := range member {
+		k := key{item.Kind, item.Name}
+		if _, dup := seen[k]; dup {
+			duplicates++
+			continue
+		}
+		seen[k] = struct{}{}
+		merged = append(merged, item)
+	}
+	return merged, duplicates
+}
+
 // ContentsHiddenTitle is what the list rows call themselves when nothing
 // is left to show: it appears once a parse produced no recognised entries,
 // so the user knows the row is not a glitch and that the Install button is
 // still safe to press.
 const ContentsHiddenTitle = "No entries could be read for this collection."
 
-const fallbackSummary = "A set of apps and tools put together for this computer."
+const fallbackSummary = "Curated apps and tools for this computer."
 
 // jargonMarkers are the substrings that disqualify a collection's leading
 // comment from being shown to a person. Each one is either a packaging term,
@@ -319,7 +345,7 @@ func endSentence(text string) string {
 // ContentsHiddenSubtitle names the limit that hid them: a Brewfile too
 // large for one read. Keeping the message concrete avoids the "could not
 // load" tone that would otherwise admit a real failure has happened.
-const ContentsHiddenSubtitle = "The Brewfile is larger than the display limit."
+const ContentsHiddenSubtitle = "This collection has too many items to display."
 
 // PresentContents derives the package-list presentation one collection row
 // renders when a person opens it. The items come in the order the Brewfile
@@ -348,7 +374,7 @@ func PresentContents(items []homebrew.BundleItem, total int) ContentsPresentatio
 		}
 		return ContentsPresentation{
 			EmptyTitle:    ContentsHiddenTitle,
-			EmptySubtitle: "This collection's Brewfile has no recognized entries.",
+			EmptySubtitle: "This collection has no items to show.",
 		}
 	}
 
@@ -369,7 +395,7 @@ func PresentContents(items []homebrew.BundleItem, total int) ContentsPresentatio
 
 	var overflow string
 	if total > len(items) {
-		overflow = fmt.Sprintf("Showing %d of %d entries.", len(items), total)
+		overflow = fmt.Sprintf("Showing %d of %d items", len(items), total)
 	}
 
 	return ContentsPresentation{

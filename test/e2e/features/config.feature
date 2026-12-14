@@ -72,7 +72,7 @@ Feature: Fail-closed configuration and configuration-driven visibility
     Given ChairLift is running
     Then the configuration error log states "did not find expected ','" once
 
-  @config.config-no-agents-maintenance
+  @config.config-no-agents-maintenance @env.CHAIRLIFT_OEM_HARDWARE=none
   Scenario: Disabling every group of a page removes its row and compacts Alt+number
     Given ChairLift is running
     Then the application log does not contain "CONFIGURATION ERROR"

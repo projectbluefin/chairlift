@@ -68,3 +68,13 @@ func TestSkippedGroupsReadsTheHelpersReport(t *testing.T) {
 		t.Errorf("SkippedGroups(clean run) = %v, want none", got)
 	}
 }
+
+func TestVirtualizationFailureReadsTheHelpersReport(t *testing.T) {
+	got := VirtualizationFailure("skipped group docker: missing\n" + VirtualizationFailurePrefix + "firewall service is unavailable\n")
+	if got == nil || got.Error() != "virtual machine setup failed: firewall service is unavailable" {
+		t.Fatalf("VirtualizationFailure() = %v, want the helper's failure", got)
+	}
+	if got := VirtualizationFailure("dx-enable applied to 4 group(s) for user\n"); got != nil {
+		t.Errorf("VirtualizationFailure(clean run) = %v, want nil", got)
+	}
+}

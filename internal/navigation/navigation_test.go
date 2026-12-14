@@ -190,6 +190,7 @@ func TestPageMetadataCoversEveryBuilderBackedGroup(t *testing.T) {
 		"agents": refsOn("agents_page", "agents_group", "troubleshooting_group"),
 		"features": refsOn("features_page", "bluefin_cli_group", "features_group",
 			"desktop_integrations_group", "dx_group", "gaming_group", "printers_group", "compass_group"),
+		"hardware": refsOn("hardware_page", "oem_hardware_group"),
 		"livery": refsOn("livery_page",
 			"account_group",
 			"wallpapers_group",
@@ -605,6 +606,26 @@ func TestDXModeLaunchIntentTargetsACanonicalEnterableRoute(t *testing.T) {
 	}
 	if transition.SelectedIndex != featuresTransition.SelectedIndex {
 		t.Fatalf("Resolve(%q).SelectedIndex = %d, want features row %d", DXModeRoute, transition.SelectedIndex, featuresTransition.SelectedIndex)
+	}
+}
+
+func TestFeaturesLaunchIntentTargetsACanonicalEnterableRoute(t *testing.T) {
+	route := routeByName(t, FeaturesRoute)
+	if !isPrimary(route) {
+		t.Fatalf("FeaturesRoute %q is not a canonical primary", FeaturesRoute)
+	}
+
+	routes := VisibleRoutes(everythingEnabled)
+	if !containsPage(routes, FeaturesRoute) {
+		t.Fatalf("VisibleRoutes with everything enabled did not offer %q", FeaturesRoute)
+	}
+
+	transition, ok := Resolve(FeaturesRoute, routes, alwaysConstructed)
+	if !ok {
+		t.Fatalf("Resolve(%q) rejected the launch route", FeaturesRoute)
+	}
+	if transition.Name != FeaturesRoute || transition.VisibleChild != FeaturesRoute {
+		t.Fatalf("Resolve(%q) = %#v, want it entered as a primary", FeaturesRoute, transition)
 	}
 }
 

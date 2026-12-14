@@ -9,13 +9,13 @@ import (
 
 func TestPagesPreservesWizardOrderAndFiltersUnavailable(t *testing.T) {
 	all := navigation.VisibleItems(func(string, string) bool { return true })
-	want := []string{"livery", "features", "applications", "agents"}
+	want := []string{"hardware", "livery", "features", "applications", "agents"}
 	if got := Pages(all); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Pages = %v, want %v", got, want)
 	}
 	var subset []navigation.Item
 	for _, item := range all {
-		if item.Name != "features" && item.Name != "agents" {
+		if item.Name != "hardware" && item.Name != "features" && item.Name != "agents" {
 			subset = append(subset, item)
 		}
 	}

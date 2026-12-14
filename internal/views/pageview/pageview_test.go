@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/projectbluefin/chairlift/internal/homebrew"
 )
 
 func TestApplicationRowsCoverEveryPresentation(t *testing.T) {
@@ -23,7 +21,7 @@ func TestApplicationRowsCoverEveryPresentation(t *testing.T) {
 		{
 			name: "pinned Homebrew package",
 			got:  HomebrewPackage("ripgrep", "14.1.1", true),
-			want: Row{Title: "ripgrep", Subtitle: "14.1.1 • Pinned"},
+			want: Row{Title: "ripgrep", Subtitle: "14.1.1 · Pinned"},
 		},
 	}
 
@@ -49,7 +47,7 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 			casks:    []string{"vendor/apps/gui"},
 			want: Row{
 				Title:    "vendor/tap",
-				Subtitle: "Updates are paused for 3 programs from this source.",
+				Subtitle: "Updates paused for 3 items.",
 			},
 		},
 		{
@@ -57,12 +55,12 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 			formulae: []string{"plain"},
 			want: Row{
 				Title:    "vendor/tap",
-				Subtitle: "Updates are paused for 1 program from this source.",
+				Subtitle: "Updates paused for 1 item.",
 			},
 		},
 		{
 			name: "no programs",
-			want: Row{Title: "vendor/tap", Subtitle: "Updates are paused for software from this source."},
+			want: Row{Title: "vendor/tap", Subtitle: "Updates paused for this source."},
 		},
 	}
 	for _, tt := range tapTests {
@@ -77,42 +75,30 @@ func TestUpdateRowsCoverEveryPresentation(t *testing.T) {
 	packageTests := []struct {
 		name          string
 		qualifiedName string
-		kind          homebrew.PackageKind
 		want          Row
 	}{
 		{
-			name:          "formula",
+			name:          "qualified name shows the bare package name",
 			qualifiedName: "vendor/tap/demo",
-			kind:          homebrew.Formula,
 			want: Row{
 				Title:    "demo",
-				Subtitle: "Updates are paused for this program — Trust to update",
-			},
-		},
-		{
-			name:          "cask",
-			qualifiedName: "vendor/tap/demo",
-			kind:          homebrew.Cask,
-			want: Row{
-				Title:    "demo",
-				Subtitle: "Updates are paused for this app — Trust to update",
+				Subtitle: "Updates paused. Trust to allow updates.",
 			},
 		},
 		{
 			name:          "unqualified name passes through",
 			qualifiedName: "plain",
-			kind:          homebrew.Formula,
 			want: Row{
 				Title:    "plain",
-				Subtitle: "Updates are paused for this program — Trust to update",
+				Subtitle: "Updates paused. Trust to allow updates.",
 			},
 		},
 	}
 	for _, tt := range packageTests {
 		t.Run("untrusted tap package/"+tt.name, func(t *testing.T) {
-			got := UntrustedTapPackage(tt.qualifiedName, tt.kind)
+			got := UntrustedTapPackage(tt.qualifiedName)
 			if got != tt.want {
-				t.Fatalf("UntrustedTapPackage(%q, %v) = %#v, want %#v", tt.qualifiedName, tt.kind, got, tt.want)
+				t.Fatalf("UntrustedTapPackage(%q) = %#v, want %#v", tt.qualifiedName, got, tt.want)
 			}
 		})
 	}
@@ -127,17 +113,17 @@ func TestTapTrustConfirmationMatchesTheRemainingCount(t *testing.T) {
 		{
 			name:  "one program",
 			count: 1,
-			body:  "This will trust the 1 installed program from vendor/tap, so it can install and update. Only trust sources you recognize.",
+			body:  "Trusts 1 item from vendor/tap so it can update. Only trust sources you recognize.",
 		},
 		{
 			name:  "several programs",
 			count: 3,
-			body:  "This will trust all 3 installed programs from vendor/tap at once, so they can install and update. Only trust sources you recognize.",
+			body:  "Trusts all 3 items from vendor/tap so they can update. Only trust sources you recognize.",
 		},
 		{
 			name:  "no count",
 			count: 0,
-			body:  "This will trust software from vendor/tap, so it can install and update. Only trust sources you recognize.",
+			body:  "Trusts software from vendor/tap so it can update. Only trust sources you recognize.",
 		},
 	}
 	for _, tt := range tests {
@@ -165,7 +151,7 @@ func TestBootcUpdateSubtitlesCoverEveryState(t *testing.T) {
 	}{
 		{
 			name: "not staged",
-			want: "Downloads the newest version of the operating system. Asks for an administrator password; the new version installs when you restart",
+			want: "Downloads the latest operating system version. Installs when you restart. Requires your administrator password.",
 		},
 		{
 			name:   "staged without version",
@@ -225,7 +211,7 @@ func TestBootcUpdateSubtitlesCoverEveryState(t *testing.T) {
 
 	// The Details row is hidden while it holds no line, so a failure with
 	// no output must not send anyone to it.
-	if got := BootcStageFailureSubtitle(true); got != "The update couldn't be downloaded. Open Details to see what happened." {
+	if got := BootcStageFailureSubtitle(true); got != "Couldn't download the update. Open Details for more information." {
 		t.Fatalf("BootcStageFailureSubtitle(true) = %q", got)
 	}
 	if got := BootcStageFailureSubtitle(false); strings.Contains(got, "Details") {
@@ -262,7 +248,7 @@ func TestFeatureRowsAndDescriptions(t *testing.T) {
 		want  string
 	}{
 		{count: 0, want: "0 features available"},
-		{count: 1, want: "1 features available"},
+		{count: 1, want: "1 feature available"},
 		{count: 3, want: "3 features available"},
 	} {
 		if got := FeatureGroupDescription(tt.count); got != tt.want {
@@ -290,6 +276,69 @@ func TestHelpResourcesPreserveConfiguredOrder(t *testing.T) {
 	}
 }
 
+// The Bluefin-wide issue search cannot start a report: its "New issue" button
+// belongs to no Bluefin repository. A configured aggregate link therefore
+// resolves to the running image's repository, and every other tracker is
+// returned untouched so an administrator's destination is not rewritten.
+func TestReportIssueURLResolvesOnlyTheBluefinAggregate(t *testing.T) {
+	tests := []struct {
+		name       string
+		configured string
+		repo       string
+		want       string
+	}{
+		{
+			name:       "bluefin aggregate becomes the image's new-issue form",
+			configured: "https://issues.projectbluefin.io/",
+			repo:       "ublue-os/bluefin",
+			want:       "https://github.com/ublue-os/bluefin/issues/new/choose",
+		},
+		{
+			name:       "aggregate without a trailing slash",
+			configured: "https://issues.projectbluefin.io",
+			repo:       "projectbluefin/dakota",
+			want:       "https://github.com/projectbluefin/dakota/issues/new/choose",
+		},
+		{
+			name:       "unclassified image keeps the aggregate",
+			configured: "https://issues.projectbluefin.io/",
+			repo:       "",
+			want:       "https://issues.projectbluefin.io/",
+		},
+		{
+			name:       "malformed image repository keeps the aggregate",
+			configured: "https://issues.projectbluefin.io/",
+			repo:       "ublue-os",
+			want:       "https://issues.projectbluefin.io/",
+		},
+		{
+			name:       "a repository issue list is left as configured",
+			configured: "https://github.com/projectbluefin/dakota/issues",
+			repo:       "ublue-os/bluefin",
+			want:       "https://github.com/projectbluefin/dakota/issues",
+		},
+		{
+			name:       "another tracker is left as configured",
+			configured: "https://gitlab.gnome.org/GNOME/gtk/-/issues",
+			repo:       "ublue-os/bluefin",
+			want:       "https://gitlab.gnome.org/GNOME/gtk/-/issues",
+		},
+		{
+			name:       "an empty link stays empty so its row is dropped",
+			configured: "",
+			repo:       "ublue-os/bluefin",
+			want:       "",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ReportIssueURL(test.configured, test.repo); got != test.want {
+				t.Errorf("ReportIssueURL(%q, %q) = %q, want %q", test.configured, test.repo, got, test.want)
+			}
+		})
+	}
+}
+
 func TestMaintenanceCommandsPreservePrivilegeBoundary(t *testing.T) {
 	tests := []struct {
 		name string
@@ -303,7 +352,7 @@ func TestMaintenanceCommandsPreservePrivilegeBoundary(t *testing.T) {
 		{
 			name: "privileged",
 			sudo: true,
-			want: Command{Name: "pkexec", Args: []string{"/usr/bin/cleanup"}},
+			want: Command{Name: "/usr/bin/pkexec", Args: []string{"/usr/bin/cleanup"}},
 		},
 	}
 	for _, tt := range tests {
@@ -430,22 +479,22 @@ func TestStagingLogSubtitleNamesTheCapWhenOneApplied(t *testing.T) {
 		{
 			name:  "single line",
 			shown: 1, total: 1,
-			want: "1 line.",
+			want: "1 line",
 		},
 		{
 			name:  "every line retained",
 			shown: 37, total: 37,
-			want: "37 lines.",
+			want: "37 lines",
 		},
 		{
 			name:  "window over a verbose run",
 			shown: 200, total: 4321,
-			want: "Showing the last 200 of 4321 lines.",
+			want: "Showing last 200 of 4321 lines",
 		},
 		{
 			name:  "first dropped line",
 			shown: 200, total: 201,
-			want: "Showing the last 200 of 201 lines.",
+			want: "Showing last 200 of 201 lines",
 		},
 	}
 	for _, tt := range tests {
@@ -485,7 +534,7 @@ func TestFeaturesEmptyStateOnlyWhenNothingIsOffered(t *testing.T) {
 // much as an earlier export, so the row names the file and says so rather
 // than claiming only a previous export is replaced (W2-APPS-4).
 func TestPackageListExportSubtitleNamesWhatItReplaces(t *testing.T) {
-	for _, want := range []string{"Brewfile in your home folder", "Replaces any Brewfile already there."} {
+	for _, want := range []string{"~/Brewfile", "Replaces any existing Brewfile."} {
 		if !strings.Contains(PackageListExportSubtitle, want) {
 			t.Errorf("PackageListExportSubtitle = %q, want it to contain %q", PackageListExportSubtitle, want)
 		}
@@ -525,28 +574,28 @@ func TestCompassSubtitleReflectsState(t *testing.T) {
 			installed: true,
 			supported: true,
 			remote:    true,
-			want:      "Installed for everyone on this computer. Open Compass from the app grid.",
+			want:      "Installed for all accounts. Open Compass from the app launcher.",
 		},
 		{
 			name:      "installed without remote",
 			installed: true,
 			supported: false,
 			remote:    false,
-			want:      "Installed for everyone on this computer. Open Compass from the app grid.",
+			want:      "Installed for all accounts. Open Compass from the app launcher.",
 		},
 		{
 			name:      "unsupported architecture",
 			installed: false,
 			supported: false,
 			remote:    true,
-			want:      "Compass is only available for x86_64 computers.",
+			want:      "Only available on x86_64 computers.",
 		},
 		{
 			name:      "missing remote",
 			installed: false,
 			supported: true,
 			remote:    false,
-			want:      "Compass installs from FlatPark, which isn't set up on this computer.",
+			want:      "Requires the FlatPark software source.",
 		},
 		{
 			name:      "available",
@@ -561,5 +610,53 @@ func TestCompassSubtitleReflectsState(t *testing.T) {
 				t.Errorf("CompassSubtitle(%v, %v, %v) = %q, want %q", tc.installed, tc.supported, tc.remote, got, tc.want)
 			}
 		})
+	}
+}
+
+// CompassToast must never report success for a failed toggle: a failure wins
+// over preview and over "nothing changed", and only a failure is an error.
+func TestCompassToast(t *testing.T) {
+	for _, tt := range []struct {
+		name                            string
+		dryRun, enable, changed, failed bool
+		want                            string
+		wantError                       bool
+	}{
+		{"install failed", false, true, false, true, "Couldn't install Compass. Try again.", true},
+		{"removal failed", false, false, false, true, "Couldn't remove Compass. Try again.", true},
+		{"install failed after a change", false, true, true, true, "Couldn't install Compass. Try again.", true},
+		{"removal failed after a change", false, false, true, true, "Couldn't remove Compass. Try again.", true},
+		{"failure in preview", true, true, false, true, "Couldn't install Compass. Try again.", true},
+		{"install preview", true, true, false, false, "[DRY-RUN] Preview: Compass would be installed \u2014 no changes made", false},
+		{"removal preview", true, false, false, false, "[DRY-RUN] Preview: Compass would be removed \u2014 no changes made", false},
+		{"install preview with a skipped command", true, true, true, false, "[DRY-RUN] Preview: Compass would be installed \u2014 no changes made", false},
+		{"removal preview with a skipped command", true, false, true, false, "[DRY-RUN] Preview: Compass would be removed \u2014 no changes made", false},
+		{"already installed", false, true, false, false, "Nothing needed changing.", false},
+		{"already removed", false, false, false, false, "Nothing needed changing.", false},
+		{"installed", false, true, true, false, "Compass installed.", false},
+		{"removed", false, false, true, false, "Compass removed.", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, gotError := CompassToast(tt.dryRun, tt.enable, tt.changed, tt.failed)
+			if got != tt.want || gotError != tt.wantError {
+				t.Errorf("CompassToast = %q, %t, want %q, %t", got, gotError, tt.want, tt.wantError)
+			}
+		})
+	}
+}
+
+func TestCompassShortcutFailedToast(t *testing.T) {
+	if got, want := CompassShortcutFailedToast(true), "Compass is installed, but the Super+Space shortcut couldn't be set."; got != want {
+		t.Errorf("enable toast = %q, want %q", got, want)
+	}
+	if got, want := CompassShortcutFailedToast(false), "The Super+Space shortcut for Compass couldn't be removed."; got != want {
+		t.Errorf("disable toast = %q, want %q", got, want)
+	}
+}
+
+func TestAgentModeSelectFailedSubtitle(t *testing.T) {
+	const want = "Couldn't select the model. Use Manage Models to pick one."
+	if got := AgentModeSelectFailedSubtitle(); got != want {
+		t.Errorf("AgentModeSelectFailedSubtitle() = %q, want %q", got, want)
 	}
 }

@@ -256,7 +256,7 @@ func (uh *UserHome) launchGoose() {
 				log.Printf("views: launch goose desktop failed: %v", launchErr)
 				uh.toastAdder.ShowErrorToast("Couldn't open Goose. Try again.")
 			case dryRun:
-				uh.toastAdder.ShowToast("[DRY-RUN] Would launch Goose Desktop")
+				uh.toastAdder.ShowToast("[DRY-RUN] Preview: would launch Goose — no changes made")
 			default:
 				message := pageview.GooseLaunchToast(result)
 				log.Printf("views: goose desktop launch: %s", message)

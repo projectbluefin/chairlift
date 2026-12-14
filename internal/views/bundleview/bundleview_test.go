@@ -85,13 +85,13 @@ func TestDescribeNamesEveryCollectionForAPerson(t *testing.T) {
 			comment:      "Generated from /usr/share/vendor/list",
 			itemCount:    2,
 			wantTitle:    "Vendor pack",
-			wantSubtitle: "A set of apps and tools put together for this computer. Includes 2 apps and tools.",
+			wantSubtitle: "Curated apps and tools for this computer. Includes 2 apps and tools.",
 		},
 		{
 			name:         "unknown collection keeps interior capitalization",
 			id:           "k9s_addons",
 			wantTitle:    "K9s addons",
-			wantSubtitle: "A set of apps and tools put together for this computer.",
+			wantSubtitle: "Curated apps and tools for this computer.",
 		},
 	}
 
@@ -254,6 +254,34 @@ func TestMemberBundlesResolvesDiscoveredSiblings(t *testing.T) {
 	}
 }
 
+// Fonts folds in dakota-fonts, and both files list the same fonts. The row
+// must list each font once and count it once. The same name under another
+// kind is a different entry and stays.
+func TestMergeMemberItemsDropsEntriesTheParentAlreadyLists(t *testing.T) {
+	parent := []homebrew.BundleItem{
+		{Name: "font-arial", Kind: homebrew.BundleItemCask},
+		{Name: "font-roboto", Kind: homebrew.BundleItemCask},
+	}
+	member := []homebrew.BundleItem{
+		{Name: "font-opendyslexic-nerd-font", Kind: homebrew.BundleItemCask},
+		{Name: "font-arial", Kind: homebrew.BundleItemCask},
+		{Name: "font-arial", Kind: homebrew.BundleItemBrew},
+	}
+	want := []homebrew.BundleItem{
+		{Name: "font-arial", Kind: homebrew.BundleItemCask},
+		{Name: "font-roboto", Kind: homebrew.BundleItemCask},
+		{Name: "font-opendyslexic-nerd-font", Kind: homebrew.BundleItemCask},
+		{Name: "font-arial", Kind: homebrew.BundleItemBrew},
+	}
+	merged, duplicates := MergeMemberItems(parent, member)
+	if !reflect.DeepEqual(merged, want) {
+		t.Errorf("MergeMemberItems merged = %+v, want %+v", merged, want)
+	}
+	if duplicates != 1 {
+		t.Errorf("MergeMemberItems duplicates = %d, want 1", duplicates)
+	}
+}
+
 // A super-bundle sibling is folded into its parent's row when the parent was
 // discovered, and keeps its own row when it was not, so it stays installable.
 func TestMembersFoldIntoDiscoveredParentOnly(t *testing.T) {
@@ -322,8 +350,8 @@ func TestPresentContentsReportsOverflowWhenCapped(t *testing.T) {
 	if !got.HasRows() {
 		t.Fatalf("PresentContents() = %+v, want rows", got)
 	}
-	if got.OverflowNotice != "Showing 2 of 5 entries." {
-		t.Errorf("OverflowNotice = %q, want %q", got.OverflowNotice, "Showing 2 of 5 entries.")
+	if got.OverflowNotice != "Showing 2 of 5 items" {
+		t.Errorf("OverflowNotice = %q, want %q", got.OverflowNotice, "Showing 2 of 5 items")
 	}
 }
 

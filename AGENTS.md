@@ -34,13 +34,18 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
 
 ## Non-negotiable implementation boundaries
 
-- Privileged writes use only existing fixed `pkexec` helpers and matching
-  PolicyKit actions: `/usr/libexec/bootc-update-stage`,
-  `/usr/bin/chairlift-updex-helper`, `/usr/bin/chairlift-helper`.
+- Except for the cask steps allowed by
+  [ADR-0025](docs/adr/0025-sudo-askpass-for-asusctl-cask.md), privileged writes
+  use only existing fixed `pkexec` helpers and matching PolicyKit actions:
+  `/usr/libexec/bootc-update-stage`, `/usr/bin/chairlift-updex-helper`,
+  `/usr/bin/chairlift-helper`.
   No arbitrary commands, configurable privileged paths, passwordless rules,
   image references or usernames in helper argv. Extend the existing helper's
   closed command vocabulary, validate all argv, and cover accepted and rejected
   installed dispatch in E2E. Helpers derive targets and the invoking account.
+  `asus-enable` fails closed unless the installed `/opt/ublue-asusctl` binaries
+  and the `<root>/share/asusd` tree the root daemon loads are root-owned, not
+  group- or world-writable, and free of symlinks that leave that root.
 - `internal/pkexec` owns escalation naming and dismissed-auth classification;
   `internal/helperexec` owns invocation journaling. OS staging goes through
   `internal/bootc` and `internal/stageexec`, never a second upgrade route.
@@ -50,9 +55,15 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
   `/sysroot/ostree/repo`). When bootc refuses a read to a non-root caller, the
   operating-system source reports `updateflow.ErrUnavailable` instead of a
   failed check.
-- Root must never execute or load from the user-owned Homebrew prefix.
+- Root must never execute or load from the user-owned Homebrew prefix,
+  with one narrow exception documented in
+  [ADR-0025](docs/adr/0025-sudo-askpass-for-asusctl-cask.md):
+  `internal/homebrew` may pass `SUDO_ASKPASS` (`ResolveSudoAskpass`) only when
+  installing or uninstalling the `ublue-os/tap/asusctl-linux` cask from the GUI.
   `internal/dockerbrew` verifies signed metadata and bottle hashes for the
-  fixed system Docker helper. Flatpak uses its own authorization, not pkexec;
+  fixed system Docker helper; that helper's `docker-update` PolicyKit action
+  also advertises the runtime layout it writes, so a GUI newer than the image
+  offers a layout repair only when the installed helper can perform it (#979). Flatpak uses its own authorization, not pkexec;
   new app installs use existing system remotes, never silently add a remote.
 - All external tools run off the GTK thread. Marshal widget changes through
   `sgtk.RunOnMainThread`. Nil-guard accesses across independently disabled
@@ -92,8 +103,10 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
 - E2E-only display stubs stay exclusively in
   `internal/app/imageinfo_override_e2e.go` behind `chairlift_e2e`:
   `CHAIRLIFT_IMAGE_INFO`, `CHAIRLIFT_AUTO_UPDATES`, `CHAIRLIFT_GPU_VENDORS`,
-  `CHAIRLIFT_CAPABILITIES`, `CHAIRLIFT_INTRO_VIDEO`. Privileged helpers never
-  trust these overrides.
+  `CHAIRLIFT_OEM_HARDWARE`, `CHAIRLIFT_CAPABILITIES`,
+  `CHAIRLIFT_STUB_PAUSED_UPDATES`, `CHAIRLIFT_PIN_CLOCK`,
+  `CHAIRLIFT_PIN_AVATAR_SEED`, `CHAIRLIFT_INTRO_VIDEO`. Privileged helpers
+  never trust these overrides.
 
 ## Scope, documentation, and delivery
 
@@ -117,6 +130,8 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
   `make bump` tags stable `vYY.MM.N`, starting at 1 each month. Homebrew ships
   the GUI; fixed helpers/policies arrive separately through the OS image.
 - Third-party workflow actions use reviewed full commit SHAs; shared
-  `projectbluefin/actions` interfaces use managed `@v1`. Cross-repo writes use
+  `projectbluefin/actions` interfaces use managed `@v1`, except the
+  issue-writing CI alert helper (`find-alert-issue` in `ci-alert.yml`), which
+  is pinned to a reviewed commit. Cross-repo writes use
   existing provisioned App credentials, never PATs or new secrets. `ublue-os/*`
   is read-only. Do not copy cross-repository factory policy into local docs.

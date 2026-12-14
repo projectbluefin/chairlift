@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -11,8 +12,10 @@ import (
 	"github.com/projectbluefin/chairlift/internal/devsetup"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/homebrew"
+	"github.com/projectbluefin/chairlift/internal/ublue"
 	"github.com/projectbluefin/chairlift/internal/views/bundleview"
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
+	"github.com/projectbluefin/chairlift/internal/vmm"
 )
 
 func addSetupContents(row *adw.ExpanderRow, title, subtitle string) *adw.ActionRow {
@@ -24,7 +27,7 @@ func addSetupContents(row *adw.ExpanderRow, title, subtitle string) *adw.ActionR
 	return entry
 }
 
-// Both direct and implicit promotions render the confirmed access transition
+// Direct and WSL Mode promotions render the confirmed access transition
 // immediately. The shared gate and checklist remain busy for subsequent tools.
 func (uh *UserHome) developerSetupReport(enabled bool) func(devsetup.Stage, devsetup.Status) {
 	return func(stage devsetup.Stage, status devsetup.Status) {
@@ -33,7 +36,7 @@ func (uh *UserHome) developerSetupReport(enabled bool) func(devsetup.Stage, devs
 			if path, err := developerfeeds.OPMLPath(); err == nil {
 				sgtk.RunOnMainThread(func() {
 					if !uh.developerSetupActivity.progress.disposed {
-						uh.developerSetupActivity.rows[stage].SetSubtitle("Complete — Saved to " + path + ". Import this OPML file in your feed reader.")
+						uh.developerSetupActivity.rows[stage].SetSubtitle("Saved to " + path + ". Import it in your feed reader.")
 					}
 				})
 			}
@@ -74,7 +77,7 @@ func developerAppsBundle(paths []string) (homebrew.Bundle, error) {
 }
 
 func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
-	addSetupContents(row, "Developer access", "Administrator-approved developer groups. A new login may be required.")
+	addSetupContents(row, "Developer Access", "Grants container, VM, and device access. Requires a new login.")
 	if uh.capabilities[capability.Homebrew] {
 		addContentsRows(row, []homebrew.BundleItem{{Name: devsetup.DevcontainerPackage, Kind: homebrew.BundleItemBrew}}, 1)
 	}
@@ -86,7 +89,7 @@ func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
 		addContentsRows(row, []homebrew.BundleItem{{Name: developerfeeds.PulpID, Kind: homebrew.BundleItemFlatpak}}, 1)
 	}
 	if group.StageFeeds {
-		description := "OPML feed catalog for manual import after setup; no subscriptions are imported automatically."
+		description := "Curated feed list to import manually into your feed reader."
 		if path, err := developerfeeds.OPMLPath(); err == nil {
 			description = path + "\n" + description
 		}
@@ -109,7 +112,7 @@ func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
 		}
 		sgtk.RunOnMainThread(func() {
 			if err != nil {
-				collection.SetSubtitle("Couldn't read this collection. No package list is assumed.")
+				collection.SetSubtitle("Couldn't read this collection.")
 				return
 			}
 			presentation := bundleview.Describe(bundle.Name, bundle.Description, bundle.ItemCount)
@@ -123,7 +126,11 @@ func (uh *UserHome) addDeveloperContents(row *adw.ExpanderRow) {
 // developerPostTasks snapshots config on the GTK thread. These run in the
 // original worker, so its gate and activity stay busy until all opt-ins settle.
 func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task {
-	options := devsetup.PostOptions{Homebrew: uh.capabilities[capability.Homebrew], Collections: uh.collectionsAvailable()}
+	options := devsetup.PostOptions{
+		Homebrew:    uh.capabilities[capability.Homebrew],
+		Flatpak:     uh.capabilities[capability.Flatpak],
+		Collections: uh.collectionsAvailable(),
+	}
 	if group := uh.config.GetGroupConfig("features_page", "dx_group"); group != nil {
 		options.InstallPulp, options.StageFeeds, options.InstallApps = group.InstallPulp, group.StageFeeds, group.InstallDevApps
 	}
@@ -134,6 +141,12 @@ func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task 
 		case devsetup.Devcontainer:
 			task.Run = uh.withUpdateShellAdmission("Installing the Dev Container CLI", func() error {
 				return homebrew.Install(devsetup.DevcontainerPackage, false)
+			})
+		case devsetup.VMM:
+			task.Run = uh.withUpdateShellAdmission("Setting up Virtual Machine Manager", func() error {
+				ctx, cancel := context.WithTimeout(context.Background(), vmm.SetupTimeout)
+				defer cancel()
+				return vmm.Provision(ctx)
 			})
 		case devsetup.Pulp:
 			task.Run = developerfeeds.Provision
@@ -155,12 +168,30 @@ func (uh *UserHome) developerPostTasks(enabled, succeeded bool) []devsetup.Task 
 	return tasks
 }
 
-// errHomebrewBusy reports a setup step that did not start because the update
+// developerVirtualizationTask reports the helper's non-fatal VM setup result
+// separately from the developer-group grant. A retry reruns the fixed helper,
+// whose group operations are idempotent, so this failed stage can recover.
+func (uh *UserHome) developerVirtualizationTask(enabled, promotion, retry bool, outcome *ublue.DeveloperModeOutcome) []devsetup.Task {
+	return devsetup.VirtualizationTask(enabled, promotion, retry, func() error {
+		return outcome.VirtualizationError
+	}, func() error {
+		ctx, cancel := ublue.DefaultContext()
+		defer cancel()
+		retried, err := ublue.SetDeveloperModeWithOutcome(ctx, true)
+		if err != nil {
+			return err
+		}
+		*outcome = retried
+		return retried.VirtualizationError
+	})
+}
+
+// errSetupBusy reports a setup step that did not start because the update
 // shell already owns the machine. Its task stays retryable, like every other
 // optional setup failure.
-var errHomebrewBusy = errors.New("homebrew is busy; try again after the current update or cleanup finishes")
+var errSetupBusy = errors.New("another update or cleanup is running; try again when it finishes")
 
-// withUpdateShellAdmission admits one Homebrew install into the same mutation
+// withUpdateShellAdmission admits one package mutation into the same mutation
 // admission Free Up Space and the update run use, so `brew cleanup` cannot
 // start beside it (#817). The task runs in a worker and the admission lives
 // on the GTK main thread, so the worker hands both transitions there and
@@ -172,7 +203,7 @@ func (uh *UserHome) withUpdateShellAdmission(title string, run func() error) fun
 		admitted := make(chan bool, 1)
 		sgtk.RunOnMainThread(func() { admitted <- uh.updateShell.beginMutation(title) })
 		if !<-admitted {
-			return errHomebrewBusy
+			return errSetupBusy
 		}
 		defer func() {
 			released := make(chan struct{})

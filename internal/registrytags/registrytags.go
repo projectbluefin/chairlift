@@ -110,6 +110,13 @@ type Tag struct {
 	// deploys the child, so comparing a deployment to Digest alone would
 	// report an index tag as always changed.
 	Platforms map[string]string
+	// Layers is the digest of every layer in a single-platform manifest, in
+	// the order the filesystem is built. It is nil for an index, whose
+	// children are manifests rather than layers. Two manifests with the same
+	// ordered layer list describe the same root filesystem even when their
+	// own digests differ, which is how a re-pushed tag is told apart from a
+	// new build.
+	Layers []string
 }
 
 // repository splits a repository reference into the host to reach and the
@@ -164,6 +171,12 @@ func validPath(path string) bool {
 // tagPattern rejects a tag that would change the request's shape rather than
 // its last path segment.
 var tagPattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}$`)
+
+// digestPattern is the manifest digest form a deployment's origin records.
+// It is deliberately narrow for the same reason as tagPattern: the value is
+// interpolated into a request path, so anything carrying a separator or
+// query syntax must be rejected rather than sent.
+var digestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 
 // Tags returns every tag the registry publishes for repository.
 //
@@ -250,19 +263,30 @@ func nextPage(header string) string {
 	return ""
 }
 
-// Tag resolves one tag to its digest and creation date.
+// Tag resolves one tag to its digest, creation date, and layer list.
 //
 // It returns ErrUnknownTag when the registry does not publish the tag. A tag
 // that exists but carries no created annotation is returned with a zero
 // Created and no error, because "this tag is not a build" is an answer the
 // caller asked for, not a failure to answer it.
 func (c *Client) Tag(ctx context.Context, ref, tag string) (Tag, error) {
+	if !tagPattern.MatchString(tag) {
+		return Tag{}, fmt.Errorf("tag %q is not a usable tag name", tag)
+	}
+	return c.Manifest(ctx, ref, tag)
+}
+
+// Manifest resolves a tag or a manifest digest to the same information Tag
+// returns. A digest reference answers for an image no tag names any more,
+// which is how a deployment's own manifest is read back after its tag was
+// re-pushed to a different manifest with the same content.
+func (c *Client) Manifest(ctx context.Context, ref, reference string) (Tag, error) {
 	host, path, err := repository(ref)
 	if err != nil {
 		return Tag{}, err
 	}
-	if !tagPattern.MatchString(tag) {
-		return Tag{}, fmt.Errorf("tag %q is not a usable tag name", tag)
+	if !tagPattern.MatchString(reference) && !digestPattern.MatchString(reference) {
+		return Tag{}, fmt.Errorf("reference %q is not a usable tag or manifest digest", reference)
 	}
 
 	token, err := c.token(ctx, host, path)
@@ -270,7 +294,7 @@ func (c *Client) Tag(ctx context.Context, ref, tag string) (Tag, error) {
 		return Tag{}, err
 	}
 
-	endpoint := fmt.Sprintf("https://%s/v2/%s/manifests/%s", host, path, tag)
+	endpoint := fmt.Sprintf("https://%s/v2/%s/manifests/%s", host, path, reference)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return Tag{}, err
@@ -280,17 +304,18 @@ func (c *Client) Tag(ctx context.Context, ref, tag string) (Tag, error) {
 
 	response, err := c.httpClient().Do(request)
 	if err != nil {
-		return Tag{}, fmt.Errorf("resolving %s: %w", tag, err)
+		return Tag{}, fmt.Errorf("resolving %s: %w", reference, err)
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	// A registry answers an unknown tag with 404 and a MANIFEST_UNKNOWN
-	// body. Verified 2026-09-22 against ghcr.io/ublue-os/bluefin.
+	// A registry answers an unknown reference with 404 and a
+	// MANIFEST_UNKNOWN body. Verified 2026-09-22 against
+	// ghcr.io/ublue-os/bluefin.
 	if response.StatusCode == http.StatusNotFound {
-		return Tag{}, fmt.Errorf("%s: %w", tag, ErrUnknownTag)
+		return Tag{}, fmt.Errorf("%s: %w", reference, ErrUnknownTag)
 	}
 	if response.StatusCode != http.StatusOK {
-		return Tag{}, fmt.Errorf("resolving %s: registry returned %s", tag, response.Status)
+		return Tag{}, fmt.Errorf("resolving %s: registry returned %s", reference, response.Status)
 	}
 
 	// The response's Content-Type header is the authority on which shape
@@ -302,12 +327,15 @@ func (c *Client) Tag(ctx context.Context, ref, tag string) (Tag, error) {
 	// tag is — index and single-arch tags both carry the date.
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxDocumentBytes))
 	if err != nil {
-		return Tag{}, fmt.Errorf("resolving %s: reading the registry's answer: %w", tag, err)
+		return Tag{}, fmt.Errorf("resolving %s: reading the registry's answer: %w", reference, err)
 	}
 
 	var document struct {
 		Annotations map[string]string `json:"annotations"`
-		Manifests   []struct {
+		Layers      []struct {
+			Digest string `json:"digest"`
+		} `json:"layers"`
+		Manifests []struct {
 			Digest   string `json:"digest"`
 			Platform *struct {
 				OS           string `json:"os"`
@@ -316,10 +344,23 @@ func (c *Client) Tag(ctx context.Context, ref, tag string) (Tag, error) {
 		} `json:"manifests"`
 	}
 	if err := json.Unmarshal(body, &document); err != nil {
-		return Tag{}, fmt.Errorf("resolving %s: registry sent an unreadable manifest: %w", tag, err)
+		return Tag{}, fmt.Errorf("resolving %s: registry sent an unreadable manifest: %w", reference, err)
 	}
 
-	resolved := Tag{Name: tag, Digest: response.Header.Get("Docker-Content-Digest")}
+	// Layers are this platform's filesystem; manifests are other platforms.
+	// A document claiming both is not a shape callers can compare, and a
+	// layer without a digest would silently shorten the list they do compare,
+	// letting two different manifests look equal when one entry was dropped.
+	if len(document.Layers) > 0 && len(document.Manifests) > 0 {
+		return Tag{}, fmt.Errorf("resolving %s: registry sent a manifest with both layers and manifests", reference)
+	}
+	resolved := Tag{Name: reference, Digest: response.Header.Get("Docker-Content-Digest")}
+	for _, layer := range document.Layers {
+		if layer.Digest == "" {
+			return Tag{}, fmt.Errorf("resolving %s: registry sent a layer without a digest", reference)
+		}
+		resolved.Layers = append(resolved.Layers, layer.Digest)
+	}
 	for _, child := range document.Manifests {
 		if child.Platform == nil || child.Digest == "" {
 			continue
@@ -332,7 +373,7 @@ func (c *Client) Tag(ctx context.Context, ref, tag string) (Tag, error) {
 	if raw := document.Annotations[createdAnnotation]; raw != "" {
 		created, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			return Tag{}, fmt.Errorf("resolving %s: registry sent an unreadable %s annotation %q", tag, createdAnnotation, raw)
+			return Tag{}, fmt.Errorf("resolving %s: registry sent an unreadable %s annotation %q", reference, createdAnnotation, raw)
 		}
 		resolved.Created = created.UTC()
 	}

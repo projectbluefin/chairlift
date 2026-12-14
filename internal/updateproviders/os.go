@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
+	"strings"
 
 	"github.com/projectbluefin/chairlift/internal/bootc"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
+	"github.com/projectbluefin/chairlift/internal/imageinfo"
 	"github.com/projectbluefin/chairlift/internal/updateflow"
 )
 
@@ -25,6 +28,7 @@ type OSDeps struct {
 	BootcStage          func(context.Context, chan<- bootc.ProgressEvent) error
 	BootcDryRun         func() bool
 	BootcStatus         func(context.Context) (*bootc.Status, error)
+	ImageInfo           func() (imageinfo.Info, error)
 }
 
 type operatingSystemProvider struct {
@@ -40,6 +44,7 @@ func NewOperatingSystem() updateflow.Provider {
 		BootcStage:          bootc.StageUpdate,
 		BootcDryRun:         dryrun.Enabled,
 		BootcStatus:         bootc.GetStatus,
+		ImageInfo:           imageinfo.Detect,
 	})
 }
 
@@ -93,14 +98,36 @@ func (p *operatingSystemProvider) checkBootc(ctx context.Context) (updateflow.Ch
 
 	item := updateflow.Item{
 		Name:             "Operating System",
+		AvailableImage:   update.ImageRef,
 		AvailableVersion: update.Version,
 		Scope:            bootcScope,
 	}
 	if status != nil && status.Status.Booted != nil {
 		item.CurrentVersion = status.Status.Booted.Version()
+		item.CurrentImage = status.Status.Booted.ImageRef()
+	}
+	if p.deps.ImageInfo != nil && item.AvailableImage != "" {
+		if info, err := p.deps.ImageInfo(); err == nil && info.Name != "" &&
+			imageRefName(item.AvailableImage) != info.Name {
+			// A fresh install can boot NVIDIA content while tracking the
+			// generic image; the tracked ref then matches the target and
+			// hides the content transition.
+			item.CurrentImage = info.Name
+		}
 	}
 	result.Items = []updateflow.Item{item}
 	return result, nil
+}
+
+func imageRefName(ref string) string {
+	ref = strings.TrimSpace(ref)
+	if index := strings.LastIndex(ref, "@"); index >= 0 {
+		ref = ref[:index]
+	}
+	if index := strings.LastIndex(ref, ":"); index > strings.LastIndex(ref, "/") {
+		ref = ref[:index]
+	}
+	return path.Base(ref)
 }
 
 // operatingSystemCheckError maps bootc's refusal to run a read as root to

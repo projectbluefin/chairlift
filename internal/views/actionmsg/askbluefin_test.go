@@ -29,12 +29,12 @@ func TestAskBluefinMenuReportsEveryOutcome(t *testing.T) {
 				name:     "dry run reads back the old value",
 				dryRun:   true,
 				observed: !requested,
-				want:     AskBluefinMenuDecision{Active: !requested, Toast: "Preview only — the menu entry was not changed."},
+				want:     AskBluefinMenuDecision{Active: !requested, Toast: "[DRY-RUN] Preview: Ask Bluefin menu entry would change — no changes made"},
 			},
 			{
 				name:     "live change not applied",
 				observed: !requested,
-				want:     AskBluefinMenuDecision{Active: !requested, Toast: "The Ask Bluefin menu entry did not change.", Error: true},
+				want:     AskBluefinMenuDecision{Active: !requested, Toast: "The Ask Bluefin menu entry didn't change.", Error: true},
 			},
 			{
 				name:     "write failed",

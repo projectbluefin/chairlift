@@ -55,6 +55,8 @@ const (
 	CommandDockerEnable  = "docker-enable"
 	CommandDockerDisable = "docker-disable"
 	CommandDockerUpdate  = "docker-update"
+	CommandASUSEnable    = "asus-enable"
+	CommandASUSDisable   = "asus-disable"
 )
 
 // HelperExecPrefix is the machine-readable execution prefix emitted by the
@@ -120,6 +122,8 @@ func SupportedCommands() []string {
 		CommandDockerEnable,
 		CommandDockerDisable,
 		CommandDockerUpdate,
+		CommandASUSEnable,
+		CommandASUSDisable,
 	}
 }
 
@@ -141,6 +145,8 @@ func SupportedCommands() []string {
 //	docker-enable [--dry-run]
 //	docker-disable [--dry-run]
 //	docker-update [--dry-run]
+//	asus-enable [--dry-run]
+//	asus-disable [--dry-run]
 //
 // Everything else — extra arguments, a misplaced flag, an unknown channel
 // word, an unknown command — is rejected.
@@ -210,7 +216,8 @@ func ParseInvocation(args []string) (Invocation, error) {
 
 	case CommandDXEnable, CommandDXDisable, CommandRestart, CommandRollback,
 		CommandAutoEnable, CommandAutoDisable, CommandFactoryReset, CommandUnpin,
-		CommandKVMEnable, CommandDockerEnable, CommandDockerDisable, CommandDockerUpdate:
+		CommandKVMEnable, CommandDockerEnable, CommandDockerDisable, CommandDockerUpdate,
+		CommandASUSEnable, CommandASUSDisable:
 		if len(args) > 2 || (len(args) == 2 && args[1] != "--dry-run") {
 			return Invocation{}, fmt.Errorf("usage: chairlift-helper %s [--dry-run]", args[0])
 		}
@@ -341,6 +348,28 @@ func IsSameRollbackRefusal(output string) bool {
 		(strings.Contains(output, "same fs-verity digest") && strings.Contains(output, "Rollback"))
 }
 
+// IsSameBootedRefusal reports whether an error or stderr output from `bootc
+// switch` is the composefs refusal indicating the target carries exactly the
+// content this host already runs. That is a no-op rather than a failure: a
+// stream tag can be re-pushed or promoted so that two channels publish the
+// same image, and switching between them must not surface bootc's fs-verity
+// refusal as an error.
+func IsSameBootedRefusal(output string) bool {
+	return strings.Contains(output, "has the same fs-verity digest as the existing Some(Booted) deployment") ||
+		(strings.Contains(output, "same fs-verity digest") && strings.Contains(output, "Booted"))
+}
+
+// SameContentNotice is the prefix of the line SwitchImage prints when a
+// switch target already carries the booted content. Callers use it to report
+// a no-op in plain words instead of treating the switch as staged.
+const SameContentNotice = "already on this content"
+
+// AlreadyOnContent reports whether a helper result line is the no-op notice
+// from SameContentNotice.
+func AlreadyOnContent(line string) bool {
+	return strings.Contains(line, SameContentNotice)
+}
+
 // FactoryResetArgs returns the argv that replaces the running deployment
 // with a fresh install of the same image, discarding every local change:
 // `bootc install reset`.
@@ -467,6 +496,10 @@ func GroupArgs(command, username, group string) (string, []string, bool) {
 // define). The GUI reads these lines back with SkippedGroups.
 const skippedGroupPrefix = "skipped group "
 
+// VirtualizationFailurePrefix marks a non-fatal virtual machine setup error
+// written by chairlift-helper during dx-enable.
+const VirtualizationFailurePrefix = "virtualization: "
+
 // SkippedGroupLine formats the helper's report of a group it skipped.
 func SkippedGroupLine(group string, err error) string {
 	return fmt.Sprintf("%s%s: %v", skippedGroupPrefix, group, err)
@@ -493,6 +526,23 @@ func SkippedGroups(output string) []string {
 		}
 	}
 	return skipped
+}
+
+// VirtualizationFailure extracts the non-fatal setup error written by
+// chairlift-helper. A missing marker means virtual machine setup succeeded.
+func VirtualizationFailure(output string) error {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, VirtualizationFailurePrefix) {
+			continue
+		}
+		detail := strings.TrimSpace(strings.TrimPrefix(line, VirtualizationFailurePrefix))
+		if detail == "" {
+			return fmt.Errorf("virtual machine setup failed")
+		}
+		return fmt.Errorf("virtual machine setup failed: %s", detail)
+	}
+	return nil
 }
 
 // AccessArgs grants only the one group authorized by each developer option.

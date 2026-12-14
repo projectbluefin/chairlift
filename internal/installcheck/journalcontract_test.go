@@ -103,8 +103,10 @@ var unprivilegedExecSites = []execSite{
 	{File: "internal/firstrun/settings.go", Func: "execCommand"},                 // gsettings
 	{File: "internal/flatpak/flatpak.go", Func: "runFlatpakCommandAt"},           // flatpak
 	{File: "internal/flatpak/flatpak.go", Func: "IsInstalled"},                   // flatpak --version
-	{File: "internal/homebrew/homebrew.go", Func: "runBrewCommandAt"},            // brew
+	{File: "internal/homebrew/homebrew.go", Func: "runBrewCommandAtWithEnv"},     // brew
 	{File: "internal/homebrew/homebrew.go", Func: "IsInstalled"},                 // brew --version
+	{File: "internal/hardware/controls.go", Func: "execCommand"},                 // systemctl read-only probes / user-session dconf
+	{File: "internal/hardware/controls.go", Func: "LaunchROGControlCenter"},      // unprivileged GUI launch (rog-control-center)
 	{File: "internal/livery/apply.go", Func: "execCommand"},                      // gsettings / dconf / gtk-update-icon-cache / systemctl --user
 	{File: "internal/printerapp/signature.go", Func: "execCosign"},               // cosign verify (unprivileged registry signature check)
 	{File: "internal/printerapp/printerapp.go", Func: "execSystemctlOutput"},     // systemctl --user

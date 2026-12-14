@@ -35,7 +35,8 @@ execution plumbing must not be copied into a provider or view:
 - [`stageexec`](../../internal/stageexec/) owns OS staging output, cancellation,
   completion and channel closure. Views render streams with bounded/coalesced
   output rather than one permanent widget and callback per line.
-- [`pkexec`](../../internal/pkexec/) owns the escalation program name and
+- [`pkexec`](../../internal/pkexec/) owns the escalation program's fixed
+  system path (`/usr/bin/pkexec`, never a `$PATH` lookup) and
   authentication-dismissal classification. Exit 126 or “Request dismissed” is
   cancellation; exit 127 is a failure, not a canceled prompt.
 
@@ -46,6 +47,9 @@ Root mutations use only the installed, fixed PolicyKit/helper pairs:
 | bootc staging | `/usr/libexec/bootc-update-stage` supplied by the OS image |
 | updex writes | `/usr/bin/chairlift-updex-helper` |
 | Bluefin-family writes | `/usr/bin/chairlift-helper` |
+
+Every escalation above runs the system's `/usr/bin/pkexec` directly, so a
+user-owned `$PATH` entry cannot substitute the escalation program.
 
 Helper argv is validated against closed command shapes. Neither arbitrary
 commands/paths nor image references or usernames cross the ublue boundary;
@@ -119,6 +123,11 @@ Source-specific check boundaries stay in their adapters:
   formulae from pending updates because bulk upgrade deliberately skips them.
   The Docker runtime item is an advisory comparison with the installed
   manifest; its fixed update helper re-verifies the signed index before acting.
+  A layout-only repair is offered only when the installed `docker-update`
+  PolicyKit action advertises that runtime layout, because the image's helper
+  can be older than the Homebrew GUI. A bottle delta stays offered to a helper
+  at the installed layout; a helper advertising an older layout than the
+  installed set is offered nothing because it would downgrade the runtime.
 
 OS restart state comes from observed deployments, not merely a successful
 process exit.
@@ -168,12 +177,21 @@ Observed qualified package names, taps and Flatpak origins determine installed
 state/source; failed inventory reads preserve that manager's known state.
 This does not add a Flatpak inventory group to Apps.
 
+A flatpak entry may pin one of the image's system remotes with a single
+literal `remote:` option (`flatpak "app.id", remote: "flatpark"`); anything
+that could point the system at a new repository — a URL remote, an unknown
+remote name, the `flatpak_remote` directive — stays outside the closed
+literal subset and forbids the whole-file path, and the per-entry path
+installs only from the remotes the image ships.
+
 Only a fully read, safe collection whose every entry is supported and checked
 may execute its Brewfiles through `brew bundle`. Unknown directives, arbitrary
 Ruby/options, truncation or read failures forbid that path. Otherwise only
 selected pending entries install, deduplicated and batched per manager;
-unsupported App Store/VS Code entries never execute implicitly. Flatpaks use
-the existing system Flathub remote. Monospace Fonts shares this entry-selection
+unsupported App Store/VS Code entries never execute implicitly. Flatpaks
+install from the remote their entry names — the Flathub default, or one of
+the image-shipped system remotes (Flathub, FlatPark). Monospace Fonts
+shares this entry-selection
 contract under Developer Mode, falling back to Apps when that group is disabled;
 setup navigation preserves choices without installing them. A failed install
 names each collection that did not finish and, when Homebrew distilled a
@@ -218,12 +236,17 @@ owning feature requires that protection.
 
 [`bootc`](../../internal/bootc/) reads status/checks without authentication.
 Composefs hosts use world-readable deployment state and registry digest checks;
-ostree hosts read the booted deployment's `.origin`, `IMAGE_VERSION`, the staged
-marker, and the commit's manifest digest from the local repository; other hosts
-use bootc reads. A bootc read it refuses to a non-root caller reports the
+ostree hosts read deployment `.origin` files, the staged marker, versions
+from each deployment's `usr/lib/os-release`, and commit manifest digests from
+the local repository. Composefs deployment state has no equivalent `usr`
+tree for staged or previous versions. Other hosts use bootc reads. A bootc
+read it refuses to a non-root caller reports the
 operating-system source as unavailable, never as a failed check. Staging always
 retains the fixed OS-supplied entry point. A current composefs deployment is
-checked before invoking a stager that would otherwise fail on a no-op.
+checked before invoking a stager that would otherwise fail on a no-op. A tag
+re-pushed with the deployment's own layers is current content even though its
+manifest digest moved, and a switch refused because the target has the booted
+content reports a no-op instead of an error.
 
 [`updex`](../../internal/updex/updex.go) reads through the Go library and requires
 actual feature definitions for availability. An incomplete feature check is not
@@ -238,9 +261,11 @@ remain separate from the GUI, which offers no published-versions calendar.
 
 [`devtools`](../../internal/devtools/) owns WSL backends, Docker's GUI-side
 operations and editor setup; [`devsetup`](../../internal/devsetup/) sequences
-promotion and optional follow-ons. Developer access must be confirmed before
-child setup starts. Later optional failures never revoke access; retry keeps
-completed work. Feed staging is an opt-in manual import, described in the
+Developer Mode promotion and its optional follow-ons. WSL Mode's promotion must
+be confirmed before its setup starts; Docker needs no promotion because
+`docker-enable` installs the daemon and grants the `docker` group itself. Later
+optional failures never revoke access; retry keeps completed work. Feed staging
+is an opt-in manual import, described in the
 [feed curation procedure](../specs/developer-feeds.md).
 
 System Docker uses image units when present. Otherwise the fixed helper uses

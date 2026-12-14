@@ -163,6 +163,9 @@ OS reads are unprivileged. On composefs hosts `internal/bootc` reads deployment
 state and registry digests; on ostree hosts it reads the booted deployment's
 `.origin`, `IMAGE_VERSION`, the staged marker, and the commit's manifest digest
 from the local repository. Both then compare that digest with the registry.
+A tag whose manifest digest moved while its ordered layers did not is the
+same content, so it is not offered as an update and staging it completes
+without running the stager, which composefs bootc would refuse on a no-op.
 Other hosts use bootc's read commands, and a bootc refusal to run them as
 non-root reports the source as unavailable rather than as a failed check.
 Staging still uses the image-owned fixed script, not a new
@@ -193,11 +196,30 @@ Selection, planning and observed status belong to
 
 ## Developer and hardware setup
 
-[`internal/devsetup`](../../internal/devsetup/) sequences direct and implicit
-Developer Mode promotion under one gate. WSL/Docker setup follows a confirmed
-parent grant; failed authentication starts no child work, and later optional
-failure never reverses granted access. Retries retain completed stages. Group
-access awaiting a new login is not Ready and is not an installation failure.
+[`internal/devsetup`](../../internal/devsetup/) sequences direct Developer Mode
+promotion and WSL Mode's implicit promotion under one gate. WSL setup follows a
+confirmed parent grant; failed authentication starts no child work, and later
+optional failure never reverses granted access. Docker does not promote: its own
+`docker-enable` helper installs the daemon and grants the `docker` group, so the
+Docker switch is one administrator action and asks for one password. Retries
+retain completed stages. Group access awaiting a new login is not Ready and is
+not an installation failure.
+
+A confirmed promotion also provisions Virtual Machine Manager.
+[`internal/vmm`](../../internal/vmm/) installs the Flathub app (system scope
+unless a user-scope copy already exists), its QEMU runtime extension for the
+application's own scope, architecture, and branch, and the default
+`qemu:///system` and `qemu:///session` connections inside its sandbox when the
+connection list is still empty. The privileged half belongs to
+`chairlift-helper dx-enable`: [`internal/ubluehelper`](../../internal/ubluehelper/)
+enables the modular local libvirt units and binds the default NAT bridge to the
+`libvirt` firewalld zone, refusing a host whose units are missing, masked, or
+superseded by a legacy or third-party libvirt deployment. It adds no
+passwordless PolicyKit rule. A failed virtualization step is written to the
+helper's stderr with the `virtualization: ` prefix; Control Center shows it as
+a failed, retryable "Virtual Machine Setup" step. The failure never reverses
+the granted group access, and turning Developer Mode off removes neither VMM
+nor libvirt.
 
 WSL inventory and shell readiness are separate observations in
 [`internal/devtools`](../../internal/devtools/): a failed live shell probe stays
@@ -218,8 +240,10 @@ migrates a guest's disk.
 
 System Docker uses image units when present, otherwise the fixed helper installs
 verified Homebrew bottles into root-owned storage. Root never executes or loads
-from the user-owned Homebrew prefix. CLI tools remain user-scoped. Stop retains
-data, runtime and account groups. Verification and restart policy belong to
+from the user-owned Homebrew prefix. CLI tools remain user-scoped. The helper
+advertises its runtime layout in the `docker-update` PolicyKit action, so a GUI
+newer than the image withholds a layout repair that older helper cannot write.
+Stop retains data, runtime and account groups. Verification and restart policy belong to
 [`internal/dockerbrew`](../../internal/dockerbrew/) and
 [ADR-0024](../adr/0024-rootful-docker-from-verified-homebrew-bottles.md).
 
@@ -240,12 +264,20 @@ ublue-os taps only; the verified Flatpak exceptions use their system remotes.
 Do not substitute personal taps, invent package identities or treat inventory
 errors as absence.
 
-[`internal/hardware`](../../internal/hardware/) detects supported ASUS/Framework
-machines through DMI and owns their OEM cask profiles. Ordinary activation only
-reads status. Explicit initial setup installs missing packages and re-reads
-installed versions before reporting Active. Only verified installation permits
-`livery.EnsurePanelDefault` to apply the embedded OEM mark; existing choices and
-opt-outs survive. Preview neither installs packages nor confirms readiness.
+[`internal/hardware`](../../internal/hardware/) detects supported ASUS laptops
+(portable SMBIOS chassis types only; ASUS desktop motherboards are excluded)
+and Framework computers through DMI and exposes read-only observation and
+explicit setup/toggle actions for them on the conditional **Hardware** tab.
+During explicit Setup Assistant onboarding, it states hardware support upfront
+and commits the user's staged selections when clicking **Next**. Top-bar OEM
+logos cooperate with [`internal/livery`](../../internal/livery/) and
+[`internal/devmenu`](../../internal/devmenu/), preserving existing Livery choices
+and manual user overrides. ASUS service enablement validates the installed
+`/opt/ublue-asusctl/bin` binaries and the root-owned `<root>/share/asusd` data
+tree that the root `asusd` daemon loads, resolved symlink targets included, and
+dispatches through the fixed `asus-enable` / `asus-disable` helper actions,
+while `asusctl-linux` cask installation uses graphical `SUDO_ASKPASS`. Preview
+neither installs packages nor mutates desktop or service state.
 
 ## Agent Mode
 
@@ -288,8 +320,9 @@ alone.
 and pin the verified digest before writing/enabling or refreshing a unit. Bind
 only loopback: unauthenticated administration must not be exposed to the LAN.
 Service readiness is observed, not inferred from a unit file; failed stops keep
-the management file. Hardware behaviour — printing through a device, USB passthrough
-— remains unverified and unwired.
+the management file. A USB printer chosen per family is passed through as one
+`AddDevice=` node, resolved again at login; printing through it remains
+unverified on hardware.
 See [printer-applications.md](printer-applications.md).
 
 ## Explicit setup flow
@@ -297,9 +330,8 @@ See [printer-applications.md](printer-applications.md).
 `--setup`, `--first-run` and the menu action reuse the existing visible pages
 through `internal/firstrun` and `Window.PresentFirstRun`; normal activation opens
 no wizard. Setup bookends and the Updates shell present the running image's
-wordmark (Bazzite, Aurora, or default Bluefin). Details remain navigable within
-their parent step. Setup explicitly
-starts OEM enablement; Next from Features applies the Bash-only Bluefin CLI
+wordmark (Bazzite, Aurora, Bluefin Classic, Bluefin LTS, or default Bluefin). Details remain navigable within their parent step. Next from Hardware applies
+the staged OEM selections; Next from Features applies the Bash-only Bluefin CLI
 selection. Back/navigation alone installs nothing. Finish/dismissal persist
 disposition; crashes record nothing. Preview writes nothing. The flow owner is
 [`internal/firstrun`](../../internal/firstrun/), with window wiring in

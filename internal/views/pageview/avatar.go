@@ -7,11 +7,11 @@ import (
 // Profile Picture section text.
 const (
 	AvatarGroupTitle       = "Profile Picture"
-	AvatarGroupDescription = "Shown on the login and lock screens"
+	AvatarGroupDescription = "Shown on the login and lock screens."
 	AvatarChooseLabel      = "Choose…"
 	AvatarPickerTitle      = "Choose a Profile Picture"
 	AvatarApplyLabel       = "Apply"
-	AvatarPickerPrompt     = "Pick a dinosaur!"
+	AvatarPickerPrompt     = "Choose a dinosaur."
 )
 
 // AvatarCurrentRow describes the page row for the picture the account
@@ -23,9 +23,9 @@ func AvatarCurrentRow(hasPicture bool, applied *avatar.Avatar) Row {
 	case applied != nil:
 		return AvatarEntryRow(*applied)
 	case hasPicture:
-		return Row{Title: "Current Picture", Subtitle: "Choose a dinosaur to replace it"}
+		return Row{Title: "Current Picture", Subtitle: "Choose a dinosaur to replace it."}
 	default:
-		return Row{Title: "No Picture Set", Subtitle: "Choose a dinosaur from Project Bluefin's artwork"}
+		return Row{Title: "No Picture Set", Subtitle: "Choose a dinosaur from Project Bluefin artwork."}
 	}
 }
 
@@ -46,13 +46,13 @@ func AvatarApplyEnabled(applying, hasArtwork bool) bool {
 // AvatarPreviewFailed is the chooser's banner when the bundled preview could
 // not be loaded. Nothing was applied, so it says so.
 func AvatarPreviewFailed(entry avatar.Avatar) string {
-	return "Couldn't show " + entry.CommonName + ". Your picture was not changed."
+	return "Couldn't preview " + entry.CommonName + ". Your picture wasn't changed."
 }
 
 // AvatarApplyFailed is the chooser's banner when the artwork could not be set
 // on the account.
 func AvatarApplyFailed(entry avatar.Avatar) string {
-	return "Couldn't set " + entry.CommonName + " as your picture. Your picture was not changed."
+	return "Couldn't set " + entry.CommonName + ". Your picture wasn't changed."
 }
 
 // AvatarApplied is the toast after a dispatch returned without error. Only
@@ -61,10 +61,10 @@ func AvatarApplyFailed(entry avatar.Avatar) string {
 func AvatarApplied(route avatar.Route, entry avatar.Avatar) string {
 	switch route {
 	case avatar.RouteBusctl:
-		return entry.CommonName + " is now your profile picture"
+		return "Profile picture set to " + entry.CommonName + "."
 	case avatar.RouteFaceFile:
-		return entry.CommonName + " will be your profile picture after you log out and back in"
+		return "Profile picture set to " + entry.CommonName + ". Log out and back in to apply."
 	default:
-		return "Dry run: " + entry.CommonName + " was previewed but not applied"
+		return "[DRY-RUN] Preview: profile picture would be set to " + entry.CommonName + " — no changes made"
 	}
 }

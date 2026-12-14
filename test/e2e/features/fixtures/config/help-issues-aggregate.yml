@@ -1,0 +1,10 @@
+# The Bluefin-wide issue search the image configuration ships. It cannot
+# start a report on GitHub, so ChairLift resolves it to the running image's
+# repository. The suite's default image information is Dakota, so the row
+# must show and open projectbluefin/dakota's new-issue form.
+help_page:
+  help_resources_group:
+    enabled: true
+    website: https://example.test/docs/
+    issues: https://issues.projectbluefin.io/
+    chat: https://example.test/ask/

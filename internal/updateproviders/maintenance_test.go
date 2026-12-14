@@ -150,6 +150,9 @@ func TestCleanupStepsReportEachProviderIndependently(t *testing.T) {
 		{ID: StepOldDownloads, Outcome: OutcomeFailed},
 		{ID: StepUnusedSupport, Outcome: OutcomeCleaned},
 	}
+	if len(results) != len(want) {
+		t.Fatalf("RunSteps() returned %d results, want %d: %+v", len(results), len(want), results)
+	}
 	for i, result := range results {
 		if result.ID != want[i].ID || result.Outcome != want[i].Outcome {
 			t.Errorf("results[%d] = %s/%s, want %s/%s",

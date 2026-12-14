@@ -221,6 +221,17 @@ def bluefin_cli_missing_tools(context):
         )
 
 
+@stub("bluefin-cli-legacy")
+def bluefin_cli_legacy(context):
+    """An older bling.sh hook remains in Bash and can still be removed."""
+    with open(os.path.join(context.home, ".bashrc"), "w", encoding="utf-8") as handle:
+        handle.write(
+            "### bling.sh source start\n"
+            "test -f /usr/share/ublue-os/bling/bling.sh && source /usr/share/ublue-os/bling/bling.sh\n"
+            "### bling.sh source end\n"
+        )
+
+
 def _rows(rows):
     return "".join(f"{name}\t{app_id}\t{version}\tstable\n" for name, app_id, version in rows)
 
