@@ -20,7 +20,7 @@ On Bluefin, Setup Assistant opens on first login until you finish or dismiss
 it. You can open it again at any time from **Setup Assistant…** in the menu,
 `chairlift --setup`, or its `--first-run` alias. It starts on Welcome, then
 walks **Livery**, **Features**, **Apps**, and **Agents**. Welcome presents the
-running distribution's wordmark (Bazzite, Aurora, or the default Bluefin
+running distribution's wordmark (Bazzite, Aurora, Bluefin Classic, Bluefin LTS, or the default Bluefin
 mark), an introduction confirming the system is ready and guiding
 developer-tool, automated-troubleshooting, and system-default customization,
 and the Zavala quote. Unavailable pages are skipped;

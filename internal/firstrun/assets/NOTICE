@@ -8,6 +8,22 @@ Project Bluefin Brand Artwork Attribution & Licensing
   Source: https://github.com/projectbluefin/website (public/brands/bluefin-wordmark-light.svg)
   Attribution: Project Bluefin artwork
 
+- `internal/firstrun/assets/bluefin-classic-wordmark-dark.svg`
+  Source: https://github.com/projectbluefin/artwork (assets/vector/logos/bluefin-classic/main/bluefin-classic-logo-dark.svg, commit 2f8a1c281c0c34e04647a76a869b87c66aba1e32)
+  License: Apache License 2.0 (Project Bluefin artwork)
+
+- `internal/firstrun/assets/bluefin-classic-wordmark-light.svg`
+  Source: https://github.com/projectbluefin/artwork (assets/vector/logos/bluefin-classic/main/bluefin-classic-logo-light.svg, commit 2f8a1c281c0c34e04647a76a869b87c66aba1e32)
+  License: Apache License 2.0 (Project Bluefin artwork)
+
+- `internal/firstrun/assets/bluefin-lts-wordmark-dark.svg`
+  Source: https://github.com/projectbluefin/artwork (assets/vector/logos/bluefin-lts/bluefin-lts-logo-dark.svg, commit 2f8a1c281c0c34e04647a76a869b87c66aba1e32)
+  License: Apache License 2.0 (Project Bluefin artwork)
+
+- `internal/firstrun/assets/bluefin-lts-wordmark-light.svg`
+  Source: https://github.com/projectbluefin/artwork (assets/vector/logos/bluefin-lts/bluefin-lts-logo-light.svg, commit 2f8a1c281c0c34e04647a76a869b87c66aba1e32)
+  License: Apache License 2.0 (Project Bluefin artwork)
+
 - `internal/firstrun/assets/bazzite-wordmark-dark.svg`
   Source: https://github.com/ublue-os/bazzite (press_kit/Bazzite_Color_Long.svg)
   License: Apache License 2.0 (Universal Blue project artwork)
