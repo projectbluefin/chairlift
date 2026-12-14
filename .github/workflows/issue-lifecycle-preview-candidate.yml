@@ -1,0 +1,25 @@
+name: Issue lifecycle preview (candidate pin check)
+
+# Disposable consumer-validation caller for projectbluefin/actions#848.
+# Exercises repires/actions reusable-issue-lifecycle-preview.yml at 0207e4f
+# read-only against this repo's issue-policy.json on main.
+# Close this PR once #848 lands; do not merge.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/issue-lifecycle-preview-candidate.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  preview:
+    name: Preview issue lifecycle (candidate)
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    uses: repires/actions/.github/workflows/reusable-issue-lifecycle-preview.yml@0207e4fd8d3e9737d8e6850c9c9a89fea55172df
