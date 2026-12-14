@@ -184,6 +184,24 @@ func TestSwapNetBirdExtensions(t *testing.T) {
 		}
 	})
 
+	t.Run("enable netbird refuses when netbird extension is missing", func(t *testing.T) {
+		var calls [][]string
+		stubRunner(t, func(_ context.Context, args ...string) (string, error) {
+			calls = append(calls, args)
+			return "", nil
+		})
+		onlyTailscale := map[string]State{
+			TailscaleUUID: {Installed: true, Enabled: true},
+		}
+		err := SwapNetBirdExtensions(context.Background(), true, onlyTailscale)
+		if err == nil {
+			t.Fatal("SwapNetBirdExtensions() error = nil, want refusal when the NetBird extension is missing")
+		}
+		if len(calls) != 0 {
+			t.Fatalf("calls = %v, want none: Tailscale must not be disabled when NetBird cannot be enabled", calls)
+		}
+	})
+
 	t.Run("dry-run does not execute gnome-extensions", func(t *testing.T) {
 		stubRunner(t, func(_ context.Context, _ ...string) (string, error) {
 			t.Fatal("must not execute in dry-run")

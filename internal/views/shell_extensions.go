@@ -141,6 +141,8 @@ func (uh *UserHome) buildNetBirdIntegrationRow(
 				states, loadErr := shellextensions.Load(extCtx)
 				if loadErr == nil || dryrun.Enabled() {
 					swapErr = shellextensions.SwapNetBirdExtensions(extCtx, enabled, states)
+				} else {
+					swapErr = loadErr
 				}
 				extCancel()
 			}

@@ -105,13 +105,18 @@ func SetEnabled(ctx context.Context, uuid string, enabled bool) error {
 
 // SwapNetBirdExtensions swaps the GNOME Quick Settings VPN extensions when
 // toggling NetBird: enabling NetBird disables Tailscale Integration and
-// enables NetBird; disabling NetBird reverses that. Extensions that are not
-// installed are skipped on live runs so hosts missing one of the extensions
-// still apply the other cleanly.
+// enables NetBird; disabling NetBird reverses that. Enabling refuses before
+// disabling anything when the NetBird extension is not installed, so a host
+// with netbird.service but no gnome@netbird.io does not lose its Tailscale
+// Quick Settings controls with nothing in their place. Other uninstalled
+// extensions are skipped on live runs.
 func SwapNetBirdExtensions(ctx context.Context, enableNetBird bool, states map[string]State) error {
 	disableUUID, enableUUID := NetBirdUUID, TailscaleUUID
 	if enableNetBird {
 		disableUUID, enableUUID = TailscaleUUID, NetBirdUUID
+	}
+	if enableNetBird && !dryrun.Enabled() && !states[NetBirdUUID].Installed {
+		return fmt.Errorf("%s is not installed; leaving %s enabled", NetBirdUUID, TailscaleUUID)
 	}
 	if dryrun.Enabled() || states[disableUUID].Installed {
 		if err := SetEnabled(ctx, disableUUID, false); err != nil {

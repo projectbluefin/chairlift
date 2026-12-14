@@ -276,13 +276,16 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 		{
 			// Unavailable desktop integrations explain themselves in both the
 			// row subtitle and a tooltip on the row, and clear the tooltip
-			// when the switch is usable (#938).
+			// when the switch is usable (#938). A NetBird extension-list
+			// load failure after the service changed surfaces as swapErr
+			// so the existing Quick Settings toast reports it.
 			file: "shell_extensions.go",
 			required: []string{
 				"pageview.DesktopIntegration(",
 				"row.SetSubtitle(view.Subtitle)",
 				"row.SetTooltipText(view.Tooltip)",
 				"row.SetHasTooltip(false)",
+				"swapErr = loadErr",
 			},
 			retired: []string{
 				`"Not installed on this computer."`,
