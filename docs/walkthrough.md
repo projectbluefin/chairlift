@@ -21,9 +21,9 @@ it. You can open it again at any time from **Setup Assistant…** in the menu,
 `chairlift --setup`, or its `--first-run` alias. It starts on Welcome, then
 walks **Livery**, **Features**, **Apps**, and **Agents**. Welcome presents the
 running distribution's wordmark (Bazzite, Aurora, Bluefin Classic, Bluefin LTS, or the default Bluefin
-mark), an introduction confirming the system is ready and guiding
-developer-tool, automated-troubleshooting, and system-default customization,
-and the Zavala quote. When the image provides the introduction video, Welcome
+mark), an introduction saying "Your computer is ready. Continue to
+customize your desktop, features, apps, and agentic tools.", and the
+Zavala quote. When the image provides the introduction video, Welcome
 also opens it in the desktop's default player and offers **Watch Intro Video**
 to reopen it; with no media installed the assistant silently omits both.
 Unavailable pages are skipped;
