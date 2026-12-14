@@ -283,6 +283,7 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				"row.SetSubtitle(view.Subtitle)",
 				"row.SetTooltipText(view.Tooltip)",
 				"row.SetHasTooltip(false)",
+				"!errors.Is(err, shellextensions.ErrUnsupported)",
 			},
 			retired: []string{
 				`"Not installed on this computer."`,
