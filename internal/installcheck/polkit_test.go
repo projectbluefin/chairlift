@@ -195,6 +195,8 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 		ubluehelper.CommandDockerUpdate,
 		ubluehelper.CommandASUSEnable,
 		ubluehelper.CommandASUSDisable,
+		ubluehelper.CommandNetBirdEnable,
+		ubluehelper.CommandNetBirdDisable,
 	}
 	if !reflect.DeepEqual(ublueCommands, expectedUblueCommands) {
 		t.Fatalf("ubluehelper.SupportedCommands() = %v, want %v", ublueCommands, expectedUblueCommands)
@@ -327,6 +329,20 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 			Message:     "Authentication is required to disable ASUS laptop control services",
 			Path:        ublue.HelperPath,
 			Argv1:       ubluehelper.CommandASUSDisable,
+		},
+		{
+			ID:          "io.projectbluefin.chairlift.ublue.netbird-enable",
+			Description: "Enable NetBird service",
+			Message:     "Authentication is required to enable the NetBird service",
+			Path:        ublue.HelperPath,
+			Argv1:       ubluehelper.CommandNetBirdEnable,
+		},
+		{
+			ID:          "io.projectbluefin.chairlift.ublue.netbird-disable",
+			Description: "Disable NetBird service",
+			Message:     "Authentication is required to disable the NetBird service",
+			Path:        ublue.HelperPath,
+			Argv1:       ubluehelper.CommandNetBirdDisable,
 		},
 	})
 

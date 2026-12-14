@@ -377,6 +377,17 @@ func SetASUSService(ctx context.Context, enabled bool) error {
 	return err
 }
 
+// SetNetBirdService controls only the image-delivered netbird.service unit.
+// No executable path or service name crosses the privilege boundary.
+func SetNetBirdService(ctx context.Context, enabled bool) error {
+	command := ubluehelper.CommandNetBirdDisable
+	if enabled {
+		command = ubluehelper.CommandNetBirdEnable
+	}
+	_, _, err := runHelper(ctx, pkexecCommand, command)
+	return err
+}
+
 // SetDocker enables or disables rootful system Docker. Enabling installs the
 // daemon runtime from verified Homebrew bottles when the image does not ship
 // Docker, so it gets the download budget; the helper grants the invoking

@@ -225,4 +225,28 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">asus-disable</annotate>
   </action>
 
+  <action id="io.projectbluefin.chairlift.ublue.netbird-enable">
+    <description>Enable NetBird service</description>
+    <message>Authentication is required to enable the NetBird service</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/chairlift-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">netbird-enable</annotate>
+  </action>
+
+  <action id="io.projectbluefin.chairlift.ublue.netbird-disable">
+    <description>Disable NetBird service</description>
+    <message>Authentication is required to disable the NetBird service</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/chairlift-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">netbird-disable</annotate>
+  </action>
+
 </policyconfig>

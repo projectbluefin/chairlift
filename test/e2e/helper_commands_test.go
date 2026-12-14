@@ -153,6 +153,20 @@ func acceptedHelperCommands() []acceptedCommand {
 			},
 		},
 		{
+			name: "NetBird service enable", helper: ublue, command: ubluehelper.CommandNetBirdEnable,
+			args: []string{ubluehelper.CommandNetBirdEnable, "--dry-run"},
+			wantStdout: []string{
+				"[DRY-RUN] would execute: /usr/bin/systemctl [enable --now netbird.service]",
+			},
+		},
+		{
+			name: "NetBird service disable", helper: ublue, command: ubluehelper.CommandNetBirdDisable,
+			args: []string{ubluehelper.CommandNetBirdDisable, "--dry-run"},
+			wantStdout: []string{
+				"[DRY-RUN] would execute: /usr/bin/systemctl [disable --now netbird.service]",
+			},
+		},
+		{
 			name: "Docker disable", helper: ublue, command: ubluehelper.CommandDockerDisable,
 			args:       []string{ubluehelper.CommandDockerDisable, "--dry-run"},
 			wantStdout: []string{"[DRY-RUN] would execute: systemctl [disable --now docker.socket docker.service]"},

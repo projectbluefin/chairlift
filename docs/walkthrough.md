@@ -240,15 +240,18 @@ contains **Monospace Fonts** as an independent collection choice with its own
 explicit installation action; expanding or switching Developer Mode does not
 install this collection.
 
-**Desktop Integrations** offers **Tailscale Integration** and **Sync Folder
-Integration** switches for GNOME Quick Settings. Tailscale's initial switch
-position is on and Sync Folder's is off; once GNOME answers, the switches show
-its actual saved choices. Sync Folder is labelled experimental. A missing
-extension or GNOME session leaves its switch off and unavailable and explains
-why.
-Changing a switch enables or disables that extension for your account; it does
-not install software or start Tailscale or Sync Folder services. Preview mode
-leaves GNOME preferences unchanged.
+**Desktop Integrations** offers **Tailscale Integration**, **NetBird
+Integration**, and **Sync Folder Integration** switches for GNOME Quick
+Settings. Tailscale's initial switch position is on while NetBird and Sync
+Folder start off; once the system and GNOME answer, the switches show their
+actual saved choices. Sync Folder is labelled experimental. A missing
+extension, system service, or GNOME session leaves its switch off and
+unavailable and explains why.
+Changing Tailscale or Sync Folder enables or disables that extension for your
+account without starting services. Changing NetBird Integration enables or
+disables the image-delivered `netbird.service` through the fixed privileged
+helper and swaps GNOME Quick Settings between Tailscale and NetBird. Preview
+mode leaves system services and GNOME preferences unchanged.
 
 **Developer tools** start with **Developer Mode**, which lets you run containers
 and virtual machines, and use USB and serial hardware, without being asked for permission each time. It needs

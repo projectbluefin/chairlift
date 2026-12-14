@@ -88,6 +88,8 @@ func main() {
 		runDocker(ctx, invocation)
 	case ubluehelper.CommandASUSEnable, ubluehelper.CommandASUSDisable:
 		runASUS(ctx, invocation)
+	case ubluehelper.CommandNetBirdEnable, ubluehelper.CommandNetBirdDisable:
+		runNetBird(ctx, invocation)
 	default:
 		// Unreachable: ParseInvocation accepts only the commands above. The
 		// arm exists so a command added to the parser without a dispatch arm
@@ -393,6 +395,29 @@ func runASUS(ctx context.Context, invocation ubluehelper.Invocation) {
 	}
 	if err := ubluehelper.ApplyASUSService(
 		ctx, invocation, readExecStart, unitExists, filepath.EvalSymlinks, os.Lstat, os.ReadDir, runCapture, os.Stdout,
+	); err != nil {
+		fatal(err.Error())
+	}
+}
+
+// runNetBird enables or disables the validated image-delivered netbird.service
+// without letting any unit name or binary path cross pkexec.
+func runNetBird(ctx context.Context, invocation ubluehelper.Invocation) {
+	readExecStart := func(ctx context.Context, unit string) (string, error) {
+		output, err := exec.CommandContext(ctx, ubluehelper.NetBirdSystemctlPath,
+			"show", "--property=ExecStart", "--value", unit).CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("%w: %s", err, output)
+		}
+		return string(output), nil
+	}
+	unitExists := func(ctx context.Context, unit string) bool {
+		output, err := exec.CommandContext(ctx, ubluehelper.NetBirdSystemctlPath,
+			"list-unit-files", unit).CombinedOutput()
+		return err == nil && strings.Contains(string(output), unit)
+	}
+	if err := ubluehelper.ApplyNetBirdService(
+		ctx, invocation, readExecStart, unitExists, filepath.EvalSymlinks, os.Lstat, runCapture, os.Stdout,
 	); err != nil {
 		fatal(err.Error())
 	}

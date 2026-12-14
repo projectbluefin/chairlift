@@ -50,7 +50,7 @@ func TestLoadPreservesGNOMEChoices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(states) != 2 || states[Catalog()[0].UUID] != (State{Installed: true}) || states[Catalog()[1].UUID] != (State{Installed: true, Enabled: true}) {
+	if len(states) != 3 || states[TailscaleUUID] != (State{Installed: true}) || states[NetBirdUUID] != (State{}) || states[SyncthingUUID] != (State{Installed: true, Enabled: true}) {
 		t.Fatalf("states = %+v", states)
 	}
 	if !reflect.DeepEqual(calls, [][]string{{"list"}, {"list", "--enabled"}}) {
@@ -128,4 +128,70 @@ func TestSetEnabledReportsFailure(t *testing.T) {
 	if err := SetEnabled(context.Background(), Catalog()[0].UUID, true); !errors.Is(err, failure) {
 		t.Fatalf("error = %v", err)
 	}
+}
+
+func TestSwapNetBirdExtensions(t *testing.T) {
+	bothInstalled := map[string]State{
+		TailscaleUUID: {Installed: true, Enabled: true},
+		NetBirdUUID:   {Installed: true, Enabled: false},
+	}
+
+	t.Run("enable netbird disables tailscale then enables netbird", func(t *testing.T) {
+		var calls [][]string
+		stubRunner(t, func(_ context.Context, args ...string) (string, error) {
+			calls = append(calls, args)
+			return "", nil
+		})
+		if err := SwapNetBirdExtensions(context.Background(), true, bothInstalled); err != nil {
+			t.Fatal(err)
+		}
+		want := [][]string{{"disable", TailscaleUUID}, {"enable", NetBirdUUID}}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("disable netbird disables netbird then enables tailscale", func(t *testing.T) {
+		var calls [][]string
+		stubRunner(t, func(_ context.Context, args ...string) (string, error) {
+			calls = append(calls, args)
+			return "", nil
+		})
+		if err := SwapNetBirdExtensions(context.Background(), false, bothInstalled); err != nil {
+			t.Fatal(err)
+		}
+		want := [][]string{{"disable", NetBirdUUID}, {"enable", TailscaleUUID}}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("skips uninstalled extensions", func(t *testing.T) {
+		var calls [][]string
+		stubRunner(t, func(_ context.Context, args ...string) (string, error) {
+			calls = append(calls, args)
+			return "", nil
+		})
+		onlyNetBird := map[string]State{
+			NetBirdUUID: {Installed: true},
+		}
+		if err := SwapNetBirdExtensions(context.Background(), true, onlyNetBird); err != nil {
+			t.Fatal(err)
+		}
+		want := [][]string{{"enable", NetBirdUUID}}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("dry-run does not execute gnome-extensions", func(t *testing.T) {
+		stubRunner(t, func(_ context.Context, _ ...string) (string, error) {
+			t.Fatal("must not execute in dry-run")
+			return "", nil
+		})
+		dryrun.Set(true)
+		if err := SwapNetBirdExtensions(context.Background(), true, nil); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

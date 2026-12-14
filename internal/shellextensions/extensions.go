@@ -22,15 +22,31 @@ type Extension struct {
 	DefaultEnabled bool
 }
 
-// Catalog returns only the extension IDs shipped by Dakota and Bluefin Bling.
+const (
+	// TailscaleUUID is the GNOME Quick Settings extension for Tailscale.
+	TailscaleUUID = "tailscale-gnome-qs@tailscale-qs.github.io"
+	// NetBirdUUID is the GNOME Quick Settings extension for NetBird.
+	NetBirdUUID = "gnome@netbird.io"
+	// SyncthingUUID is the GNOME Quick Settings extension for Sync Folder.
+	SyncthingUUID = "syncthing-toggle@projectbluefin.io"
+)
+
+// Catalog returns only the extension IDs shipped by Dakota and Bluefin Bling
+// that are toggled directly without a paired system service.
 // Every entry is switchable, so no description may call its feature unusable.
 // Sync Folder is off by default because it is early (#449), not because the
 // switch should refuse it; its copy says experimental rather than "not ready".
 func Catalog() []Extension {
 	return []Extension{
-		{"tailscale-gnome-qs@tailscale-qs.github.io", "Tailscale Integration", "Show Tailscale controls in GNOME Quick Settings.", true},
-		{"syncthing-toggle@projectbluefin.io", "Sync Folder Integration", "Experimental: show Sync Folder controls in GNOME Quick Settings.", false},
+		{TailscaleUUID, "Tailscale Integration", "Show Tailscale controls in GNOME Quick Settings.", true},
+		{SyncthingUUID, "Sync Folder Integration", "Experimental: show Sync Folder controls in GNOME Quick Settings.", false},
 	}
+}
+
+// managedUUIDs lists every extension UUID ChairLift is allowed to read and
+// toggle, including NetBirdUUID which is paired with netbird.service.
+func managedUUIDs() []string {
+	return []string{TailscaleUUID, NetBirdUUID, SyncthingUUID}
 }
 
 // State is observed extension availability and configured enablement.
@@ -56,10 +72,10 @@ func Load(ctx context.Context) (map[string]State, error) {
 		return nil, fmt.Errorf("could not read enabled GNOME extensions: %w", err)
 	}
 	states := make(map[string]State)
-	for _, extension := range Catalog() {
-		states[extension.UUID] = State{
-			Installed: slices.Contains(strings.Fields(installed), extension.UUID),
-			Enabled:   slices.Contains(strings.Fields(enabled), extension.UUID),
+	for _, uuid := range managedUUIDs() {
+		states[uuid] = State{
+			Installed: slices.Contains(strings.Fields(installed), uuid),
+			Enabled:   slices.Contains(strings.Fields(enabled), uuid),
 		}
 	}
 	return states, nil
@@ -69,7 +85,7 @@ func Load(ctx context.Context) (map[string]State, error) {
 // The caller reloads state afterward: a successful command is not proof that
 // GNOME accepted the change (for example when settings are locked).
 func SetEnabled(ctx context.Context, uuid string, enabled bool) error {
-	if !slices.ContainsFunc(Catalog(), func(e Extension) bool { return e.UUID == uuid }) {
+	if !slices.Contains(managedUUIDs(), uuid) {
 		return fmt.Errorf("unsupported GNOME extension %q", uuid)
 	}
 	action := "disable"
@@ -83,6 +99,29 @@ func SetEnabled(ctx context.Context, uuid string, enabled bool) error {
 	out, err := runCommand(ctx, action, uuid)
 	if err != nil {
 		return fmt.Errorf("could not %s extension: %w: %s", action, err, strings.TrimSpace(out))
+	}
+	return nil
+}
+
+// SwapNetBirdExtensions swaps the GNOME Quick Settings VPN extensions when
+// toggling NetBird: enabling NetBird disables Tailscale Integration and
+// enables NetBird; disabling NetBird reverses that. Extensions that are not
+// installed are skipped on live runs so hosts missing one of the extensions
+// still apply the other cleanly.
+func SwapNetBirdExtensions(ctx context.Context, enableNetBird bool, states map[string]State) error {
+	disableUUID, enableUUID := NetBirdUUID, TailscaleUUID
+	if enableNetBird {
+		disableUUID, enableUUID = TailscaleUUID, NetBirdUUID
+	}
+	if dryrun.Enabled() || states[disableUUID].Installed {
+		if err := SetEnabled(ctx, disableUUID, false); err != nil {
+			return err
+		}
+	}
+	if dryrun.Enabled() || states[enableUUID].Installed {
+		if err := SetEnabled(ctx, enableUUID, true); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -1,6 +1,9 @@
 package pageview
 
-import "github.com/projectbluefin/chairlift/internal/shellextensions"
+import (
+	"github.com/projectbluefin/chairlift/internal/netbird"
+	"github.com/projectbluefin/chairlift/internal/shellextensions"
+)
 
 // DesktopIntegrationRow is what one Desktop integrations row shows after
 // GNOME's extension lists were read.
@@ -31,4 +34,24 @@ func DesktopIntegration(extension shellextensions.Extension, states map[string]s
 		return DesktopIntegrationRow{Subtitle: msg, Tooltip: msg}
 	}
 	return DesktopIntegrationRow{Active: state.Enabled, Sensitive: true, Subtitle: extension.Description}
+}
+
+// NetBirdIntegration maps netbird.service availability, helper support, and
+// GNOME extension state to the NetBird Integration row. A missing service or
+// an image helper that does not authorize netbird-enable/netbird-disable leaves
+// the switch insensitive with an explanation.
+func NetBirdIntegration(service netbird.State, serviceErr error, helperSupported bool) DesktopIntegrationRow {
+	if serviceErr != nil || !service.Installed {
+		const msg = "Not available on this computer."
+		return DesktopIntegrationRow{Subtitle: msg, Tooltip: msg}
+	}
+	if !helperSupported {
+		const msg = "Requires a newer system helper."
+		return DesktopIntegrationRow{Active: service.Active, Subtitle: msg, Tooltip: msg}
+	}
+	return DesktopIntegrationRow{
+		Active:    service.Active,
+		Sensitive: true,
+		Subtitle:  "Use NetBird instead of Tailscale in GNOME Quick Settings.",
+	}
 }

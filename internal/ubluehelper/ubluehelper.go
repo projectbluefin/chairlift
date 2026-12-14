@@ -39,24 +39,26 @@ import (
 // org.freedesktop.policykit.exec.argv1 annotation in
 // data/io.projectbluefin.chairlift.ublue.policy.
 const (
-	CommandChannelSwitch = "channel-switch"
-	CommandDXEnable      = "dx-enable"
-	CommandDXDisable     = "dx-disable"
-	CommandRestart       = "restart"
-	CommandRollback      = "rollback"
-	CommandAutoEnable    = "auto-updates-enable"
-	CommandAutoDisable   = "auto-updates-disable"
-	CommandDriverSwitch  = "driver-switch"
-	CommandGamingSwitch  = "gaming-switch"
-	CommandFactoryReset  = "factory-reset"
-	CommandPin           = "pin"
-	CommandUnpin         = "unpin"
-	CommandKVMEnable     = "kvm-enable"
-	CommandDockerEnable  = "docker-enable"
-	CommandDockerDisable = "docker-disable"
-	CommandDockerUpdate  = "docker-update"
-	CommandASUSEnable    = "asus-enable"
-	CommandASUSDisable   = "asus-disable"
+	CommandChannelSwitch  = "channel-switch"
+	CommandDXEnable       = "dx-enable"
+	CommandDXDisable      = "dx-disable"
+	CommandRestart        = "restart"
+	CommandRollback       = "rollback"
+	CommandAutoEnable     = "auto-updates-enable"
+	CommandAutoDisable    = "auto-updates-disable"
+	CommandDriverSwitch   = "driver-switch"
+	CommandGamingSwitch   = "gaming-switch"
+	CommandFactoryReset   = "factory-reset"
+	CommandPin            = "pin"
+	CommandUnpin          = "unpin"
+	CommandKVMEnable      = "kvm-enable"
+	CommandDockerEnable   = "docker-enable"
+	CommandDockerDisable  = "docker-disable"
+	CommandDockerUpdate   = "docker-update"
+	CommandASUSEnable     = "asus-enable"
+	CommandASUSDisable    = "asus-disable"
+	CommandNetBirdEnable  = "netbird-enable"
+	CommandNetBirdDisable = "netbird-disable"
 )
 
 // HelperExecPrefix is the machine-readable execution prefix emitted by the
@@ -124,6 +126,8 @@ func SupportedCommands() []string {
 		CommandDockerUpdate,
 		CommandASUSEnable,
 		CommandASUSDisable,
+		CommandNetBirdEnable,
+		CommandNetBirdDisable,
 	}
 }
 
@@ -147,6 +151,8 @@ func SupportedCommands() []string {
 //	docker-update [--dry-run]
 //	asus-enable [--dry-run]
 //	asus-disable [--dry-run]
+//	netbird-enable [--dry-run]
+//	netbird-disable [--dry-run]
 //
 // Everything else — extra arguments, a misplaced flag, an unknown channel
 // word, an unknown command — is rejected.
@@ -217,7 +223,7 @@ func ParseInvocation(args []string) (Invocation, error) {
 	case CommandDXEnable, CommandDXDisable, CommandRestart, CommandRollback,
 		CommandAutoEnable, CommandAutoDisable, CommandFactoryReset, CommandUnpin,
 		CommandKVMEnable, CommandDockerEnable, CommandDockerDisable, CommandDockerUpdate,
-		CommandASUSEnable, CommandASUSDisable:
+		CommandASUSEnable, CommandASUSDisable, CommandNetBirdEnable, CommandNetBirdDisable:
 		if len(args) > 2 || (len(args) == 2 && args[1] != "--dry-run") {
 			return Invocation{}, fmt.Errorf("usage: chairlift-helper %s [--dry-run]", args[0])
 		}

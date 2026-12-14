@@ -164,6 +164,13 @@ func ASUSServiceSupported() bool {
 	return commands[ubluehelper.CommandASUSEnable] && commands[ubluehelper.CommandASUSDisable]
 }
 
+// NetBirdServiceSupported requires both installed NetBird actions and the
+// helper, independently of the image descriptor.
+func NetBirdServiceSupported() bool {
+	commands := authorizedCommands()
+	return commands[ubluehelper.CommandNetBirdEnable] && commands[ubluehelper.CommandNetBirdDisable]
+}
+
 // Supports reports whether this host can run every one of the given helper
 // commands. The views hide a control that needs a command this image does not
 // provide.
