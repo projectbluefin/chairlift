@@ -3,6 +3,8 @@ package shellextensions
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,12 +12,25 @@ import (
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 )
 
+func stubLookPath(t *testing.T, fn func(string) (string, error)) {
+	t.Helper()
+	old := lookPath
+	lookPath = fn
+	t.Cleanup(func() { lookPath = old })
+}
+
 func stubRunner(t *testing.T, run func(context.Context, ...string) (string, error)) {
 	t.Helper()
-	old := runCommand
+	oldRun := runCommand
+	oldLook := lookPath
 	runCommand = run
+	lookPath = func(string) (string, error) { return "/usr/bin/gnome-extensions", nil }
 	dryrun.Set(false)
-	t.Cleanup(func() { runCommand = old; dryrun.Set(false) })
+	t.Cleanup(func() {
+		runCommand = oldRun
+		lookPath = oldLook
+		dryrun.Set(false)
+	})
 }
 
 func TestCatalogDefaults(t *testing.T) {
@@ -127,5 +142,73 @@ func TestSetEnabledReportsFailure(t *testing.T) {
 	stubRunner(t, func(_ context.Context, _ ...string) (string, error) { return "settings locked", failure })
 	if err := SetEnabled(context.Background(), Catalog()[0].UUID, true); !errors.Is(err, failure) {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSupportedChecksLookPath(t *testing.T) {
+	stubLookPath(t, func(name string) (string, error) {
+		if name != "gnome-extensions" {
+			t.Fatalf("lookPath called with %q", name)
+		}
+		return "", exec.ErrNotFound
+	})
+	if Supported() {
+		t.Fatal("Supported() = true when gnome-extensions is missing")
+	}
+
+	stubLookPath(t, func(string) (string, error) { return "/usr/bin/gnome-extensions", nil })
+	if !Supported() {
+		t.Fatal("Supported() = false when gnome-extensions is present")
+	}
+}
+
+func TestLoadUnsupportedWhenToolMissing(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"ErrNotFound", exec.ErrNotFound},
+		{"ErrNotExist", fs.ErrNotExist},
+	} {
+		t.Run("lookPath_"+tc.name, func(t *testing.T) {
+			stubRunner(t, func(_ context.Context, _ ...string) (string, error) {
+				t.Fatal("runCommand must not be called when gnome-extensions is missing")
+				return "", nil
+			})
+			stubLookPath(t, func(string) (string, error) { return "", tc.err })
+
+			states, err := Load(context.Background())
+			if !errors.Is(err, ErrUnsupported) {
+				t.Fatalf("Load() error = %v, want ErrUnsupported", err)
+			}
+			if states != nil {
+				t.Fatalf("Load() states = %+v, want nil", states)
+			}
+		})
+	}
+
+	t.Run("exec_ErrNotFound", func(t *testing.T) {
+		stubRunner(t, func(_ context.Context, _ ...string) (string, error) {
+			return "", exec.ErrNotFound
+		})
+		states, err := Load(context.Background())
+		if !errors.Is(err, ErrUnsupported) {
+			t.Fatalf("Load() error = %v, want ErrUnsupported", err)
+		}
+		if states != nil {
+			t.Fatalf("Load() states = %+v, want nil", states)
+		}
+	})
+}
+
+func TestSetEnabledUnsupportedWhenToolMissing(t *testing.T) {
+	stubRunner(t, func(_ context.Context, _ ...string) (string, error) {
+		t.Fatal("runCommand must not be called when gnome-extensions is missing")
+		return "", nil
+	})
+	stubLookPath(t, func(string) (string, error) { return "", exec.ErrNotFound })
+
+	if err := SetEnabled(context.Background(), Catalog()[0].UUID, true); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("SetEnabled() error = %v, want ErrUnsupported", err)
 	}
 }

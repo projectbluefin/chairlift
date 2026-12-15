@@ -19,7 +19,10 @@ type DesktopIntegrationRow struct {
 }
 
 // DesktopIntegration maps one extension's observed state to its row. loadErr
-// is the error from shellextensions.Load; states is its result.
+// is the error from shellextensions.Load; states is its result. Both
+// shellextensions.ErrUnsupported (desktops without gnome-extensions) and other
+// load errors leave the switch off and insensitive with a "Requires GNOME."
+// explanation.
 func DesktopIntegration(extension shellextensions.Extension, states map[string]shellextensions.State, loadErr error) DesktopIntegrationRow {
 	if loadErr != nil {
 		const msg = "Requires GNOME."

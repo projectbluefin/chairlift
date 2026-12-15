@@ -2,6 +2,7 @@ package views
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -34,7 +35,14 @@ func (uh *UserHome) buildShellExtensionsGroup(page *adw.PreferencesPage) {
 	group.SetTitle("Desktop Integrations")
 	group.SetDescription("Choose what appears in Quick Settings.")
 	page.Add(group)
-	for _, extension := range shellextensions.Catalog() {
+	type extensionRow struct {
+		extension shellextensions.Extension
+		row       *adw.ActionRow
+		toggle    *guardedSwitch
+	}
+	catalog := shellextensions.Catalog()
+	rows := make([]extensionRow, 0, len(catalog))
+	for _, extension := range catalog {
 		row := adw.NewActionRow()
 		row.SetTitle(extension.Title)
 		row.SetSubtitle("Checking…")
@@ -48,7 +56,9 @@ func (uh *UserHome) buildShellExtensionsGroup(page *adw.PreferencesPage) {
 				states, readErr := shellextensions.Load(ctx)
 				sgtk.RunOnMainThread(func() {
 					if readErr != nil {
-						log.Printf("views: reading desktop integrations failed: %v", readErr)
+						if !errors.Is(readErr, shellextensions.ErrUnsupported) {
+							log.Printf("views: reading desktop integrations failed: %v", readErr)
+						}
 						const msg = "Couldn't check this setting. Reopen the app to try again."
 						toggle.set(!enabled)
 						row.SetSubtitle(msg)
@@ -75,19 +85,22 @@ func (uh *UserHome) buildShellExtensionsGroup(page *adw.PreferencesPage) {
 		row.AddSuffix(&toggle.widget.Widget)
 		row.SetActivatableWidget(&toggle.widget.Widget)
 		group.Add(&row.Widget)
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			states, err := shellextensions.Load(ctx)
-			sgtk.RunOnMainThread(func() {
-				if err != nil {
-					log.Printf("views: desktop integrations unavailable: %v", err)
-				}
-				// The switch starts at the catalog default; replace it with
-				// GNOME's observed state on every path, so a missing
-				// extension or tool never reads as enabled.
-				applyDesktopIntegrationRow(row, toggle, pageview.DesktopIntegration(extension, states, err))
-			})
-		}()
+		rows = append(rows, extensionRow{extension: extension, row: row, toggle: toggle})
 	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		states, err := shellextensions.Load(ctx)
+		sgtk.RunOnMainThread(func() {
+			if err != nil && !errors.Is(err, shellextensions.ErrUnsupported) {
+				log.Printf("views: desktop integrations unavailable: %v", err)
+			}
+			// The switches start at the catalog defaults; replace them with
+			// GNOME's observed state on every path, so a missing extension or
+			// unsupported desktop never reads as enabled.
+			for _, item := range rows {
+				applyDesktopIntegrationRow(item.row, item.toggle, pageview.DesktopIntegration(item.extension, states, err))
+			}
+		})
+	}()
 }
