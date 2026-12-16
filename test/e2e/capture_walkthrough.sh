@@ -102,7 +102,7 @@ if [ -z "${CHAIRLIFT_IMAGE_INFO:-}" ]; then
     cat > "$CHAIRLIFT_IMAGE_INFO" <<'JSON'
 {
   "image-name": "dakota",
-  "image-tag": "latest",
+  "image-tag": "stable",
   "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota",
   "image-vendor": "projectbluefin",
   "image-flavor": "main"

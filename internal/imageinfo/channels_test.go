@@ -63,7 +63,7 @@ func TestOverrideAddsADownstreamImage(t *testing.T) {
 func TestOverrideKeepsBuiltinImages(t *testing.T) {
 	applyTable(t, tunaOSTable)
 
-	dakota := Info{Name: "dakota", Tag: "latest", Ref: "docker://ghcr.io/projectbluefin/dakota"}
+	dakota := Info{Name: "dakota", Tag: "stable", Ref: "docker://ghcr.io/projectbluefin/dakota"}
 	if target, ok := dakota.SwitchTarget(ChannelTesting); !ok || target != "ghcr.io/projectbluefin/dakota:testing" {
 		t.Errorf("Dakota SwitchTarget = (%q, %v), want the built-in mapping intact", target, ok)
 	}
@@ -72,6 +72,9 @@ func TestOverrideKeepsBuiltinImages(t *testing.T) {
 	for _, want := range []string{
 		"ghcr.io/projectbluefin/bluefin-lts",
 		"ghcr.io/projectbluefin/dakota",
+		"ghcr.io/projectbluefin/dakota-gaming",
+		"ghcr.io/projectbluefin/dakota-nvidia",
+		"ghcr.io/projectbluefin/dakota-nvidia-gaming",
 		"ghcr.io/tuna-os/tromso",
 		"ghcr.io/ublue-os/bluefin",
 	} {
@@ -87,17 +90,17 @@ func TestOverrideCanReplaceABuiltinEntry(t *testing.T) {
 	applyTable(t, `
 images:
   ghcr.io/projectbluefin/dakota:
-    stable_tags: [latest]
-    testing_tags: [next]
+    stable_tags: [legacy]
+    testing_tags: [preview]
     to_testing:
-      latest: next
+      legacy: preview
     to_stable:
-      next: latest
+      preview: legacy
 `)
 
-	info := Info{Name: "dakota", Tag: "latest", Ref: "docker://ghcr.io/projectbluefin/dakota"}
+	info := Info{Name: "dakota", Tag: "legacy", Ref: "docker://ghcr.io/projectbluefin/dakota"}
 	target, ok := info.SwitchTarget(ChannelTesting)
-	if !ok || target != "ghcr.io/projectbluefin/dakota:next" {
+	if !ok || target != "ghcr.io/projectbluefin/dakota:preview" {
 		t.Fatalf("SwitchTarget = (%q, %v), want the override's tag", target, ok)
 	}
 

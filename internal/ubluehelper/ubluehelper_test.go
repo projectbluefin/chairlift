@@ -627,9 +627,16 @@ func TestSwitchArgsEnforcesSignaturePolicy(t *testing.T) {
 	}{
 		{
 			name:    "dakota to testing",
-			info:    imageinfo.Info{Name: "dakota", Tag: "latest", Ref: "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota"},
+			info:    imageinfo.Info{Name: "dakota", Tag: "stable", Ref: "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota"},
 			channel: imageinfo.ChannelTesting,
 			want:    []string{"switch", "--enforce-container-sigpolicy", "ghcr.io/projectbluefin/dakota:testing"},
+			wantOK:  true,
+		},
+		{
+			name:    "dakota nvidia gaming back to stable",
+			info:    imageinfo.Info{Name: "dakota-nvidia-gaming", Flavor: "gaming", Tag: "testing", Ref: "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota-nvidia-gaming"},
+			channel: imageinfo.ChannelStable,
+			want:    []string{"switch", "--enforce-container-sigpolicy", "ghcr.io/projectbluefin/dakota-nvidia-gaming:stable"},
 			wantOK:  true,
 		},
 		{
@@ -692,7 +699,7 @@ func TestSwitchArgsEnforcesSignaturePolicy(t *testing.T) {
 // divergence between bluefinctl's own two call sites, so assert it directly
 // rather than only through the table above.
 func TestSwitchArgsAlwaysPassesEnforceFlag(t *testing.T) {
-	info := imageinfo.Info{Name: "dakota", Tag: "latest", Ref: "docker://ghcr.io/projectbluefin/dakota"}
+	info := imageinfo.Info{Name: "dakota", Tag: "stable", Ref: "docker://ghcr.io/projectbluefin/dakota"}
 	for _, channel := range []imageinfo.Channel{imageinfo.ChannelTesting} {
 		args, ok := SwitchArgs(info, channel)
 		if !ok {

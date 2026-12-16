@@ -95,10 +95,9 @@ func TestAvailableDriversAreStreamDependent(t *testing.T) {
 			want: nil,
 		},
 		{
-			// The 2026-09-21 correction: dakota-nvidia:latest is now a 404,
-			// so a dakota host on latest has no driver choice left. It was
-			// published on 2026-08-17, which is how the stale entry got in.
-			name: "dakota latest lost its nvidia variant",
+			// dakota:latest and dakota-nvidia:latest both answer 404 now,
+			// so a latest-tagged host has no driver choice left.
+			name: "dakota latest is unpublished",
 			ref:  "ghcr.io/projectbluefin/dakota",
 			tag:  "latest",
 			want: nil,
@@ -113,6 +112,18 @@ func TestAvailableDriversAreStreamDependent(t *testing.T) {
 			name: "dakota testing has nvidia",
 			ref:  "ghcr.io/projectbluefin/dakota",
 			tag:  "testing",
+			want: []Driver{DriverStandard, DriverNVIDIA},
+		},
+		{
+			name: "dakota nvidia sees the full choice",
+			ref:  "ghcr.io/projectbluefin/dakota-nvidia",
+			tag:  "stable",
+			want: []Driver{DriverStandard, DriverNVIDIA},
+		},
+		{
+			name: "dakota nvidia gaming sees the full choice on stable",
+			ref:  "ghcr.io/projectbluefin/dakota-nvidia-gaming",
+			tag:  "stable",
 			want: []Driver{DriverStandard, DriverNVIDIA},
 		},
 		{
@@ -246,8 +257,8 @@ func TestRecommendedDriverIsNarrowAndOneDirectional(t *testing.T) {
 			hasNVIDIA: true, wantDriver: DriverNVIDIA, wantOffer: true,
 		},
 		{
-			// dakota-nvidia:latest stopped being published, so a latest
-			// host has nowhere to go even with the card.
+			// No Dakota image publishes latest, so a latest-tagged host
+			// has nowhere to go even with the card.
 			name:      "dakota latest has no driver image to offer",
 			info:      Info{Name: "dakota", Tag: "latest", Ref: "docker://ghcr.io/projectbluefin/dakota"},
 			hasNVIDIA: true, wantDriver: DriverStandard, wantOffer: false,

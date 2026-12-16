@@ -72,17 +72,15 @@ func (d Driver) suffix() string {
 // `stable-daily` was confirmed 200 on the base and on both NVIDIA variants
 // and is now listed for all three.
 //
-// For ghcr.io/projectbluefin/dakota, re-probed on 2026-09-21 (the full
-// table is recorded above imageChannelMap in imageinfo.go): the base image
-// publishes latest, stable, testing, next, and btw, while `dakota-nvidia`
-// publishes every one of those except latest — that tag was still live on
-// 2026-08-17 and now answers 404, so it is no longer claimed here.
-// `dakota-dx` and `dakota-nvidia-open` are not published at all.
+// For ghcr.io/projectbluefin/dakota, probed on 2026-12-16 (the full table
+// is recorded above imageChannelMap in imageinfo.go): the base image and
+// `dakota-nvidia` publish stable and testing only, and neither publishes
+// latest. `dakota-dx` and `dakota-nvidia-open` are not published at all.
 //
 // The gaming flavour is its own base image: `dakota-gaming` and
-// `dakota-nvidia-gaming` both publish stable, testing, next, and btw. Note
-// the name shape — the driver suffix sits *before* the flavour suffix, so
-// the NVIDIA variant of `dakota-gaming` is `dakota-nvidia-gaming`, never
+// `dakota-nvidia-gaming` both publish stable and testing. Note the name
+// shape — the driver suffix sits *before* the flavour suffix, so the NVIDIA
+// variant of `dakota-gaming` is `dakota-nvidia-gaming`, never
 // `dakota-gaming-nvidia`, which is a 404. driverRef composes it.
 //
 // ghcr.io/projectbluefin/bluefin-lts publishes no variants.
@@ -116,16 +114,15 @@ var imageDriverMap = map[string][]driverStreams{
 		{driver: DriverNVIDIAOpen, streams: []string{"latest", "stable", "stable-daily"}},
 	},
 	"ghcr.io/projectbluefin/dakota": {
-		{driver: DriverStandard, streams: []string{"latest", "stable", "testing", "next", "btw"}},
-		// No "latest": ghcr.io/projectbluefin/dakota-nvidia:latest answered
-		// 404 on 2026-09-21, so a dakota:latest host has no driver choice.
-		{driver: DriverNVIDIA, streams: []string{"stable", "testing", "next", "btw"}},
+		// Only the currently published streams: no latest, next, or btw.
+		{driver: DriverStandard, streams: []string{"stable", "testing"}},
+		{driver: DriverNVIDIA, streams: []string{"stable", "testing"}},
 	},
 	// The gaming images are their own base/variant pair; see driverRef for
 	// why the composed name is dakota-nvidia-gaming, not dakota-gaming-nvidia.
 	"ghcr.io/projectbluefin/dakota-gaming": {
-		{driver: DriverStandard, streams: []string{"stable", "testing", "next", "btw"}},
-		{driver: DriverNVIDIA, streams: []string{"stable", "testing", "next", "btw"}},
+		{driver: DriverStandard, streams: []string{"stable", "testing"}},
+		{driver: DriverNVIDIA, streams: []string{"stable", "testing"}},
 	},
 	// projectbluefin/bluefin-lts publishes no driver variants; listing the
 	// base explicitly is what makes "no variant to offer" a known answer

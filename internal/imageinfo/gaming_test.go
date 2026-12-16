@@ -19,7 +19,7 @@ func TestGamingTargetPublishedPairs(t *testing.T) {
 		{"ghcr.io/projectbluefin/dakota-nvidia", "ghcr.io/projectbluefin/dakota-nvidia-gaming"},
 	}
 	for _, pair := range pairs {
-		for _, tag := range []string{"stable", "testing", "next", "btw"} {
+		for _, tag := range []string{"stable", "testing"} {
 			t.Run(pair.base+"/"+tag, func(t *testing.T) {
 				if got, ok := GamingTarget(pair.base, tag, true); !ok || got != pair.gaming+":"+tag {
 					t.Errorf("enable = (%q, %v), want %s:%s", got, ok, pair.gaming, tag)

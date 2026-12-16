@@ -16,7 +16,7 @@ import (
 )
 
 // dakotaInfo is a Bluefin-family descriptor for the Detect cases.
-var dakotaInfo = imageinfo.Info{Name: "dakota", Tag: "latest", Ref: "docker://ghcr.io/projectbluefin/dakota"}
+var dakotaInfo = imageinfo.Info{Name: "dakota", Tag: "stable", Ref: "docker://ghcr.io/projectbluefin/dakota"}
 
 // regularFile is a FileInfo for an installed helper binary.
 type regularFile struct{}

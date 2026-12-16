@@ -238,7 +238,7 @@ def gaming_pending(context):
     bootc_booted(context)
     status = json.loads(json.dumps(BOOTC_STATUS))
     staged = json.loads(json.dumps(status["status"]["booted"]))
-    staged["image"]["image"]["image"] = "ghcr.io/projectbluefin/dakota-gaming:latest"
+    staged["image"]["image"]["image"] = "ghcr.io/projectbluefin/dakota-gaming:stable"
     status["status"]["staged"] = staged
     write_state(context, "bootc-status.json", json.dumps(status))
 
@@ -247,7 +247,7 @@ def gaming_pending(context):
 def unsupported_image(context):
     """A descriptor-bearing image without a supported gaming variant."""
     _write_descriptor(context, {
-        "image-name": "unsupported", "image-tag": "latest",
+        "image-name": "unsupported", "image-tag": "stable",
         "image-ref": "ostree-image-signed:docker://example.invalid/unsupported",
         "image-vendor": "example", "image-flavor": "main",
     })

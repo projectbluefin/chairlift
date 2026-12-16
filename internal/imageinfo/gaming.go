@@ -14,7 +14,7 @@ func GamingTarget(cleanRef, tag string, enabled bool) (string, bool) {
 		return "", false
 	}
 	switch tag {
-	case "stable", "testing", "next", "btw":
+	case "stable", "testing":
 	default:
 		return "", false
 	}
@@ -52,14 +52,10 @@ func GamingTarget(cleanRef, tag string, enabled bool) (string, bool) {
 		if !published {
 			return "", false
 		}
-		// next/btw are deliberately unclassified by the channel table;
-		// the driver publication table above covers those streams. Stable
-		// and testing must also respect channel-table removals.
-		if tag == "stable" || tag == "testing" {
-			channels, ok := channelsFor(ref)
-			if !ok || (!slices.Contains(channels.stableTags, tag) && !slices.Contains(channels.testingTags, tag)) {
-				return "", false
-			}
+		// Stable and testing must also respect channel-table removals.
+		channels, ok := channelsFor(ref)
+		if !ok || (!slices.Contains(channels.stableTags, tag) && !slices.Contains(channels.testingTags, tag)) {
+			return "", false
 		}
 	}
 	return driverRef(targetBase, driver) + ":" + tag, true

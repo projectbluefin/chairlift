@@ -77,9 +77,9 @@ func TestDetectGamingSwitchabilityUsesOppositeBootedState(t *testing.T) {
 	}{
 		{"standard stable", imageinfo.Info{Name: "dakota", Ref: "docker://ghcr.io/projectbluefin/dakota:stable", Tag: "stable"}, false, true},
 		{"gaming testing", imageinfo.Info{Name: "dakota-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-gaming:testing", Tag: "testing", Flavor: "gaming"}, true, true},
-		{"nvidia next", imageinfo.Info{Name: "dakota-nvidia", Ref: "docker://ghcr.io/projectbluefin/dakota-nvidia:next", Tag: "next"}, false, true},
-		{"gaming nvidia btw", imageinfo.Info{Name: "dakota-nvidia-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-nvidia-gaming:btw", Tag: "btw", Flavor: "gaming"}, true, true},
-		{"deprecated latest", imageinfo.Info{Name: "dakota", Ref: "docker://ghcr.io/projectbluefin/dakota:latest", Tag: "latest"}, false, false},
+		{"nvidia stable", imageinfo.Info{Name: "dakota-nvidia", Ref: "docker://ghcr.io/projectbluefin/dakota-nvidia:stable", Tag: "stable"}, false, true},
+		{"gaming nvidia testing", imageinfo.Info{Name: "dakota-nvidia-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-nvidia-gaming:testing", Tag: "testing", Flavor: "gaming"}, true, true},
+		{"unpublished latest", imageinfo.Info{Name: "dakota", Ref: "docker://ghcr.io/projectbluefin/dakota:latest", Tag: "latest"}, false, false},
 		{"pinned gaming", imageinfo.Info{Name: "dakota-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-gaming:stable-20261101", Tag: "stable-20261101", Flavor: "gaming"}, true, false},
 		{"unpublished open driver", imageinfo.Info{Name: "dakota-nvidia-open", Ref: "docker://ghcr.io/projectbluefin/dakota-nvidia-open:stable", Tag: "stable"}, false, false},
 	} {

@@ -354,12 +354,6 @@ Feature: Updates
     And I see "[DRY-RUN] Preview: would switch to the NVIDIA (proprietary) image — no changes made"
     And the "Switch" button in the "Graphics Driver" row is sensitive
 
-  @stub.updates-flatpak-current @stub.updates-brew-current
-  Scenario: A stream that publishes no NVIDIA variant offers no driver switch
-    Given ChairLift is running
-    Then the "Graphics Driver" row says "Using the Standard driver for your NVIDIA + Intel graphics"
-    And the "Switch" button is not shown
-
   @stub.updates-bootc-booted @stub.updates-flatpak-current @stub.updates-brew-current
   Scenario: The system version is read from the booted deployment
     Given ChairLift is running

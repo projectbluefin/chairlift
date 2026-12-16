@@ -35,11 +35,11 @@ JQ_OUTDATED = {
 NOTHING_OUTDATED = {"formulae": [], "casks": []}
 
 BOOTC_STATUS = {
-    "spec": {"image": {"image": "ghcr.io/projectbluefin/dakota:latest", "transport": "registry"}},
+    "spec": {"image": {"image": "ghcr.io/projectbluefin/dakota:stable", "transport": "registry"}},
     "status": {
         "booted": {
             "image": {
-                "image": {"image": "ghcr.io/projectbluefin/dakota:latest", "transport": "registry"},
+                "image": {"image": "ghcr.io/projectbluefin/dakota:stable", "transport": "registry"},
                 "version": "42.20260920.0",
                 "timestamp": "2026-09-20T06:00:00Z",
                 "imageDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -312,7 +312,7 @@ state='{state}'
 printf '%s\\n' "$*" >> "$state/bootc.calls"
 case "$1" in
 status) cat "$state/bootc-status.json"; exit 0 ;;
-upgrade) echo "No changes in: ghcr.io/projectbluefin/dakota:latest"; exit 0 ;;
+upgrade) echo "No changes in: ghcr.io/projectbluefin/dakota:stable"; exit 0 ;;
 esac
 exit 1
 """,

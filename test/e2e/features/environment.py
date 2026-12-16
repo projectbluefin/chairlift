@@ -60,7 +60,7 @@ CLOSED_PROXY = "http://127.0.0.1:9"
 # with @env.KEY=VALUE.
 DEFAULT_IMAGE_INFO = {
     "image-name": "dakota",
-    "image-tag": "latest",
+    "image-tag": "stable",
     "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota",
     "image-vendor": "projectbluefin",
     "image-flavor": "main",
