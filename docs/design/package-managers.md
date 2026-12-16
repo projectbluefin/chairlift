@@ -110,9 +110,14 @@ Source-specific check boundaries stay in their adapters:
   for applications, runtimes and extensions in each installation. Individual
   rows retain architecture and branch so parallel runtime branches stay distinct.
   It reports updates alongside named warnings only when the failures are
-  exclusively per-remote.
-  With no found updates, the original errors remain actionable failures;
-  scope-discovery or cancellation errors fail the check even beside updates.
+  exclusively per-remote. Before reporting a failed remote proven in use, it
+  refreshes that remote's signed AppStream metadata noninteractively once and
+  retries the update query; unused remotes and unreadable origins trigger no
+  refresh, and a failed refresh keeps the original error. With no found
+  updates, an unrepaired per-remote failure is still a warning when another
+  remote in that installation answered; a fully failed scope keeps its
+  original error. Scope-discovery or cancellation errors fail the check even
+  beside updates.
   Post-apply reconciliation must still succeed for every applied scope and
   verify the specific applied refs disappeared, not that the whole scope is
   empty: a skipped remote cannot prove completion.

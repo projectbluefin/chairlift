@@ -20,7 +20,8 @@ import (
 )
 
 const (
-	// readTimeout bounds read-only flatpak commands.
+	// readTimeout bounds read-only flatpak commands and the bounded
+	// AppStream metadata refresh retried after a remote query fails.
 	readTimeout = 30 * time.Second
 	// mutationTimeout bounds state-changing flatpak commands, which may
 	// download large application images and therefore need a far larger budget.
@@ -635,6 +636,27 @@ func updateListArgs(user bool, remote string) []string {
 	return []string{"remote-ls", "--updates", "--all", "--columns=name,application,version,commit,arch,branch", installationFlag(user), remote}
 }
 
+// appstreamUpdateArgs refreshes one remote's signed AppStream metadata without
+// interaction, so a stale or incomplete metadata cache can be repaired before
+// retrying its update query. It never updates applications.
+func appstreamUpdateArgs(user bool, remote string) []string {
+	return []string{"update", "--appstream", "--noninteractive", installationFlag(user), remote}
+}
+
+// refreshRemoteAppstream asks Flatpak to refresh one remote's AppStream data
+// under a bounded context. It reports whether the refresh actually ran; in
+// dry-run mode runFlatpakCommandCtx logs the preview without modifying state,
+// so the caller must keep the original remote failure instead of retrying.
+func refreshRemoteAppstream(ctx context.Context, user bool, remote string) (bool, error) {
+	runCtx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	_, err := runFlatpakCommandCtx(runCtx, appstreamUpdateArgs(user, remote)...)
+	if dryrun.Enabled() {
+		return false, err
+	}
+	return err == nil, err
+}
+
 // RemoteError reports a remote whose update query failed while installed
 // applications in its installation still come from it, so updates for those
 // applications are unknown.
@@ -642,6 +664,11 @@ type RemoteError struct {
 	Remote       string
 	Installation string // "user" or "system"
 	Err          error
+	// Partial reports that another enabled remote in the same installation
+	// answered successfully, so the installation's update inventory is
+	// incomplete rather than wholly unknown. A failure when every remote
+	// failed is not partial: the whole scope went unchecked.
+	Partial bool
 }
 
 func (e *RemoteError) Error() string {
@@ -689,6 +716,7 @@ func ListUpdates(ctx context.Context, user bool) ([]UpdateInfo, error) {
 	}
 	var updates []UpdateInfo
 	var failed []*RemoteError
+	healthyRemotes := 0
 	for _, remote := range parseUpdateRemotes(remotesOutput) {
 		output, err := readCtx(ctx, updateListArgs(user, remote)...)
 		if err != nil {
@@ -701,8 +729,62 @@ func ListUpdates(ctx context.Context, user bool) ([]UpdateInfo, error) {
 			failed = append(failed, &RemoteError{Remote: remote, Installation: installation, Err: err})
 			continue
 		}
+		healthyRemotes++
 		remoteUpdates, _ := parseUpdateList(output, user)
 		updates = append(updates, remoteUpdates...)
+	}
+
+	var errs []error
+	if len(failed) > 0 {
+		originsOutput, err := readCtx(ctx, originListArgs(user)...)
+		if err != nil {
+			// Without the origins no failed remote can be shown unused and no
+			// metadata refresh may be attempted.
+			errs := []error{err}
+			for _, remoteErr := range failed {
+				errs = append(errs, remoteErr)
+			}
+			return updates, errors.Join(errs...)
+		}
+		origins := parseOrigins(originsOutput)
+		var unresolved []*RemoteError
+		for _, remoteErr := range failed {
+			if !origins[remoteErr.Remote] {
+				log.Printf("flatpak: ignoring %s remote %q, which no installed ref uses: %v", installation, remoteErr.Remote, remoteErr.Err)
+				continue
+			}
+			refreshed, err := refreshRemoteAppstream(ctx, user, remoteErr.Remote)
+			if err != nil {
+				var notFound *NotFoundError
+				if ctx.Err() != nil || errors.As(err, &notFound) {
+					return nil, err
+				}
+				log.Printf("flatpak: refreshing appstream for %s remote %q after update query failed: %v", installation, remoteErr.Remote, err)
+				unresolved = append(unresolved, remoteErr)
+				continue
+			}
+			if !refreshed {
+				unresolved = append(unresolved, remoteErr)
+				continue
+			}
+			output, retryErr := readCtx(ctx, updateListArgs(user, remoteErr.Remote)...)
+			if retryErr != nil {
+				var notFound *NotFoundError
+				if ctx.Err() != nil || errors.As(retryErr, &notFound) {
+					return nil, retryErr
+				}
+				log.Printf("flatpak: %s remote %q still failed after appstream refresh: %v", installation, remoteErr.Remote, retryErr)
+				unresolved = append(unresolved, remoteErr)
+				continue
+			}
+			healthyRemotes++
+			remoteUpdates, _ := parseUpdateList(output, user)
+			updates = append(updates, remoteUpdates...)
+		}
+		for _, remoteErr := range unresolved {
+			remoteErr.Partial = healthyRemotes > 0
+			errs = append(errs, remoteErr)
+		}
 	}
 
 	// Drop phantom updates before reporting: an OCI remote's
@@ -727,29 +809,6 @@ func ListUpdates(ctx context.Context, user bool) ([]UpdateInfo, error) {
 		} else {
 			updates = dropPhantomUpdates(updates, installed)
 		}
-	}
-
-	if len(failed) == 0 {
-		return updates, nil
-	}
-
-	originsOutput, err := readCtx(ctx, originListArgs(user)...)
-	if err != nil {
-		// Without the origins no failed remote can be shown unused.
-		errs := []error{err}
-		for _, remoteErr := range failed {
-			errs = append(errs, remoteErr)
-		}
-		return updates, errors.Join(errs...)
-	}
-	origins := parseOrigins(originsOutput)
-	var errs []error
-	for _, remoteErr := range failed {
-		if !origins[remoteErr.Remote] {
-			log.Printf("flatpak: ignoring %s remote %q, which no installed ref uses: %v", installation, remoteErr.Remote, remoteErr.Err)
-			continue
-		}
-		errs = append(errs, remoteErr)
 	}
 	return updates, errors.Join(errs...)
 }
