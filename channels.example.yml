@@ -15,12 +15,17 @@
 #                                       testing tag, so those hosts show the
 #                                       switch as unavailable)
 #   ghcr.io/projectbluefin/bluefin-lts  lts, stable -> testing; testing -> stable
-#   ghcr.io/projectbluefin/dakota       latest, stable -> testing; testing -> stable
+#   ghcr.io/projectbluefin/dakota       stable -> testing; testing -> stable
+#   ghcr.io/projectbluefin/dakota-nvidia
+#                                       stable -> testing; testing -> stable
 #   ghcr.io/projectbluefin/dakota-gaming
 #                                       stable -> testing; testing -> stable
-#                                       (the gaming image publishes no
-#                                       "latest" tag, so a host on one is
-#                                       recognized as no stream at all)
+#   ghcr.io/projectbluefin/dakota-nvidia-gaming
+#                                       stable -> testing; testing -> stable
+#                                       (no Dakota image publishes "latest",
+#                                       so a host whose runtime descriptor
+#                                       still reads "latest" is recognized
+#                                       as no stream at all)
 #
 # Entries here are overlaid on those. A key that matches a built-in replaces
 # it outright, so an override can remove a mapping as well as add one; any

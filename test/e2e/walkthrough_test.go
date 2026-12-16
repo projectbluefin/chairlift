@@ -330,7 +330,7 @@ func assertBluefinGroupsRendered(t *testing.T, outDir string) {
 	// every row visible, and the channel switch actually switchable.
 	for _, want := range []string{
 		"variant=dakota",
-		"tag=latest",
+		"tag=stable",
 		"channel=stable",
 		"switchable=true",
 		"dx_group=true",
