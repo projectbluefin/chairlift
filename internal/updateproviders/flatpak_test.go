@@ -20,7 +20,7 @@ func brokenRemoteStub(origins string) string {
 case "$1" in
 remotes) [ "$2" = --user ] && printf 'flathub\ntest-center\tno-gpg-verify\n' ;;
 list) case "$*" in *--columns=origin*) printf '` + origins + `' ;; esac ;;
-update) : > "$state" ;;
+update) case "$*" in *--appstream*) exit 0 ;; *) : > "$state" ;; esac ;;
 remote-ls)
 	case "$6" in
 	flathub) [ -e "$state" ] || printf 'Firefox\torg.mozilla.firefox\t131.0\n' ;;
@@ -77,6 +77,112 @@ func TestFlatpakReportsABrokenRemoteInUse(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Check() = %#v, want %#v", got, want)
+	}
+}
+
+// Issue #1067: after the bounded AppStream refresh cannot repair an in-use
+// remote, a partial check names the broken remote instead of lending the
+// failure an unrelated network hint.
+func TestFlatpakWarnsForBrokenRemoteOnEmptyPartialCheck(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+	writeStub(t, "flatpak", `case "$1" in
+remotes)
+	if [ "$2" = --system ]; then printf 'flathub\ntest-center\tno-gpg-verify\n'; fi
+	exit 0 ;;
+list) case "$*" in *--columns=origin*) printf 'test-center\n' ;; esac ;;
+remote-ls) case "$6" in flathub) : ;; *) echo "error: Unable to load summary from remote $6" >&2; exit 1 ;; esac ;;
+*) exit 1 ;;
+esac
+`)
+
+	got, err := NewFlatpak().Check(context.Background())
+	if err != nil {
+		t.Fatalf("Check() error = %v, want the partial empty check reported as a warning", err)
+	}
+	if len(got.Items) != 0 {
+		t.Fatalf("Check() items = %#v, want no invented updates", got.Items)
+	}
+	if !reflect.DeepEqual(got.Warnings, []string{"the test-center remote"}) {
+		t.Fatalf("Check() warnings = %#v, want the broken remote named", got.Warnings)
+	}
+}
+
+// Issue #1067: a broken in-use remote is refreshed before failure is
+// reported; when the refresh repairs its metadata, the recovered update is
+// offered with no warning.
+func TestFlatpakRecoversBrokenInUseRemoteAfterAppstreamRefresh(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+	writeStub(t, "flatpak", `state="${0%/*}/refreshed"
+case "$1" in
+remotes)
+	if [ "$2" = --system ]; then printf 'flathub\ntest-center\tno-gpg-verify\n'; fi
+	exit 0 ;;
+list)
+	case "$*" in
+	*--columns=origin*) printf 'test-center\n' ;;
+	*) printf 'com.brave.Origin\tx86_64\tstable\t1.0\t090909090909\tcurrent\n' ;;
+	esac ;;
+update)
+	case "$*" in
+	*--appstream*--noninteractive*--system*test-center) : > "$state" ;;
+	*) exit 1 ;;
+	esac ;;
+remote-ls)
+	case "$6" in
+	flathub) : ;;
+	test-center)
+		if [ -e "$state" ]; then
+			printf 'Brave Origin\tcom.brave.Origin\t1.1\tbbbbbbbbbbbb\tx86_64\tstable\n'
+		else
+			echo "error: missing refs" >&2
+			exit 1
+		fi ;;
+	*) exit 1 ;;
+	esac ;;
+*) exit 1 ;;
+esac
+`)
+
+	got, err := NewFlatpak().Check(context.Background())
+	if err != nil {
+		t.Fatalf("Check() error = %v, want the refreshed remote recovered", err)
+	}
+	want := updateflow.CheckResult{Items: []updateflow.Item{{
+		ID:               "com.brave.Origin/x86_64/stable",
+		Name:             "Brave Origin",
+		CurrentVersion:   "1.0",
+		AvailableVersion: "1.1",
+		Scope:            "system",
+	}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Check() = %#v, want %#v", got, want)
+	}
+}
+
+func TestFlatpakEmptyPartialCheckWarnsFromDeps(t *testing.T) {
+	provider := newFlatpak(FlatpakDeps{
+		Installed: func() bool { return true },
+		ListUpdates: func(_ context.Context, user bool) ([]flatpak.UpdateInfo, error) {
+			if user {
+				return nil, nil
+			}
+			return nil, &flatpak.RemoteError{
+				Remote:       "flatpark",
+				Installation: "system",
+				Err:          errors.New("missing refs"),
+				Partial:      true,
+			}
+		},
+	})
+
+	got, err := provider.Check(context.Background())
+	if err != nil {
+		t.Fatalf("Check() error = %v, want partial empty check to warn", err)
+	}
+	if len(got.Items) != 0 || !reflect.DeepEqual(got.Warnings, []string{"the flatpark remote"}) {
+		t.Fatalf("Check() = %#v, want only the flatpark warning", got)
 	}
 }
 

@@ -678,8 +678,8 @@ func TestListUpdatesIgnoresABrokenUnusedRemote(t *testing.T) {
 		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --user flathub",
 		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --user test-center",
 		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --user fedora",
-		"list --user --all --columns=application,arch,branch,version,active,options",
 		"list --user --all --columns=origin",
+		"list --user --all --columns=application,arch,branch,version,active,options",
 	}
 	if got := loggedCalls(t, logPath); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ListUpdates ran %q, want %q", got, want)
@@ -716,6 +716,9 @@ func TestListUpdatesReportsABrokenRemoteInUse(t *testing.T) {
 	if remoteErr.Remote != "test-center" || remoteErr.Installation != "user" {
 		t.Fatalf("RemoteError = %+v, want test-center in the user installation", remoteErr)
 	}
+	if !remoteErr.Partial {
+		t.Fatalf("RemoteError = %+v, want a partial failure because flathub and fedora answered", remoteErr)
+	}
 	for _, want := range []string{`"test-center"`, "user installation", "Could not resolve hostname"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not mention %q", err, want)
@@ -728,6 +731,222 @@ func TestListUpdatesReportsABrokenRemoteInUse(t *testing.T) {
 	}
 	if !reflect.DeepEqual(updates, healthyRemoteUpdates) {
 		t.Fatalf("ListUpdates = %#v, want the healthy remotes' updates %#v", updates, healthyRemoteUpdates)
+	}
+}
+
+// A failed in-use remote gets one bounded AppStream refresh and one retry
+// before its failure is reported. The recovered remote's updates are kept.
+func TestListUpdatesRefreshesAppstreamAndRecoversFailedInUseRemote(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "log")
+	source := `#!/bin/sh
+printf '%s\n' "$*" >> "$CHAIRLIFT_FLATPAK_LOG"
+state="${0%/*}/refreshed"
+case "$1" in
+remotes) printf 'flathub\ntest-center\tno-gpg-verify\n' ;;
+list)
+	case "$*" in
+	*--columns=origin*) printf 'test-center\n' ;;
+	*) printf 'com.brave.Origin\tx86_64\tstable\t1.0\t090909090909\tcurrent\n' ;;
+	esac ;;
+update)
+	case "$*" in
+	*--appstream*--noninteractive*--system*test-center) : > "$state" ;;
+	*) exit 1 ;;
+	esac ;;
+remote-ls)
+	case "$6" in
+	flathub) : ;;
+	test-center) if [ -e "$state" ]; then printf 'Brave Origin\tcom.brave.Origin\t1.1\tbbbbbbbbbbbb\tx86_64\tstable\n'; else echo "error: missing refs" >&2; exit 1; fi ;;
+	*) exit 1 ;;
+	esac ;;
+*) exit 1 ;;
+esac
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(dir, "flatpak"), []byte(source), 0o755); err != nil {
+		t.Fatalf("write fake flatpak: %v", err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("CHAIRLIFT_FLATPAK_LOG", logPath)
+
+	got, err := ListUpdates(context.Background(), false)
+	if err != nil {
+		t.Fatalf("ListUpdates error = %v, want the refreshed remote recovered", err)
+	}
+	wantUpdates := []UpdateInfo{{
+		Name: "Brave Origin", ApplicationID: "com.brave.Origin", CurrentVersion: "1.0", NewVersion: "1.1",
+		Commit: "bbbbbbbbbbbb", Arch: "x86_64", Branch: "stable", Installation: "system",
+	}}
+	if !reflect.DeepEqual(got, wantUpdates) {
+		t.Fatalf("ListUpdates = %#v, want %#v", got, wantUpdates)
+	}
+	wantCalls := []string{
+		"remotes --system --columns=name,options",
+		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --system flathub",
+		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --system test-center",
+		"list --system --all --columns=origin",
+		"update --appstream --noninteractive --system test-center",
+		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --system test-center",
+		"list --system --all --columns=application,arch,branch,version,active,options",
+	}
+	if got := loggedCalls(t, logPath); !reflect.DeepEqual(got, wantCalls) {
+		t.Fatalf("ListUpdates ran %q, want %q", got, wantCalls)
+	}
+}
+
+// A failed metadata refresh keeps the original remote failure and does not
+// retry the update query or reach for a system repair.
+func TestListUpdatesKeepsOriginalRemoteFailureWhenAppstreamRefreshFails(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "log")
+	source := `#!/bin/sh
+printf '%s\n' "$*" >> "$CHAIRLIFT_FLATPAK_LOG"
+case "$1" in
+remotes) printf 'test-center\tno-gpg-verify\n' ;;
+remote-ls) echo "error: original remote failure" >&2; exit 1 ;;
+list) printf 'test-center\n' ;;
+update) echo "refresh failed" >&2; exit 1 ;;
+*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "flatpak"), []byte(source), 0o755); err != nil {
+		t.Fatalf("write fake flatpak: %v", err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("CHAIRLIFT_FLATPAK_LOG", logPath)
+
+	_, err := ListUpdates(context.Background(), false)
+	var remoteErr *RemoteError
+	if !errors.As(err, &remoteErr) || remoteErr.Remote != "test-center" {
+		t.Fatalf("ListUpdates error = %v, want the original remote failure", err)
+	}
+	if !strings.Contains(err.Error(), "original remote failure") {
+		t.Fatalf("ListUpdates error = %v, want the original failure preserved", err)
+	}
+	wantCalls := []string{
+		"remotes --system --columns=name,options",
+		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --system test-center",
+		"list --system --all --columns=origin",
+		"update --appstream --noninteractive --system test-center",
+	}
+	if got := loggedCalls(t, logPath); !reflect.DeepEqual(got, wantCalls) {
+		t.Fatalf("ListUpdates ran %q, want %q", got, wantCalls)
+	}
+}
+
+// When the origins cannot be read, no failed remote can be shown unused, so
+// it is still reported and never triggers a metadata refresh mutation.
+func TestListUpdatesReportsABrokenRemoteAndSkipsRefreshWhenOriginsAreUnreadable(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "log")
+	source := `#!/bin/sh
+printf '%s\n' "$*" >> "$CHAIRLIFT_FLATPAK_LOG"
+case "$1" in
+remotes) printf 'test-center\n' ;;
+remote-ls) echo "error: remote failure" >&2; exit 1 ;;
+list) echo "list failed" >&2; exit 1 ;;
+update) echo "must not refresh" >&2; exit 1 ;;
+*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "flatpak"), []byte(source), 0o755); err != nil {
+		t.Fatalf("write fake flatpak: %v", err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("CHAIRLIFT_FLATPAK_LOG", logPath)
+
+	_, err := ListUpdates(context.Background(), false)
+	if err == nil || !strings.Contains(err.Error(), "list failed") {
+		t.Fatalf("ListUpdates error = %v, want the origins failure", err)
+	}
+	for _, call := range loggedCalls(t, logPath) {
+		if strings.HasPrefix(call, "update ") {
+			t.Fatalf("ListUpdates ran %q with unreadable origins; refresh must not run", call)
+		}
+	}
+}
+
+// When every remote in an installation fails, nothing in that scope was
+// checked; the failure is not partial even if an installed ref uses one of
+// the failed remotes.
+func TestListUpdatesMarksAFullyFailedScopeNotPartial(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+	dir := t.TempDir()
+	source := `#!/bin/sh
+case "$1" in
+remotes) printf 'test-center\n' ;;
+remote-ls) echo "error: Could not resolve hostname" >&2; exit 1 ;;
+list) printf 'test-center\n' ;;
+*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "flatpak"), []byte(source), 0o755); err != nil {
+		t.Fatalf("write fake flatpak: %v", err)
+	}
+	t.Setenv("PATH", dir)
+
+	_, err := ListUpdates(context.Background(), false)
+	var remoteErr *RemoteError
+	if !errors.As(err, &remoteErr) || remoteErr.Remote != "test-center" {
+		t.Fatalf("ListUpdates error = %v, want test-center reported", err)
+	}
+	if remoteErr.Partial {
+		t.Fatalf("RemoteError = %+v, want a fully failed scope marked not partial", remoteErr)
+	}
+}
+
+// In dry-run mode, a failed in-use remote must not run `flatpak update
+// --appstream` or treat the dry-run preview as a successful refresh and retry.
+func TestListUpdatesDoesNotRefreshOrRetryInDryRun(t *testing.T) {
+	dryrun.Set(true)
+	t.Cleanup(func() { dryrun.Set(false) })
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "log")
+	source := `#!/bin/sh
+printf '%s\n' "$*" >> "$CHAIRLIFT_FLATPAK_LOG"
+case "$1" in
+remotes) printf 'flathub\ntest-center\tno-gpg-verify\n' ;;
+list)
+	case "$*" in
+	*--columns=origin*) printf 'test-center\n' ;;
+	*) exit 1 ;;
+	esac ;;
+remote-ls)
+	case "$6" in
+	flathub) : ;;
+	test-center) echo "error: missing refs" >&2; exit 1 ;;
+	*) exit 1 ;;
+	esac ;;
+*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "flatpak"), []byte(source), 0o755); err != nil {
+		t.Fatalf("write fake flatpak: %v", err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("CHAIRLIFT_FLATPAK_LOG", logPath)
+
+	_, err := ListUpdates(context.Background(), false)
+	var remoteErr *RemoteError
+	if !errors.As(err, &remoteErr) || remoteErr.Remote != "test-center" || !remoteErr.Partial {
+		t.Fatalf("ListUpdates error = %v, want partial RemoteError for test-center", err)
+	}
+	wantCalls := []string{
+		"remotes --system --columns=name,options",
+		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --system flathub",
+		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --system test-center",
+		"list --system --all --columns=origin",
+	}
+	if got := loggedCalls(t, logPath); !reflect.DeepEqual(got, wantCalls) {
+		t.Fatalf("ListUpdates ran %q, want %q", got, wantCalls)
 	}
 }
 

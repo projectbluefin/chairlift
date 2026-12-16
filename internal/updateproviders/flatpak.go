@@ -46,11 +46,11 @@ func (p *flatpakProvider) Available() bool {
 
 // Check lists both installations. flatpak.ListUpdates queries each remote
 // separately and returns what the healthy remotes reported together with a
-// *flatpak.RemoteError for every in-use remote it could not read. That is a
-// partial check when updates were found: those updates are offered and the
-// unreadable remotes are named in Warnings, so one unreachable remote no
-// longer hides every other application's update behind "Couldn't check".
-// With no updates found, preserve the errors and their actionable failure hints.
+// *flatpak.RemoteError for every in-use remote it could not read. An unreadable
+// remote is a partial check when updates were found or when its installation's
+// other remote answered: found updates are offered and the unreadable remote is
+// named in Warnings. A fully failed installation with no updates anywhere stays
+// an error so its failure hint (for example an offline network) survives.
 // Any other failure — the remote listing itself, the origin listing that
 // decides whether a broken remote is in use, cancellation — means the scope
 // was not checked, and stays an error.
@@ -61,9 +61,6 @@ func (p *flatpakProvider) Check(ctx context.Context) (updateflow.CheckResult, er
 	var items []updateflow.Item
 	items = append(items, flatpakItems(userUpdates)...)
 	items = append(items, flatpakItems(systemUpdates)...)
-	if len(items) == 0 {
-		return updateflow.CheckResult{}, errors.Join(userErr, systemErr)
-	}
 
 	var warnings []string
 	seen := make(map[string]bool)
@@ -76,6 +73,19 @@ func (p *flatpakProvider) Check(ctx context.Context) (updateflow.CheckResult, er
 		if !partial {
 			errs = append(errs, err)
 			continue
+		}
+		if len(items) == 0 {
+			allPartial := true
+			for _, remote := range remotes {
+				if !remote.Partial {
+					allPartial = false
+					break
+				}
+			}
+			if !allPartial {
+				errs = append(errs, err)
+				continue
+			}
 		}
 		for _, remote := range remotes {
 			log.Printf("updates: checking %s: %v", updateflow.Applications, remote)
