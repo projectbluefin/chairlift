@@ -64,7 +64,6 @@ func TestPinCandidateOrderMatchesPublishedSpellings(t *testing.T) {
 		{"ghcr.io/ublue-os/bluefin", "stable-20260922", "20260908", "stable-20260908", []string{"stable-20260908"}},
 		{"ghcr.io/ublue-os/bluefin", "lts-testing.20260720", "20260714", "lts-testing-20260714", []string{"lts-testing-20260714"}},
 		{"ghcr.io/projectbluefin/bluefin-lts", "testing", "20260701", "testing-20260701", []string{"testing-20260701"}},
-		{"ghcr.io/projectbluefin/dakota", "latest", "20260212", "latest.20260212", []string{"latest-20260212", "latest.20260212"}},
 	} {
 		t.Run(tc.ref+":"+tc.booted, func(t *testing.T) {
 			info := imageinfo.Info{Ref: tc.ref, Tag: "ignored", BootedRef: tc.ref + ":" + tc.booted}
@@ -134,6 +133,7 @@ func TestPinRejectsUnrecognizedStateBeforeResolving(t *testing.T) {
 		{"ghcr.io/ublue-os/bluefin", "stable", CommandUnpin, ""},
 		{"ghcr.io/ublue-os/bluefin", "stable", CommandPin, "evil/image"},
 		{"ghcr.io/ublue-os/bluefin", "stable", "other", ""},
+		{"ghcr.io/projectbluefin/dakota", "latest", CommandPin, "20240229"},
 		{"ghcr.io/projectbluefin/dakota-gaming", "latest", CommandPin, "20240229"},
 	} {
 		args, err := PinArgs(context.Background(), imageinfo.Info{Ref: tc.ref, Tag: tc.tag}, Invocation{Command: tc.command, Day: tc.day}, func(context.Context, string, string) (registrytags.Tag, error) {

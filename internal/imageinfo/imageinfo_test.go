@@ -13,6 +13,9 @@ import (
 // Descriptors captured from the three supported images. They are the fixture
 // every variant/channel/target case below is built from, so a change in what
 // ChairLift expects to find on disk shows up in exactly one place.
+// dakotaDescriptor is the baked descriptor before the boot marker/runtime
+// bind mount supplies the real tag: image-tag "latest" is a placeholder,
+// not a published stream.
 const (
 	dakotaDescriptor = `{
 	  "image-name": "dakota",
@@ -249,8 +252,8 @@ func TestGamingImagesAreRecognizedFromTheDescriptor(t *testing.T) {
 			name: "dakota-gaming by flavor and name",
 			info: parseOrFatal(t, `{
 			  "image-name": "dakota-gaming",
-			  "image-tag": "next",
-			  "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota-gaming:next",
+			  "image-tag": "testing",
+			  "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota-gaming:testing",
 			  "image-vendor": "projectbluefin",
 			  "image-flavor": "gaming"
 			}`),
@@ -263,8 +266,8 @@ func TestGamingImagesAreRecognizedFromTheDescriptor(t *testing.T) {
 			name: "dakota-nvidia-gaming",
 			info: parseOrFatal(t, `{
 			  "image-name": "dakota-nvidia-gaming",
-			  "image-tag": "next",
-			  "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota-nvidia-gaming:next",
+			  "image-tag": "testing",
+			  "image-ref": "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota-nvidia-gaming:testing",
 			  "image-vendor": "projectbluefin",
 			  "image-flavor": "gaming"
 			}`),
@@ -274,24 +277,24 @@ func TestGamingImagesAreRecognizedFromTheDescriptor(t *testing.T) {
 			// image-flavor alone is enough: it is the authoritative
 			// signal, and a descriptor may carry a generic image-name.
 			name: "flavor only",
-			info: Info{Name: "os", Ref: "docker://ghcr.io/projectbluefin/dakota:next", Flavor: "gaming"},
+			info: Info{Name: "os", Ref: "docker://ghcr.io/projectbluefin/dakota:testing", Flavor: "gaming"},
 			want: true,
 		},
 		{
 			// And the name alone is enough too, for a descriptor that
 			// omits image-flavor entirely.
 			name: "name suffix only, no flavor",
-			info: Info{Name: "dakota-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-gaming:next"},
+			info: Info{Name: "dakota-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-gaming:testing"},
 			want: true,
 		},
 		{
 			name: "ref suffix only, generic name and no flavor",
-			info: Info{Name: "os", Ref: "docker://ghcr.io/projectbluefin/dakota-gaming:next"},
+			info: Info{Name: "os", Ref: "docker://ghcr.io/projectbluefin/dakota-gaming:testing"},
 			want: true,
 		},
 		{
 			name: "flavor is compared case-insensitively",
-			info: Info{Name: "os", Ref: "docker://ghcr.io/projectbluefin/dakota:next", Flavor: "Gaming"},
+			info: Info{Name: "os", Ref: "docker://ghcr.io/projectbluefin/dakota:testing", Flavor: "Gaming"},
 			want: true,
 		},
 		{
@@ -347,7 +350,7 @@ func TestGamingImagesAreRecognizedFromTheDescriptor(t *testing.T) {
 		},
 		{
 			name: "empty descriptor fields offer the toggle",
-			info: Info{Name: "dakota", Ref: "docker://ghcr.io/projectbluefin/dakota:latest"},
+			info: Info{Name: "dakota", Ref: "docker://ghcr.io/projectbluefin/dakota:stable"},
 			want: false,
 		},
 	}
@@ -575,9 +578,9 @@ func TestAGamingHostResolvesItsRealStream(t *testing.T) {
 }
 
 // The published tag surface of each image, confirmed by GHCR manifest
-// request on 2026-08-17. Every case below is one of those observations, so
-// the table in imageinfo.go cannot drift from the registry without a test
-// failure to explain it.
+// requests on 2026-09-21 and 2026-12-16. Every case below is one of those
+// observations, so the table in imageinfo.go cannot drift from the registry
+// without a test failure to explain it.
 func TestChannelClassifiesRunningTagPerImage(t *testing.T) {
 	tests := []struct {
 		name string
@@ -604,20 +607,24 @@ func TestChannelClassifiesRunningTagPerImage(t *testing.T) {
 		// published for this image at all.
 		{name: "projectbluefin lts has no lts-testing", ref: "ghcr.io/projectbluefin/bluefin-lts", tag: "lts-testing", want: ChannelUnknown},
 
-		{name: "dakota latest", ref: "ghcr.io/projectbluefin/dakota", tag: "latest", want: ChannelStable},
 		{name: "dakota stable", ref: "ghcr.io/projectbluefin/dakota", tag: "stable", want: ChannelStable},
 		{name: "dakota testing", ref: "ghcr.io/projectbluefin/dakota", tag: "testing", want: ChannelTesting},
-		{name: "dakota pinned build", ref: "ghcr.io/projectbluefin/dakota", tag: "latest.20260212", want: ChannelUnknown},
+		{name: "dakota unknown tag is rejected", ref: "ghcr.io/projectbluefin/dakota", tag: "custom-build", want: ChannelUnknown},
+		// No Dakota image publishes "latest"; the baked descriptor tag must
+		// not be classified onto a stream.
+		{name: "dakota unpublished latest is rejected", ref: "ghcr.io/projectbluefin/dakota", tag: "latest", want: ChannelUnknown},
+
+		{name: "dakota nvidia stable", ref: "ghcr.io/projectbluefin/dakota-nvidia", tag: "stable", want: ChannelStable},
+		{name: "dakota nvidia testing", ref: "ghcr.io/projectbluefin/dakota-nvidia", tag: "testing", want: ChannelTesting},
+		{name: "dakota nvidia unpublished latest is rejected", ref: "ghcr.io/projectbluefin/dakota-nvidia", tag: "latest", want: ChannelUnknown},
 
 		{name: "dakota gaming stable", ref: "ghcr.io/projectbluefin/dakota-gaming", tag: "stable", want: ChannelStable},
 		{name: "dakota gaming testing", ref: "ghcr.io/projectbluefin/dakota-gaming", tag: "testing", want: ChannelTesting},
-		// The gaming image publishes no "latest", even though its own
-		// descriptor declares image-tag "latest". Classifying that tag onto
-		// a stream would claim a reference GHCR answers 404 for.
-		{name: "dakota gaming has no latest stream", ref: "ghcr.io/projectbluefin/dakota-gaming", tag: "latest", want: ChannelUnknown},
-		// "next" and "btw" are published but unclassified, so they are not
-		// silently folded into either stream.
-		{name: "dakota gaming next is unclassified", ref: "ghcr.io/projectbluefin/dakota-gaming", tag: "next", want: ChannelUnknown},
+		{name: "dakota gaming unpublished latest is rejected", ref: "ghcr.io/projectbluefin/dakota-gaming", tag: "latest", want: ChannelUnknown},
+
+		{name: "dakota nvidia gaming stable", ref: "ghcr.io/projectbluefin/dakota-nvidia-gaming", tag: "stable", want: ChannelStable},
+		{name: "dakota nvidia gaming testing", ref: "ghcr.io/projectbluefin/dakota-nvidia-gaming", tag: "testing", want: ChannelTesting},
+		{name: "dakota nvidia gaming unpublished latest is rejected", ref: "ghcr.io/projectbluefin/dakota-nvidia-gaming", tag: "latest", want: ChannelUnknown},
 
 		{name: "unknown image", ref: "ghcr.io/someone/custom-bluefin", tag: "latest", want: ChannelUnknown},
 		{name: "no tag", ref: "ghcr.io/projectbluefin/dakota", tag: "", want: ChannelUnknown},
@@ -662,17 +669,25 @@ func TestTargetTagUsesThePerImageTable(t *testing.T) {
 		{name: "projectbluefin testing back to stable", ref: "ghcr.io/projectbluefin/bluefin-lts", tag: "testing", channel: ChannelStable, want: "stable", wantOK: true},
 
 		// ── ghcr.io/projectbluefin/dakota ─────────────────────────────────
-		{name: "dakota latest to testing", ref: "ghcr.io/projectbluefin/dakota", tag: "latest", channel: ChannelTesting, want: "testing", wantOK: true},
 		{name: "dakota stable to testing", ref: "ghcr.io/projectbluefin/dakota", tag: "stable", channel: ChannelTesting, want: "testing", wantOK: true},
 		{name: "dakota testing back to stable", ref: "ghcr.io/projectbluefin/dakota", tag: "testing", channel: ChannelStable, want: "stable", wantOK: true},
+		{name: "dakota latest is not a stream", ref: "ghcr.io/projectbluefin/dakota", tag: "latest", channel: ChannelTesting, wantOK: false},
+
+		// ── ghcr.io/projectbluefin/dakota-nvidia ──────────────────────────
+		{name: "dakota nvidia stable to testing", ref: "ghcr.io/projectbluefin/dakota-nvidia", tag: "stable", channel: ChannelTesting, want: "testing", wantOK: true},
+		{name: "dakota nvidia testing back to stable", ref: "ghcr.io/projectbluefin/dakota-nvidia", tag: "testing", channel: ChannelStable, want: "stable", wantOK: true},
+
+		// ── ghcr.io/projectbluefin/dakota-nvidia-gaming ───────────────────
+		{name: "dakota nvidia gaming stable to testing", ref: "ghcr.io/projectbluefin/dakota-nvidia-gaming", tag: "stable", channel: ChannelTesting, want: "testing", wantOK: true},
+		{name: "dakota nvidia gaming testing back to stable", ref: "ghcr.io/projectbluefin/dakota-nvidia-gaming", tag: "testing", channel: ChannelStable, want: "stable", wantOK: true},
 
 		// ── refusals ──────────────────────────────────────────────────────
 		{name: "already on testing", ref: "ghcr.io/projectbluefin/dakota", tag: "testing", channel: ChannelTesting, wantOK: false},
-		{name: "already on stable", ref: "ghcr.io/projectbluefin/dakota", tag: "latest", channel: ChannelStable, wantOK: false},
-		{name: "pinned build", ref: "ghcr.io/projectbluefin/dakota", tag: "latest.20260212", channel: ChannelTesting, wantOK: false},
+		{name: "already on stable", ref: "ghcr.io/projectbluefin/dakota", tag: "stable", channel: ChannelStable, wantOK: false},
+		{name: "unknown tag", ref: "ghcr.io/projectbluefin/dakota", tag: "custom-build", channel: ChannelTesting, wantOK: false},
 		{name: "unknown image is never guessed", ref: "ghcr.io/someone/custom-bluefin", tag: "stable", channel: ChannelTesting, wantOK: false},
 		{name: "empty tag", ref: "ghcr.io/projectbluefin/dakota", tag: "", channel: ChannelTesting, wantOK: false},
-		{name: "unknown channel", ref: "ghcr.io/projectbluefin/dakota", tag: "latest", channel: ChannelUnknown, wantOK: false},
+		{name: "unknown channel", ref: "ghcr.io/projectbluefin/dakota", tag: "stable", channel: ChannelUnknown, wantOK: false},
 	}
 
 	for _, test := range tests {
@@ -689,6 +704,11 @@ func TestTargetTagUsesThePerImageTable(t *testing.T) {
 }
 
 func TestSwitchTargetBuildsFullReferences(t *testing.T) {
+	// The runtime descriptor mounts the booted stream's real tag; a baked
+	// "latest" descriptor paired with the boot marker resolves the same way.
+	dakotaBooted := parseOrFatal(t, dakotaDescriptor)
+	dakotaBooted.BootedRef = "ghcr.io/projectbluefin/dakota:stable"
+
 	tests := []struct {
 		name    string
 		info    Info
@@ -698,9 +718,42 @@ func TestSwitchTargetBuildsFullReferences(t *testing.T) {
 	}{
 		{
 			name:    "dakota to testing",
-			info:    parseOrFatal(t, dakotaDescriptor),
+			info:    dakotaBooted,
 			channel: ChannelTesting,
 			want:    "ghcr.io/projectbluefin/dakota:testing",
+			wantOK:  true,
+		},
+		{
+			// The descriptor alone bakes "latest", which is not published;
+			// without the boot marker the host is on no stream.
+			name:    "dakota baked latest without a boot marker",
+			info:    parseOrFatal(t, dakotaDescriptor),
+			channel: ChannelTesting,
+			wantOK:  false,
+		},
+		{
+			name: "dakota nvidia to testing",
+			info: Info{
+				Name: "dakota-nvidia",
+				Tag:  "stable",
+				Ref:  "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota-nvidia",
+			},
+			channel: ChannelTesting,
+			want:    "ghcr.io/projectbluefin/dakota-nvidia:testing",
+			wantOK:  true,
+		},
+		{
+			// Issue #1062: leaving testing on the NVIDIA gaming image must
+			// land on its own stable tag, not the standard image's.
+			name: "dakota nvidia gaming back to stable",
+			info: Info{
+				Name:   "dakota-nvidia-gaming",
+				Flavor: "gaming",
+				Tag:    "testing",
+				Ref:    "ostree-image-signed:docker://ghcr.io/projectbluefin/dakota-nvidia-gaming",
+			},
+			channel: ChannelStable,
+			want:    "ghcr.io/projectbluefin/dakota-nvidia-gaming:stable",
 			wantOK:  true,
 		},
 		{
@@ -775,13 +828,13 @@ func TestSwitchTargetBuildsFullReferences(t *testing.T) {
 		},
 		{
 			name:    "ref without a registry path",
-			info:    Info{Name: "dakota", Tag: "latest", Ref: "dakota"},
+			info:    Info{Name: "dakota", Tag: "stable", Ref: "dakota"},
 			channel: ChannelTesting,
 			wantOK:  false,
 		},
 		{
 			name:    "no ref at all",
-			info:    Info{Name: "dakota", Tag: "latest"},
+			info:    Info{Name: "dakota", Tag: "stable"},
 			channel: ChannelTesting,
 			wantOK:  false,
 		},

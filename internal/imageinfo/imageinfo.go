@@ -136,14 +136,8 @@ type imageChannels struct {
 //	ghcr.io/projectbluefin/bluefin-lts:stable       200
 //	ghcr.io/projectbluefin/bluefin-lts:testing      200
 //	ghcr.io/projectbluefin/bluefin-lts:lts-testing  404  <- bluefinctl targets this
-//	ghcr.io/projectbluefin/dakota:latest            200
-//	ghcr.io/projectbluefin/dakota:stable            200
-//	ghcr.io/projectbluefin/dakota:testing           200
 //
-// Every tag above was re-probed on 2026-09-21, and the dakota family was
-// extended, because the alpha's own host runs
-// ghcr.io/projectbluefin/dakota-gaming — a separately published image that
-// no entry covered, so a gaming host was offered no channel switch at all:
+// Every tag above was re-probed on 2026-09-21:
 //
 //	ghcr.io/ublue-os/bluefin:latest                      200
 //	ghcr.io/ublue-os/bluefin:stable                      200
@@ -170,52 +164,30 @@ type imageChannels struct {
 //	ghcr.io/projectbluefin/bluefin-lts:stable            200
 //	ghcr.io/projectbluefin/bluefin-lts:testing           200
 //	ghcr.io/projectbluefin/bluefin-lts:lts-testing       404
-//	ghcr.io/projectbluefin/dakota:latest                 200
-//	ghcr.io/projectbluefin/dakota:stable                 200
-//	ghcr.io/projectbluefin/dakota:testing                200
-//	ghcr.io/projectbluefin/dakota:next                   200
-//	ghcr.io/projectbluefin/dakota:btw                    200
-//	ghcr.io/projectbluefin/dakota:beta                   404
-//	ghcr.io/projectbluefin/dakota-nvidia:latest          404  <- was 200 on 2026-08-17
-//	ghcr.io/projectbluefin/dakota-nvidia:stable          200
-//	ghcr.io/projectbluefin/dakota-nvidia:testing         200
-//	ghcr.io/projectbluefin/dakota-nvidia:next            200
-//	ghcr.io/projectbluefin/dakota-nvidia:btw             200
-//	ghcr.io/projectbluefin/dakota-gaming:latest          404  <- the descriptor's own tag
-//	ghcr.io/projectbluefin/dakota-gaming:stable          200
-//	ghcr.io/projectbluefin/dakota-gaming:testing         200
-//	ghcr.io/projectbluefin/dakota-gaming:next            200
-//	ghcr.io/projectbluefin/dakota-gaming:btw             200
-//	ghcr.io/projectbluefin/dakota-nvidia-gaming:latest   404
-//	ghcr.io/projectbluefin/dakota-nvidia-gaming:stable   200
-//	ghcr.io/projectbluefin/dakota-nvidia-gaming:testing  200
-//	ghcr.io/projectbluefin/dakota-nvidia-gaming:next     200
-//	ghcr.io/projectbluefin/dakota-nvidia-gaming:btw      200
 //
-// Three results from that pass are load-bearing rather than trivia.
+// Dakota entries were probed on 2026-12-16. projectbluefin/dakota's
+// .github/image-variants.json declares exactly four images: dakota,
+// dakota-nvidia, dakota-gaming, and dakota-nvidia-gaming. Each publishes
+// stable and testing; no Dakota image publishes latest, next, or btw, and
+// historical dated tags are not part of the matrix. dakota-dx and
+// dakota-nvidia-open do not exist.
+//
+// Two results from the 2026-09-21 pass are load-bearing rather than trivia.
 //
 // "beta" is retired. It was 200 on 2026-08-17 and is 404 now, so it is gone
 // from the bluefin entry below and from the driver table in variants.go —
 // bluefin-nvidia:beta still resolves, but with no base image to return to
 // it is a one-way trip and must not be offered.
 //
-// "next" and "btw" are the same image, not two streams: they resolved to
-// one digest on every dakota repository probed, and projectbluefin/dakota's
-// publish.yml pushes :btw as an alias immediately after :next, for builds
-// of the `next` branch only ("rolling GNOME master / bleeding edge"). That
-// makes them a third stream below testing, not a stable or testing
-// counterpart of anything, so neither is classified here — a guess in
-// either direction would be the tag-keyed-map mistake in another form.
-//
-// The gaming images publish no "latest", yet this machine's
-// /usr/share/ublue-os/image-info.json declares image-tag "latest" for
-// ghcr.io/projectbluefin/dakota-gaming — a tag GHCR answered 404 for on
-// 2026-09-21. That is not a table problem and must not be papered over by
+// No Dakota image publishes "latest", yet the baked
+// /usr/share/ublue-os/image-info.json declares image-tag "latest" for every
+// one of them. That is not a table problem and must not be papered over by
 // listing a dead tag. It is a Dakota build property: promotion retags an
 // existing digest instead of rebuilding, so every Dakota image bakes
 // "latest" whatever stream it ships on, which projectbluefin/dakota states
 // in elements/bluefin/common.bst. The machine's real stream comes from the
-// boot-time marker instead — see EffectiveTag and BootedImagePath.
+// boot-time marker (and the bind-mounted runtime descriptor) instead — see
+// EffectiveTag and BootedImagePath.
 //
 // Do not collapse this back into a single tag-keyed map: a wrong target is
 // not a cosmetic bug, it is a failed `bootc switch` on someone's OS.
@@ -259,20 +231,31 @@ var imageChannelMap = map[string]imageChannels{
 		// state ChairLift has no place to store.
 		toStable: map[string]string{"testing": "stable"},
 	},
+	// The Dakota images are four separately published repositories, one per
+	// variant. Each publishes only "stable" and "testing" as the two-way
+	// pair. Each row is keyed on its own image name
+	// because a channel switch preserves the variant by changing only the
+	// tag on the running clean ref; a host matched no row before and was
+	// offered no switch at all.
 	"ghcr.io/projectbluefin/dakota": {
-		stableTags:  []string{"latest", "stable"},
+		stableTags:  []string{"stable"},
 		testingTags: []string{"testing"},
-		toTesting: map[string]string{
-			"latest": "testing",
-			"stable": "testing",
-		},
-		toStable: map[string]string{"testing": "stable"},
+		toTesting:   map[string]string{"stable": "testing"},
+		toStable:    map[string]string{"testing": "stable"},
 	},
-	// The gaming flavour is a separate published image, not a tag of the
-	// base one, and its name does not reduce to "dakota" — so without its
-	// own row a gaming host matched no entry and was offered no switch.
-	// It publishes "stable" and "testing" but no "latest".
+	"ghcr.io/projectbluefin/dakota-nvidia": {
+		stableTags:  []string{"stable"},
+		testingTags: []string{"testing"},
+		toTesting:   map[string]string{"stable": "testing"},
+		toStable:    map[string]string{"testing": "stable"},
+	},
 	"ghcr.io/projectbluefin/dakota-gaming": {
+		stableTags:  []string{"stable"},
+		testingTags: []string{"testing"},
+		toTesting:   map[string]string{"stable": "testing"},
+		toStable:    map[string]string{"testing": "stable"},
+	},
+	"ghcr.io/projectbluefin/dakota-nvidia-gaming": {
 		stableTags:  []string{"stable"},
 		testingTags: []string{"testing"},
 		toTesting:   map[string]string{"stable": "testing"},

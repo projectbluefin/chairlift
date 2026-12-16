@@ -15,11 +15,11 @@ CALLS_LOG = "tool-calls.log"
 # Like the unprivileged OSTree reader, this status can name the previous
 # version without a release date.
 BOOTC_STATUS_WITH_ROLLBACK = {
-    "spec": {"image": {"image": "ghcr.io/projectbluefin/dakota:latest", "transport": "registry"}},
+    "spec": {"image": {"image": "ghcr.io/projectbluefin/dakota:stable", "transport": "registry"}},
     "status": {
         "booted": {
             "image": {
-                "image": {"image": "ghcr.io/projectbluefin/dakota:latest", "transport": "registry"},
+                "image": {"image": "ghcr.io/projectbluefin/dakota:stable", "transport": "registry"},
                 "version": "44.20260920",
                 "timestamp": "2026-09-20T06:00:00Z",
                 "imageDigest": "sha256:" + "b" * 64,
@@ -29,7 +29,7 @@ BOOTC_STATUS_WITH_ROLLBACK = {
         "staged": None,
         "rollback": {
             "image": {
-                "image": {"image": "ghcr.io/projectbluefin/dakota:latest", "transport": "registry"},
+                "image": {"image": "ghcr.io/projectbluefin/dakota:stable", "transport": "registry"},
                 "version": "44.20260913",
                 "imageDigest": "sha256:" + "a" * 64,
             },
@@ -56,7 +56,7 @@ def _fake_bootc(context, status):
         + f"""
 case "$1" in
   status) cat "{path}" ;;
-  upgrade) echo "No changes in: ghcr.io/projectbluefin/dakota:latest" ;;
+  upgrade) echo "No changes in: ghcr.io/projectbluefin/dakota:stable" ;;
 esac
 exit 0
 """,

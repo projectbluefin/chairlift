@@ -73,14 +73,14 @@ func TestGamingSwitchDerivesEnforcedImageWithoutRestart(t *testing.T) {
 			want:    "ghcr.io/projectbluefin/dakota-nvidia-gaming:testing",
 		},
 		{
-			name: "disable standard next",
-			info: imageinfo.Info{Name: "dakota-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-gaming:next", Tag: "next", Flavor: "gaming"},
-			want: "ghcr.io/projectbluefin/dakota:next",
+			name: "disable standard testing",
+			info: imageinfo.Info{Name: "dakota-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-gaming:testing", Tag: "testing", Flavor: "gaming"},
+			want: "ghcr.io/projectbluefin/dakota:testing",
 		},
 		{
-			name: "disable nvidia btw",
-			info: imageinfo.Info{Name: "dakota-nvidia-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-nvidia-gaming:btw", Tag: "btw", Flavor: "gaming"},
-			want: "ghcr.io/projectbluefin/dakota-nvidia:btw",
+			name: "disable nvidia stable",
+			info: imageinfo.Info{Name: "dakota-nvidia-gaming", Ref: "docker://ghcr.io/projectbluefin/dakota-nvidia-gaming:stable", Tag: "stable", Flavor: "gaming"},
+			want: "ghcr.io/projectbluefin/dakota-nvidia:stable",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
