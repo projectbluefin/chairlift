@@ -69,6 +69,62 @@ func TestBatchedFlatpakInstallWithNoIDsRunsNoCommand(t *testing.T) {
 	}
 }
 
+// A Brewfile entry that names an image remote installs from that remote, in
+// one system transaction, instead of from Flathub.
+func TestBatchedRemoteFlatpakInstallUsesTheNamedRemote(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+
+	capture := installCapturingFlatpak(t, "exit 0")
+	if err := InstallManyRemote("flatpark", []string{"org.tunaos.compass", "com.example.Other"}); err != nil {
+		t.Fatalf("InstallManyRemote returned error: %v", err)
+	}
+	want := []string{"install", "-y", "--system", "flatpark", "org.tunaos.compass", "com.example.Other"}
+	if got := capturedFlatpakArgs(t, capture); !reflect.DeepEqual(got, want) {
+		t.Fatalf("flatpak arguments = %v, want %v", got, want)
+	}
+}
+
+// An empty list for a remote must never reach flatpak, as with InstallMany.
+func TestBatchedRemoteFlatpakInstallWithNoIDsRunsNoCommand(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+
+	capture := installCapturingFlatpak(t, "exit 0")
+	if err := InstallManyRemote("flatpark", nil); err != nil {
+		t.Fatalf("InstallManyRemote returned error: %v", err)
+	}
+	if _, err := os.Stat(capture); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("InstallManyRemote(nil) ran flatpak: %s exists", capture)
+	}
+}
+
+// A failed install from a named remote is an error the bundle install
+// stops on, not a silent success.
+func TestBatchedRemoteFlatpakInstallReportsFailure(t *testing.T) {
+	dryrun.Set(false)
+	t.Cleanup(func() { dryrun.Set(false) })
+
+	installCapturingFlatpak(t, "echo 'error: No remote refs found' >&2\nexit 1")
+	if err := InstallManyRemote("flatpark", []string{"org.tunaos.compass"}); err == nil {
+		t.Fatal("InstallManyRemote must fail when flatpak fails")
+	}
+}
+
+// In dry-run the named-remote install is previewed, never executed.
+func TestBatchedRemoteFlatpakInstallHonoursDryRun(t *testing.T) {
+	dryrun.Set(true)
+	t.Cleanup(func() { dryrun.Set(false) })
+
+	capture := installCapturingFlatpak(t, "exit 0")
+	if err := InstallManyRemote("flatpark", []string{"org.tunaos.compass"}); err != nil {
+		t.Fatalf("InstallManyRemote returned error in dry-run: %v", err)
+	}
+	if _, err := os.Stat(capture); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry-run InstallManyRemote ran flatpak: %s exists", capture)
+	}
+}
+
 // The origin listing asks for the two columns it needs and nothing else.
 func TestListInstalledOriginsUsesTheBundleQuery(t *testing.T) {
 	dryrun.Set(false)
