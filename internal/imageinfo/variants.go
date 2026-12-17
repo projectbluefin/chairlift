@@ -114,7 +114,9 @@ var imageDriverMap = map[string][]driverStreams{
 		{driver: DriverNVIDIAOpen, streams: []string{"latest", "stable", "stable-daily"}},
 	},
 	"ghcr.io/projectbluefin/dakota": {
-		// Only the currently published streams: no latest, next, or btw.
+		// Active streams only: no "latest" (404 on 2026-12-16), and "next"/
+		// "btw" still resolve (200) but are frozen at 2026-10-04 digests and
+		// deliberately not offered; see imageChannelMap.
 		{driver: DriverStandard, streams: []string{"stable", "testing"}},
 		{driver: DriverNVIDIA, streams: []string{"stable", "testing"}},
 	},
