@@ -167,10 +167,12 @@ type imageChannels struct {
 //
 // Dakota entries were probed on 2026-12-16. projectbluefin/dakota's
 // .github/image-variants.json declares exactly four images: dakota,
-// dakota-nvidia, dakota-gaming, and dakota-nvidia-gaming. Each publishes
-// stable and testing; no Dakota image publishes latest, next, or btw, and
-// historical dated tags are not part of the matrix. dakota-dx and
-// dakota-nvidia-open do not exist.
+// dakota-nvidia, dakota-gaming, and dakota-nvidia-gaming. Each actively
+// publishes stable and testing; no Dakota image publishes latest (404 on all
+// four), while next and btw still resolve (200 on all four) but have been
+// frozen since 2026-10-04 (outside image-variants.json), so they are
+// deliberately not offered. Historical dated tags are not part of the
+// matrix. dakota-dx and dakota-nvidia-open do not exist.
 //
 // Two results from the 2026-09-21 pass are load-bearing rather than trivia.
 //
