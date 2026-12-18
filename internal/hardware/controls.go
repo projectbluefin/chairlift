@@ -33,6 +33,9 @@ const (
 	CaskROGControlCenter      = "ublue-os/tap/rog-control-center-linux"
 	CaskROGControlCenterToken = "rog-control-center-linux"
 
+	// legacyCaskASUSCtlToken is the pre-ADR-0027 daemon cask; only cleaned up, never installed.
+	legacyCaskASUSCtlToken = "asusctl-linux"
+
 	// CaskFrameworkTool is the Framework System CLI tool cask.
 	CaskFrameworkTool      = "ublue-os/tap/framework-tool"
 	CaskFrameworkToolToken = "framework-tool"
@@ -57,6 +60,7 @@ const (
 type ASUSState struct {
 	CtlInstalled       bool
 	GUIInstalled       bool
+	LegacyCtlCask      bool
 	ServiceUnitPresent bool
 	ServiceEnabled     bool
 	ServiceActive      bool
@@ -85,7 +89,7 @@ func (s ASUSState) CanEnable() bool {
 
 // CanDisable reports whether ASUS controls can be disabled from this host.
 func (s ASUSState) CanDisable() bool {
-	if !s.CtlInstalled && !s.GUIInstalled && !s.ServiceActive && !s.ServiceEnabled {
+	if !s.CtlInstalled && !s.GUIInstalled && !s.ServiceActive && !s.ServiceEnabled && !s.LegacyCtlCask {
 		return false
 	}
 	if (s.ServiceActive || s.ServiceEnabled) && !s.HelperSupported {
@@ -121,7 +125,7 @@ func (s FrameworkState) AnyEnabled(info Info) bool {
 // preserving known package installation flags when InventoryErr is non-nil.
 func MergeASUS(prev, next ASUSState) ASUSState {
 	if next.InventoryErr != nil {
-		next.CtlInstalled, next.GUIInstalled = prev.CtlInstalled, prev.GUIInstalled
+		next.CtlInstalled, next.GUIInstalled, next.LegacyCtlCask = prev.CtlInstalled, prev.GUIInstalled, prev.LegacyCtlCask
 	}
 	return next
 }
@@ -168,6 +172,7 @@ type oemDeps struct {
 	trustCask            func(string) error
 	installCask          func(string, bool) error
 	uninstallCask        func(string, bool) error
+	removeLegacyASUSCask func(string) error
 	setASUSService       func(context.Context, bool) error
 	asusServiceSupported func() bool
 	brewAvailable        func() bool
@@ -210,6 +215,7 @@ func defaultDeps() oemDeps {
 		uninstallCask: func(name string, isCask bool) error {
 			return homebrew.Uninstall(name, isCask)
 		},
+		removeLegacyASUSCask: removeLegacyASUSCaskRecord,
 		setASUSService:       ublue.SetASUSService,
 		asusServiceSupported: ublue.ASUSServiceSupported,
 		brewAvailable: func() bool {
@@ -298,6 +304,9 @@ func observeASUS(ctx context.Context, d oemDeps) ASUSState {
 			for _, c := range casks {
 				if c.Name == CaskROGControlCenterToken {
 					state.GUIInstalled = true
+				}
+				if c.Name == legacyCaskASUSCtlToken {
+					state.LegacyCtlCask = true
 				}
 			}
 		} else {
@@ -473,10 +482,21 @@ func disableASUSControls(ctx context.Context, d oemDeps, onProgress func(string)
 	if state.InventoryErr != nil && !dryrun.Enabled() {
 		return fmt.Errorf("checking installed ASUS packages: %w", state.InventoryErr)
 	}
-	if state.ServiceActive || state.ServiceEnabled || state.ServiceUnitPresent || state.CtlInstalled || dryrun.Enabled() {
+	if state.ServiceActive || state.ServiceEnabled || state.ServiceUnitPresent || state.CtlInstalled || state.LegacyCtlCask || dryrun.Enabled() {
 		report("Stopping and removing ASUS system services…")
 		if err := d.setASUSService(ctx, false); err != nil {
 			return err
+		}
+	}
+
+	if state.LegacyCtlCask {
+		report("Removing legacy asusctl-linux Homebrew record…")
+		removeFn := d.removeLegacyASUSCask
+		if removeFn == nil {
+			removeFn = removeLegacyASUSCaskRecord
+		}
+		if err := removeFn(d.brewPrefix); err != nil {
+			log.Printf("hardware: legacy %s cask still recorded; remove %s: %v", legacyCaskASUSCtlToken, filepath.Join(d.brewPrefix, "Caskroom", legacyCaskASUSCtlToken), err)
 		}
 	}
 
@@ -943,4 +963,54 @@ func compareVersionStrings(a, b string) int {
 		}
 	}
 	return 0
+}
+
+var legacyASUSCaskBinaries = []string{"asusctl", "asusd", "asus-shutdown"}
+
+// removeLegacyASUSCaskRecord removes the pre-ADR-0027 asusctl-linux Caskroom
+// directory and any Caskroom-owned bin symlinks directly. Running
+// `brew uninstall --cask` (even with --force) executes the cask's
+// uninstall_preflight_steps under sudo, which fails without a TTY or askpass.
+func removeLegacyASUSCaskRecord(brewPrefix string) error {
+	if brewPrefix == "" {
+		return nil
+	}
+	caskroomDir := filepath.Join(brewPrefix, "Caskroom", legacyCaskASUSCtlToken)
+	if dryrun.Enabled() {
+		log.Printf("[DRY-RUN] would remove legacy %s Homebrew Caskroom record at %s", legacyCaskASUSCtlToken, caskroomDir)
+		return nil
+	}
+
+	binDir := filepath.Join(brewPrefix, "bin")
+	caskroomPrefix := filepath.ToSlash(filepath.Clean(caskroomDir)) + "/"
+	for _, binName := range legacyASUSCaskBinaries {
+		linkPath := filepath.Join(binDir, binName)
+		target, err := os.Readlink(linkPath)
+		if err != nil {
+			continue
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(binDir, target)
+		}
+		if strings.HasPrefix(filepath.ToSlash(filepath.Clean(target)), caskroomPrefix) {
+			if err := os.Remove(linkPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("removing legacy %s symlink %s: %w", legacyCaskASUSCtlToken, linkPath, err)
+			}
+		}
+	}
+
+	info, err := os.Lstat(caskroomDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("checking %s: %w", caskroomDir, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("refusing to remove non-directory %s", caskroomDir)
+	}
+	if err := os.RemoveAll(caskroomDir); err != nil {
+		return fmt.Errorf("removing %s: %w", caskroomDir, err)
+	}
+	return nil
 }

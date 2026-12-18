@@ -601,3 +601,151 @@ func TestMergeStatesPreservesPackagesOnInventoryErr(t *testing.T) {
 		t.Fatalf("MergeFramework without InventoryErr = %+v", clearedFW)
 	}
 }
+
+func TestDisableASUSControlsRemovesLegacyASUSCaskRecord(t *testing.T) {
+	dryrun.Set(false)
+	brewPrefix := t.TempDir()
+	caskVerDir := filepath.Join(brewPrefix, "Caskroom", legacyCaskASUSCtlToken, "6.5.0,4", "asusctl", "usr", "bin")
+	if err := os.MkdirAll(caskVerDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, binName := range legacyASUSCaskBinaries {
+		if err := os.WriteFile(filepath.Join(caskVerDir, binName), []byte("bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	metaDir := filepath.Join(brewPrefix, "Caskroom", legacyCaskASUSCtlToken, ".metadata", "6.5.0,4", "20260101", "Casks")
+	if err := os.MkdirAll(metaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(metaDir, "asusctl-linux.rb"), []byte("cask 'asusctl-linux'"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	binDir := filepath.Join(brewPrefix, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../Caskroom/asusctl-linux/6.5.0,4/asusctl/usr/bin/asusctl", filepath.Join(binDir, "asusctl")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(caskVerDir, "asusd"), filepath.Join(binDir, "asusd")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/usr/local/bin/other", filepath.Join(binDir, "asus-shutdown")); err != nil {
+		t.Fatal(err)
+	}
+
+	var steps []string
+	d := oemDeps{
+		brewPrefix:           brewPrefix,
+		brewAvailable:        func() bool { return true },
+		asusServiceSupported: func() bool { return true },
+		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
+		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks: func() ([]homebrew.Package, error) {
+			return []homebrew.Package{{Name: legacyCaskASUSCtlToken}}, nil
+		},
+		command: func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
+		readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
+			return devmenu.MenuIconState{Available: true, Default: "ublue-logo-symbolic", Current: "ublue-logo-symbolic"}, nil
+		},
+		uninstallCask: func(name string, _ bool) error {
+			steps = append(steps, "uninstall:"+name)
+			return nil
+		},
+		setASUSService: func(_ context.Context, enabled bool) error {
+			if enabled {
+				steps = append(steps, "service:enable")
+			} else {
+				steps = append(steps, "service:disable")
+			}
+			return nil
+		},
+		setOEMMenuIcon: func(_ context.Context, info Info, enabled, _ bool) (bool, error) {
+			steps = append(steps, "logo:off:"+info.LogoIconName())
+			return true, nil
+		},
+	}
+
+	observed := observeASUS(context.Background(), d)
+	if !observed.LegacyCtlCask {
+		t.Fatalf("expected LegacyCtlCask=true, got %+v", observed)
+	}
+	if !observed.CanDisable() {
+		t.Fatalf("expected CanDisable()=true when LegacyCtlCask=true, got %+v", observed)
+	}
+
+	if err := disableASUSControls(context.Background(), d, nil); err != nil {
+		t.Fatalf("disableASUSControls: %v", err)
+	}
+
+	wantSteps := []string{
+		"service:disable",
+		"logo:off:asus-rog-symbolic",
+	}
+	if !reflect.DeepEqual(steps, wantSteps) {
+		t.Fatalf("disable steps = %v, want %v", steps, wantSteps)
+	}
+
+	if _, err := os.Lstat(filepath.Join(brewPrefix, "Caskroom", legacyCaskASUSCtlToken)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected Caskroom/asusctl-linux removed, lstat err = %v", err)
+	}
+	for _, removed := range []string{"asusctl", "asusd"} {
+		if _, err := os.Lstat(filepath.Join(binDir, removed)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("expected symlink %s removed, lstat err = %v", removed, err)
+		}
+	}
+	if target, err := os.Readlink(filepath.Join(binDir, "asus-shutdown")); err != nil || target != "/usr/local/bin/other" {
+		t.Fatalf("expected unrelated bin/asus-shutdown preserved, readlink = (%q, %v)", target, err)
+	}
+}
+
+func TestDisableASUSControlsLegacyCaskRemovalFailureIsNonFatal(t *testing.T) {
+	dryrun.Set(false)
+	brewPrefix := t.TempDir()
+	realTarget := filepath.Join(t.TempDir(), "keep-me")
+	if err := os.MkdirAll(realTarget, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(realTarget, "marker"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	caskroomParent := filepath.Join(brewPrefix, "Caskroom")
+	if err := os.MkdirAll(caskroomParent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realTarget, filepath.Join(caskroomParent, legacyCaskASUSCtlToken)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := removeLegacyASUSCaskRecord(brewPrefix); err == nil {
+		t.Fatal("expected removeLegacyASUSCaskRecord to refuse removing a symlinked Caskroom directory")
+	}
+	if _, err := os.Stat(filepath.Join(realTarget, "marker")); err != nil {
+		t.Fatalf("expected symlink target contents preserved, stat err = %v", err)
+	}
+
+	d := oemDeps{
+		brewPrefix:           brewPrefix,
+		brewAvailable:        func() bool { return true },
+		asusServiceSupported: func() bool { return true },
+		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
+		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks: func() ([]homebrew.Package, error) {
+			return []homebrew.Package{{Name: legacyCaskASUSCtlToken}}, nil
+		},
+		command: func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
+		readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
+			return devmenu.MenuIconState{Available: true, Default: "ublue-logo-symbolic", Current: "ublue-logo-symbolic"}, nil
+		},
+		removeLegacyASUSCask: func(string) error {
+			return errors.New("permission denied")
+		},
+		setASUSService: func(context.Context, bool) error { return nil },
+		setOEMMenuIcon: func(context.Context, Info, bool, bool) (bool, error) { return true, nil },
+	}
+	if err := disableASUSControls(context.Background(), d, nil); err != nil {
+		t.Fatalf("expected disableASUSControls to succeed when legacy cask cleanup fails, got %v", err)
+	}
+}
