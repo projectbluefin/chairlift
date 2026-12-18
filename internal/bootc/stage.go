@@ -2,6 +2,9 @@ package bootc
 
 import (
 	"context"
+	"errors"
+	"strings"
+	"time"
 
 	"github.com/projectbluefin/chairlift/internal/pkexec"
 	"github.com/projectbluefin/chairlift/internal/stageexec"
@@ -49,10 +52,78 @@ func StageUpdate(ctx context.Context, progressCh chan<- ProgressEvent) error {
 	})
 }
 
+// stageRetryDelays bounds automatic retries for transient network failures
+// during update staging (2 retries = 3 total attempts, 7s total backoff).
+var stageRetryDelays = []time.Duration{2 * time.Second, 5 * time.Second}
+
+var transientNetworkPhrases = []string{
+	"network is unreachable",
+	"network is down",
+	"no route to host",
+	"temporary failure in name resolution",
+	"could not resolve",
+	"name or service not known",
+	"no such host",
+	"failed to lookup address",
+	"dns error",
+	"connection refused",
+	"connection timed out",
+	"connection reset",
+	"i/o timeout",
+	"tls handshake timeout",
+	"unexpected eof",
+}
+
+func isTransientNetworkError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || pkexec.IsAuthDismissed(err) {
+		return false
+	}
+	var notFound *NotFoundError
+	if errors.As(err, &notFound) {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, phrase := range transientNetworkPhrases {
+		if strings.Contains(msg, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+func sleepContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return stageContextError(ctx.Err())
+	}
+}
+
+func stageContextError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return &Error{Message: "Update staging timed out", Err: context.DeadlineExceeded}
+	}
+	return &Error{Message: "Update staging was canceled", Err: context.Canceled}
+}
+
 func stageUpdate(ctx context.Context, progressCh chan<- ProgressEvent, stage func(context.Context, chan<- ProgressEvent) error) error {
+	return stageUpdateWithRetry(ctx, progressCh, stage, stageRetryDelays, sleepContext)
+}
+
+func stageUpdateWithRetry(
+	ctx context.Context,
+	progressCh chan<- ProgressEvent,
+	stage func(context.Context, chan<- ProgressEvent) error,
+	delays []time.Duration,
+	wait func(context.Context, time.Duration) error,
+) error {
+	defer close(progressCh)
+
 	if status, err := readComposefsStatus(hostRoot); err == nil {
 		if update, err := checkFromRegistry(ctx, status, registryTag); err == nil && !update.Available {
-			defer close(progressCh)
 			select {
 			case progressCh <- ProgressEvent{Type: EventComplete, Message: "Already up to date"}:
 				return nil
@@ -61,5 +132,42 @@ func stageUpdate(ctx context.Context, progressCh chan<- ProgressEvent, stage fun
 			}
 		}
 	}
-	return stage(ctx, progressCh)
+
+	for attempt := 0; ; attempt++ {
+		attemptCh := make(chan ProgressEvent)
+		done := make(chan error, 1)
+		go func() {
+			done <- stage(ctx, attemptCh)
+		}()
+
+		for event := range attemptCh {
+			select {
+			case progressCh <- event:
+			case <-ctx.Done():
+				for range attemptCh {
+				}
+				err := <-done
+				_ = err
+				return stageContextError(ctx.Err())
+			}
+		}
+
+		err := <-done
+		if err == nil {
+			return nil
+		}
+		if attempt >= len(delays) || !isTransientNetworkError(err) || ctx.Err() != nil {
+			return err
+		}
+
+		select {
+		case progressCh <- ProgressEvent{Type: EventMessage, Message: "Connection failed, retrying…"}:
+		case <-ctx.Done():
+			return stageContextError(ctx.Err())
+		}
+
+		if waitErr := wait(ctx, delays[attempt]); waitErr != nil {
+			return waitErr
+		}
+	}
 }
