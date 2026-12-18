@@ -401,6 +401,12 @@ func TestApplyASUSService(t *testing.T) {
 		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [enable --now asusd.service]") {
 			t.Fatalf("unexpected dry-run stdout: %q", out.String())
 		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [kill --signal=SIGKILL asus-shutdown.service asusd.service]") {
+			t.Fatalf("enable dry-run omitted service reap: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [reset-failed asus-shutdown.service asusd.service]") {
+			t.Fatalf("enable dry-run omitted failed-state reset: %q", out.String())
+		}
 	})
 
 	t.Run("enable installs, reloads systemd, applies SELinux, validates, and starts", func(t *testing.T) {
@@ -441,6 +447,7 @@ func TestApplyASUSService(t *testing.T) {
 		want := []string{
 			"install",
 			"/usr/bin/systemctl daemon-reload",
+			"/usr/bin/systemctl kill --signal=SIGKILL asus-shutdown.service asusd.service",
 			"/usr/bin/systemctl reset-failed asus-shutdown.service asusd.service",
 			"/usr/sbin/semanage fcontext -a -t bin_t /opt/ublue-asusctl/bin(/.*)?",
 			"/usr/sbin/restorecon -RF /opt/ublue-asusctl /etc/systemd/system/asusd.service /etc/systemd/system/asus-shutdown.service /etc/udev/rules.d/99-asusd.rules /etc/dbus-1/system.d/asusd.conf /etc/asusd",
@@ -543,6 +550,8 @@ func TestApplyASUSService(t *testing.T) {
 		want := []string{
 			"/usr/bin/systemctl disable --now asus-shutdown.service",
 			"/usr/bin/systemctl disable --now asusd.service",
+			"/usr/bin/systemctl kill --signal=SIGKILL asus-shutdown.service asusd.service",
+			"/usr/bin/systemctl reset-failed asus-shutdown.service asusd.service",
 			"remove",
 			"/usr/sbin/semanage fcontext -d /opt/ublue-asusctl/bin(/.*)?",
 			"/usr/bin/systemctl daemon-reload",
@@ -565,6 +574,12 @@ func TestApplyASUSService(t *testing.T) {
 		}
 		if !strings.Contains(out.String(), "[DRY-RUN] would remove /opt/ublue-asusctl and ASUS system configuration files") {
 			t.Fatalf("unexpected dry-run stdout: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [kill --signal=SIGKILL asus-shutdown.service asusd.service]") {
+			t.Fatalf("dry-run omitted service reap: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [reset-failed asus-shutdown.service asusd.service]") {
+			t.Fatalf("dry-run omitted failed-state reset: %q", out.String())
 		}
 	})
 }

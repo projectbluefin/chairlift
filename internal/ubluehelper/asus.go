@@ -208,6 +208,15 @@ func ApplyASUSService(ctx context.Context, invocation Invocation, host ASUSHost)
 			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would install verified asusctl daemon into %s\n", asusPrefix); err != nil {
 				return err
 			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [daemon-reload]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [kill --signal=SIGKILL asus-shutdown.service asusd.service]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [reset-failed asus-shutdown.service asusd.service]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
 			if host.SELinuxEnforcing {
 				if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would relabel %s for SELinux\n", asusPrefix); err != nil {
 					return err
@@ -232,6 +241,10 @@ func ApplyASUSService(ctx context.Context, invocation Invocation, host ASUSHost)
 				if err := host.Run(ctx, nil, ASUSSystemctlPath, "daemon-reload"); err != nil {
 					return fmt.Errorf("reloading systemd units: %w", err)
 				}
+				// The shipped asus-shutdown unit defers SIGTERM and disables
+				// systemd's follow-up SIGKILL, so reap an older process before
+				// clearing failed state and starting the new units.
+				_ = host.Run(ctx, nil, ASUSSystemctlPath, "kill", "--signal=SIGKILL", "asus-shutdown.service", "asusd.service")
 				_ = host.Run(ctx, nil, ASUSSystemctlPath, "reset-failed", "asus-shutdown.service", "asusd.service")
 			}
 		}
@@ -291,6 +304,12 @@ func ApplyASUSService(ctx context.Context, invocation Invocation, host ASUSHost)
 			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [disable --now asusd.service]\n", ASUSSystemctlPath); err != nil {
 				return err
 			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [kill --signal=SIGKILL asus-shutdown.service asusd.service]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [reset-failed asus-shutdown.service asusd.service]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
 			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would remove %s and ASUS system configuration files\n", asusPrefix); err != nil {
 				return err
 			}
@@ -309,6 +328,11 @@ func ApplyASUSService(ctx context.Context, invocation Invocation, host ASUSHost)
 				return fmt.Errorf("disabling asusd.service: %w", err)
 			}
 		}
+		// asus-shutdown may outlive disable --now because its unit defers
+		// SIGTERM and sets SendSIGKILL=no. Kill through systemd so the signal
+		// remains scoped to the service cgroups before removing their binaries.
+		_ = host.Run(ctx, nil, ASUSSystemctlPath, "kill", "--signal=SIGKILL", "asus-shutdown.service", "asusd.service")
+		_ = host.Run(ctx, nil, ASUSSystemctlPath, "reset-failed", "asus-shutdown.service", "asusd.service")
 		if host.Remove != nil {
 			if err := host.Remove(); err != nil {
 				return err
