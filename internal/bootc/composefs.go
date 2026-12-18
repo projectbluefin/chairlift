@@ -292,8 +292,10 @@ func imageVersion(fsys fs.FS, filename string) string {
 	return distro
 }
 
+const defaultImageTag = "latest"
+
 // splitImageReference splits "registry/repo:tag" into the repository and the
-// tag. A digest-pinned or untagged reference has no stream to check.
+// tag. A digest-pinned or untagged reference has no explicit tag.
 func splitImageReference(image string) (repository, tag string, ok bool) {
 	if strings.Contains(image, "@") {
 		return "", "", false
@@ -304,6 +306,25 @@ func splitImageReference(image string) (repository, tag string, ok bool) {
 		return "", "", false
 	}
 	return image[:colon], image[colon+1:], true
+}
+
+// splitUpdateImageReference splits a booted image reference into the
+// repository and tag to check against the registry. Digest-pinned references
+// do not follow a tag and are rejected. An untagged "registry/repo" reference
+// defaults to "latest", matching how bootc resolves an untagged image.
+func splitUpdateImageReference(image string) (repository, tag string, ok bool) {
+	if repo, tag, ok := splitImageReference(image); ok {
+		return repo, tag, true
+	}
+	if strings.Contains(image, "@") {
+		return "", "", false
+	}
+	slash := strings.LastIndex(image, "/")
+	colon := strings.LastIndex(image, ":")
+	if slash <= 0 || slash == len(image)-1 || colon > slash {
+		return "", "", false
+	}
+	return image, defaultImageTag, true
 }
 
 // tagResolver resolves a tag or a manifest digest to the manifest the
@@ -317,13 +338,14 @@ var manifestDigestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 
 // checkFromRegistry answers `bootc upgrade --check` without root: an update
 // is available when the booted image's tag now resolves to a digest that is
-// neither booted nor already staged. The version is the build date, which is
-// how these images are versioned (IMAGE_VERSION=20260921).
+// neither booted nor already staged. An untagged booted image reference
+// resolves its implicit "latest" tag, matching bootc. The version is the build
+// date, which is how these images are versioned (IMAGE_VERSION=20260921).
 func checkFromRegistry(ctx context.Context, status *Status, resolve tagResolver) (AvailableUpdate, error) {
 	if !status.Booted() {
 		return AvailableUpdate{}, &Error{Message: "bootc update check: no booted deployment"}
 	}
-	repository, tag, ok := splitImageReference(status.Status.Booted.ImageRef())
+	repository, tag, ok := splitUpdateImageReference(status.Status.Booted.ImageRef())
 	if !ok {
 		return AvailableUpdate{}, &Error{Message: fmt.Sprintf("bootc update check: %q does not follow a tag", status.Status.Booted.ImageRef())}
 	}
