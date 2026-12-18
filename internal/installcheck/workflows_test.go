@@ -575,6 +575,80 @@ func TestMergeQueueGateWaitsForEveryTestJob(t *testing.T) {
 	}
 }
 
+// TestLintZizmorRetriesTransientFailures keeps the workflow safety check from
+// failing the Lint job on a brief GitHub outage. The first attempt may fail,
+// and exactly one identical, unforgiving retry decides, so a real finding
+// still fails both attempts.
+func TestLintZizmorRetriesTransientFailures(t *testing.T) {
+	var document struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name            string            `yaml:"name"`
+				ID              string            `yaml:"id"`
+				If              string            `yaml:"if"`
+				Uses            string            `yaml:"uses"`
+				Run             string            `yaml:"run"`
+				ContinueOnError bool              `yaml:"continue-on-error"`
+				With            map[string]string `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	path := filepath.Join(".github", "workflows", "test.yml")
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, path)), &document); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	lint, ok := document.Jobs["lint"]
+	if !ok {
+		t.Fatal("test.yml defines no lint job")
+	}
+
+	const retryCondition = "steps.zizmor.outcome == 'failure'"
+	var attempts, pauses int
+	for _, step := range lint.Steps {
+		switch {
+		case strings.HasPrefix(step.Uses, "zizmorcore/zizmor-action@"):
+			attempts++
+			if attempts == 1 {
+				if step.ID != "zizmor" || !step.ContinueOnError || step.If != "" {
+					t.Errorf("first zizmor attempt = id %q continue-on-error %v if %q, want id zizmor, continue-on-error true, unconditional",
+						step.ID, step.ContinueOnError, step.If)
+				}
+				continue
+			}
+			if step.ContinueOnError {
+				t.Error("the zizmor retry sets continue-on-error, so a real finding would pass")
+			}
+			if step.If != retryCondition {
+				t.Errorf("zizmor retry if = %q, want %q", step.If, retryCondition)
+			}
+		case strings.Contains(step.Run, "sleep"):
+			pauses++
+			if step.If != retryCondition {
+				t.Errorf("zizmor pause if = %q, want %q", step.If, retryCondition)
+			}
+		}
+	}
+	if attempts != 2 {
+		t.Fatalf("lint runs zizmor %d times, want 2: one forgiven attempt and one deciding retry", attempts)
+	}
+	if pauses != 1 {
+		t.Errorf("lint pauses %d times before the retry, want 1", pauses)
+	}
+
+	var pins []string
+	for _, step := range lint.Steps {
+		if strings.HasPrefix(step.Uses, "zizmorcore/zizmor-action@") {
+			pins = append(pins, step.Uses)
+			if step.With["advanced-security"] != "false" || step.With["min-severity"] != "medium" || step.With["min-confidence"] != "medium" {
+				t.Errorf("zizmor step %q changed the gate threshold: %v", step.Name, step.With)
+			}
+		}
+	}
+	if pins[0] != pins[1] {
+		t.Errorf("zizmor attempts use different pins: %q and %q", pins[0], pins[1])
+	}
+}
+
 // TestAppTokensAreScoped keeps every GitHub App installation token minted in
 // a workflow limited to named permissions, so a compromised job never
 // inherits the app's full installation permission set.

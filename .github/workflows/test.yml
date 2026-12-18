@@ -99,7 +99,25 @@ jobs:
       # advanced-security: false fails the job on findings instead of uploading
       # SARIF, which would need security-events: write. Documented exceptions
       # live in .github/zizmor.yml.
+      #
+      # The online audits fetch from github.com, and a refused connection
+      # there exits non-zero like a real finding. The first attempt may fail,
+      # then one more identical run decides: a real finding fails both.
       - name: zizmor (workflow safety)
+        id: zizmor
+        continue-on-error: true
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          min-severity: medium
+          min-confidence: medium
+
+      - name: Wait before retrying zizmor
+        if: steps.zizmor.outcome == 'failure'
+        run: sleep 10
+
+      - name: zizmor (workflow safety, retry)
+        if: steps.zizmor.outcome == 'failure'
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           advanced-security: false
