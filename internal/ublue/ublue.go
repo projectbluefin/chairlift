@@ -373,6 +373,8 @@ func SetASUSService(ctx context.Context, enabled bool) error {
 	if enabled {
 		command = ubluehelper.CommandASUSEnable
 	}
+	ctx, cancel := context.WithTimeout(ctx, ubluehelper.Timeout(command)+AuthenticationAllowance)
+	defer cancel()
 	_, _, err := runHelper(ctx, pkexecCommand, command)
 	return err
 }

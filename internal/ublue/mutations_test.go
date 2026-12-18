@@ -324,6 +324,7 @@ func TestSwitchTimeoutsCoverAFullImagePull(t *testing.T) {
 		ubluehelper.CommandUnpin,
 		ubluehelper.CommandDockerEnable,
 		ubluehelper.CommandDockerUpdate,
+		ubluehelper.CommandASUSEnable,
 	}
 	for _, command := range long {
 		helper := ubluehelper.Timeout(command)

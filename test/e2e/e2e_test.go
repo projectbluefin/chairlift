@@ -290,6 +290,8 @@ func TestInstalledBundleAndHelperBoundary(t *testing.T) {
 		{name: "ublue unpin refuses target", helper: "chairlift-helper", args: []string{"unpin", "stable"}, wantStderr: "usage: chairlift-helper unpin"},
 		{name: "ublue factory reset with a flag", helper: "chairlift-helper", args: []string{"factory-reset", "--force"}, wantStderr: "usage: chairlift-helper factory-reset"},
 		{name: "ublue factory reset with extra argument", helper: "chairlift-helper", args: []string{"factory-reset", "--dry-run", "now"}, wantStderr: "usage: chairlift-helper factory-reset"},
+		{name: "ASUS enable refuses unit", helper: "chairlift-helper", args: []string{"asus-enable", "asusd.service"}, wantStderr: "usage: chairlift-helper asus-enable"},
+		{name: "ASUS disable refuses flag", helper: "chairlift-helper", args: []string{"asus-disable", "--force"}, wantStderr: "usage: chairlift-helper asus-disable"},
 	}
 
 	for _, test := range tests {
@@ -312,6 +314,31 @@ func TestInstalledBundleAndHelperBoundary(t *testing.T) {
 			}
 			if !strings.Contains(stderr.String(), test.wantStderr) {
 				t.Errorf("%s %s stderr = %q, want substring %q", helper, strings.Join(test.args, " "), stderr.String(), test.wantStderr)
+			}
+		})
+	}
+
+	acceptedDryRuns := []struct {
+		name       string
+		args       []string
+		wantStdout string
+	}{
+		{name: "ASUS enable dry-run", args: []string{"asus-enable", "--dry-run"}, wantStdout: "[DRY-RUN] would install verified asusctl daemon into /opt/ublue-asusctl"},
+		{name: "ASUS disable dry-run", args: []string{"asus-disable", "--dry-run"}, wantStdout: "[DRY-RUN] would remove /opt/ublue-asusctl and ASUS system configuration files"},
+	}
+	for _, tc := range acceptedDryRuns {
+		t.Run(tc.name, func(t *testing.T) {
+			helper := filepath.Join(stage, "usr/bin/chairlift-helper")
+			cmd := exec.Command(helper, tc.args...)
+			cmd.Env = append(os.Environ(), "PKEXEC_UID=")
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout = &stdout
+			cmd.Stderr = &stderr
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("%s %s failed: %v (stderr=%q)", helper, strings.Join(tc.args, " "), err, stderr.String())
+			}
+			if !strings.Contains(stdout.String(), tc.wantStdout) {
+				t.Errorf("%s %s stdout = %q, want substring %q", helper, strings.Join(tc.args, " "), stdout.String(), tc.wantStdout)
 			}
 		})
 	}

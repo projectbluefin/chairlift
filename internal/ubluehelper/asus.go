@@ -173,25 +173,55 @@ func ValidateASUSService(execStart, binaryName string, evalSymlinks func(string)
 	}
 }
 
+// ASUSHost binds the host operations ApplyASUSService needs.
+type ASUSHost struct {
+	Install          func(context.Context) (bool, error)
+	Remove           func() error
+	ReadExecStart    func(context.Context, string) (string, error)
+	UnitExists       func(context.Context, string) bool
+	EvalSymlinks     func(string) (string, error)
+	Lstat            func(string) (fs.FileInfo, error)
+	ReadDir          func(string) ([]fs.DirEntry, error)
+	Run              Runner
+	SELinuxEnforcing bool
+	SemanagePath     string
+	ChconPath        string
+	RestoreconPath   string
+	Stdout           io.Writer
+}
+
 // ApplyASUSService admits only the fixed asus-enable and asus-disable operations.
-// Enable validates asusd.service (and optional asus-shutdown.service when present)
-// before enabling and reloading udev rules. Disable stops and disables those
-// services without requiring the binaries to exist so partial installs remain
-// cleanly removable.
-func ApplyASUSService(
-	ctx context.Context,
-	invocation Invocation,
-	readExecStart func(context.Context, string) (string, error),
-	unitExists func(context.Context, string) bool,
-	evalSymlinks func(string) (string, error),
-	lstat func(string) (fs.FileInfo, error),
-	readDir func(string) ([]fs.DirEntry, error),
-	run Runner,
-	stdout io.Writer,
-) error {
+// Enable installs the verified asusctl daemon payload when needed, applies
+// SELinux contexts, validates asusd.service (and optional asus-shutdown.service)
+// and its data tree, enables the units, and reloads udev rules. Disable stops
+// and disables those services, removes the daemon payload and config files, and
+// reloads systemd and udev.
+func ApplyASUSService(ctx context.Context, invocation Invocation, host ASUSHost) error {
+	stdout := host.Stdout
+	if stdout == nil {
+		stdout = io.Discard
+	}
+
 	switch invocation.Command {
 	case CommandASUSEnable:
 		if invocation.DryRun {
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would install verified asusctl daemon into %s\n", asusPrefix); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [daemon-reload]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [kill --signal=SIGKILL asus-shutdown.service asusd.service]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [reset-failed asus-shutdown.service asusd.service]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
+			if host.SELinuxEnforcing {
+				if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would relabel %s for SELinux\n", asusPrefix); err != nil {
+					return err
+				}
+			}
 			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [enable --now asusd.service]\n", ASUSSystemctlPath); err != nil {
 				return err
 			}
@@ -202,46 +232,69 @@ func ApplyASUSService(
 			return err
 		}
 
-		execStart, err := readExecStart(ctx, "asusd.service")
-		if err != nil {
-			return fmt.Errorf("reading installed asusd.service: %w", err)
-		}
-		if err := ValidateASUSService(execStart, "asusd", evalSymlinks, lstat); err != nil {
-			return err
-		}
-
-		if err := ValidateASUSDataDir(evalSymlinks, lstat, readDir); err != nil {
-			return err
-		}
-
-		hasShutdown := unitExists(ctx, "asus-shutdown.service")
-		if hasShutdown {
-			shutdownExec, err := readExecStart(ctx, "asus-shutdown.service")
+		if host.Install != nil {
+			changed, err := host.Install(ctx)
 			if err != nil {
-				return fmt.Errorf("reading installed asus-shutdown.service: %w", err)
+				return err
 			}
-			if err := ValidateASUSService(shutdownExec, "asus-shutdown", evalSymlinks, lstat); err != nil {
+			if changed {
+				if err := host.Run(ctx, nil, ASUSSystemctlPath, "daemon-reload"); err != nil {
+					return fmt.Errorf("reloading systemd units: %w", err)
+				}
+				// The shipped asus-shutdown unit defers SIGTERM and disables
+				// systemd's follow-up SIGKILL, so reap an older process before
+				// clearing failed state and starting the new units.
+				_ = host.Run(ctx, nil, ASUSSystemctlPath, "kill", "--signal=SIGKILL", "asus-shutdown.service", "asusd.service")
+				_ = host.Run(ctx, nil, ASUSSystemctlPath, "reset-failed", "asus-shutdown.service", "asusd.service")
+			}
+		}
+
+		if host.SELinuxEnforcing {
+			if err := applyASUSSELinux(ctx, host); err != nil {
 				return err
 			}
 		}
 
-		if err := run(ctx, nil, ASUSSystemctlPath, "enable", "--now", "asusd.service"); err != nil {
+		execStart, err := host.ReadExecStart(ctx, "asusd.service")
+		if err != nil {
+			return fmt.Errorf("reading installed asusd.service: %w", err)
+		}
+		if err := ValidateASUSService(execStart, "asusd", host.EvalSymlinks, host.Lstat); err != nil {
+			return err
+		}
+
+		if err := ValidateASUSDataDir(host.EvalSymlinks, host.Lstat, host.ReadDir); err != nil {
+			return err
+		}
+
+		hasShutdown := host.UnitExists(ctx, "asus-shutdown.service")
+		if hasShutdown {
+			shutdownExec, err := host.ReadExecStart(ctx, "asus-shutdown.service")
+			if err != nil {
+				return fmt.Errorf("reading installed asus-shutdown.service: %w", err)
+			}
+			if err := ValidateASUSService(shutdownExec, "asus-shutdown", host.EvalSymlinks, host.Lstat); err != nil {
+				return err
+			}
+		}
+
+		if err := host.Run(ctx, nil, ASUSSystemctlPath, "enable", "--now", "asusd.service"); err != nil {
 			return fmt.Errorf("enabling asusd.service: %w", err)
 		}
 		if hasShutdown {
-			if err := run(ctx, nil, ASUSSystemctlPath, "enable", "--now", "asus-shutdown.service"); err != nil {
+			if err := host.Run(ctx, nil, ASUSSystemctlPath, "enable", "--now", "asus-shutdown.service"); err != nil {
 				return fmt.Errorf("enabling asus-shutdown.service: %w", err)
 			}
 		}
 
-		if err := run(ctx, nil, ASUSUdevadmPath, "control", "--reload"); err != nil {
+		if err := host.Run(ctx, nil, ASUSUdevadmPath, "control", "--reload"); err != nil {
 			return fmt.Errorf("reloading udev rules: %w", err)
 		}
 		// Replay events for the asus-nb-wmi platform device the new udev rules
 		// key on (DRIVER=="asus-nb-wmi"), without re-firing every device on the
 		// system. An input-subsystem trigger would never replay that platform
 		// device, so the rule's systemd unit would not start until the next reboot.
-		if err := run(ctx, nil, ASUSUdevadmPath, "trigger", "--subsystem-match=platform", "--sysname-match=asus-nb-wmi"); err != nil {
+		if err := host.Run(ctx, nil, ASUSUdevadmPath, "trigger", "--subsystem-match=platform", "--sysname-match=asus-nb-wmi"); err != nil {
 			return fmt.Errorf("triggering udev events: %w", err)
 		}
 		return nil
@@ -251,22 +304,76 @@ func ApplyASUSService(
 			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [disable --now asusd.service]\n", ASUSSystemctlPath); err != nil {
 				return err
 			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [kill --signal=SIGKILL asus-shutdown.service asusd.service]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [reset-failed asus-shutdown.service asusd.service]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would remove %s and ASUS system configuration files\n", asusPrefix); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [daemon-reload]\n", ASUSSystemctlPath); err != nil {
+				return err
+			}
 			_, err := fmt.Fprintf(stdout, "[DRY-RUN] would execute: %s [control --reload]\n", ASUSUdevadmPath)
 			return err
 		}
 
-		if unitExists(ctx, "asus-shutdown.service") {
-			_ = run(ctx, nil, ASUSSystemctlPath, "disable", "--now", "asus-shutdown.service")
+		if host.UnitExists(ctx, "asus-shutdown.service") {
+			_ = host.Run(ctx, nil, ASUSSystemctlPath, "disable", "--now", "asus-shutdown.service")
 		}
-		if unitExists(ctx, "asusd.service") {
-			if err := run(ctx, nil, ASUSSystemctlPath, "disable", "--now", "asusd.service"); err != nil {
+		if host.UnitExists(ctx, "asusd.service") {
+			if err := host.Run(ctx, nil, ASUSSystemctlPath, "disable", "--now", "asusd.service"); err != nil {
 				return fmt.Errorf("disabling asusd.service: %w", err)
 			}
 		}
-		_ = run(ctx, nil, ASUSUdevadmPath, "control", "--reload")
+		// asus-shutdown may outlive disable --now because its unit defers
+		// SIGTERM and sets SendSIGKILL=no. Kill through systemd so the signal
+		// remains scoped to the service cgroups before removing their binaries.
+		_ = host.Run(ctx, nil, ASUSSystemctlPath, "kill", "--signal=SIGKILL", "asus-shutdown.service", "asusd.service")
+		_ = host.Run(ctx, nil, ASUSSystemctlPath, "reset-failed", "asus-shutdown.service", "asusd.service")
+		if host.Remove != nil {
+			if err := host.Remove(); err != nil {
+				return err
+			}
+		}
+		if host.SELinuxEnforcing && host.SemanagePath != "" {
+			_ = host.Run(ctx, nil, host.SemanagePath, "fcontext", "-d", asusInstallRoot+"(/.*)?")
+		}
+		_ = host.Run(ctx, nil, ASUSSystemctlPath, "daemon-reload")
+		_ = host.Run(ctx, nil, ASUSUdevadmPath, "control", "--reload")
 		return nil
 
 	default:
 		return fmt.Errorf("unsupported ASUS service command %q", invocation.Command)
 	}
+}
+
+func applyASUSSELinux(ctx context.Context, host ASUSHost) error {
+	binPattern := asusInstallRoot + "(/.*)?"
+	if host.SemanagePath != "" {
+		if err := host.Run(ctx, nil, host.SemanagePath, "fcontext", "-a", "-t", "bin_t", binPattern); err != nil {
+			if err := host.Run(ctx, nil, host.SemanagePath, "fcontext", "-m", "-t", "bin_t", binPattern); err != nil {
+				return fmt.Errorf("setting SELinux fcontext for %s: %w", asusInstallRoot, err)
+			}
+		}
+	} else if host.ChconPath != "" {
+		if err := host.Run(ctx, nil, host.ChconPath, "-R", "-t", "bin_t", asusInstallRoot); err != nil {
+			return fmt.Errorf("relabeling %s: %w", asusInstallRoot, err)
+		}
+	}
+	if host.RestoreconPath != "" {
+		if err := host.Run(ctx, nil, host.RestoreconPath, "-RF",
+			asusPrefix,
+			"/etc/systemd/system/asusd.service",
+			"/etc/systemd/system/asus-shutdown.service",
+			"/etc/udev/rules.d/99-asusd.rules",
+			"/etc/dbus-1/system.d/asusd.conf",
+			"/etc/asusd",
+		); err != nil {
+			return fmt.Errorf("restoring SELinux contexts for ASUS daemon: %w", err)
+		}
+	}
+	return nil
 }

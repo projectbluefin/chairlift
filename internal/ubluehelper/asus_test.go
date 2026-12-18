@@ -382,54 +382,81 @@ func TestValidateASUSService(t *testing.T) {
 }
 
 func TestApplyASUSService(t *testing.T) {
-	t.Run("dry-run emits systemctl and udevadm lines", func(t *testing.T) {
+	t.Run("dry-run emits install, systemctl, and udevadm lines", func(t *testing.T) {
 		var out bytes.Buffer
 		err := ApplyASUSService(
 			context.Background(),
 			Invocation{Command: CommandASUSEnable, DryRun: true},
-			nil, nil, nil, nil, nil, nil, &out,
+			ASUSHost{SELinuxEnforcing: true, Stdout: &out},
 		)
 		if err != nil {
 			t.Fatalf("dry-run error = %v", err)
 		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would install verified asusctl daemon into /opt/ublue-asusctl") {
+			t.Fatalf("unexpected dry-run stdout: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would relabel /opt/ublue-asusctl for SELinux") {
+			t.Fatalf("unexpected dry-run stdout: %q", out.String())
+		}
 		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [enable --now asusd.service]") {
 			t.Fatalf("unexpected dry-run stdout: %q", out.String())
 		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [kill --signal=SIGKILL asus-shutdown.service asusd.service]") {
+			t.Fatalf("enable dry-run omitted service reap: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [reset-failed asus-shutdown.service asusd.service]") {
+			t.Fatalf("enable dry-run omitted failed-state reset: %q", out.String())
+		}
 	})
 
-	t.Run("enable runs asusd, skips missing asus-shutdown, reloads udev", func(t *testing.T) {
+	t.Run("enable installs, reloads systemd, applies SELinux, validates, and starts", func(t *testing.T) {
 		var calls []string
 		err := ApplyASUSService(
 			context.Background(),
 			Invocation{Command: CommandASUSEnable},
-			func(_ context.Context, unit string) (string, error) {
-				if unit == "asusd.service" {
-					return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
-				}
-				return "", errors.New("missing")
+			ASUSHost{
+				Install: func(context.Context) (bool, error) {
+					calls = append(calls, "install")
+					return true, nil
+				},
+				ReadExecStart: func(_ context.Context, unit string) (string, error) {
+					if unit == "asusd.service" {
+						return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
+					}
+					return "", errors.New("missing")
+				},
+				UnitExists: func(_ context.Context, unit string) bool {
+					return unit == "asusd.service"
+				},
+				EvalSymlinks:     func(p string) (string, error) { return p, nil },
+				Lstat:            validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
+				ReadDir:          emptyASUSReadDir,
+				SELinuxEnforcing: true,
+				SemanagePath:     "/usr/sbin/semanage",
+				RestoreconPath:   "/usr/sbin/restorecon",
+				Run: func(_ context.Context, _ io.Writer, name string, args ...string) error {
+					calls = append(calls, name+" "+strings.Join(args, " "))
+					return nil
+				},
+				Stdout: &bytes.Buffer{},
 			},
-			func(_ context.Context, unit string) bool {
-				return unit == "asusd.service"
-			},
-			func(p string) (string, error) { return p, nil },
-			validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
-			emptyASUSReadDir,
-			func(_ context.Context, _ io.Writer, name string, args ...string) error {
-				calls = append(calls, name+" "+strings.Join(args, " "))
-				return nil
-			},
-			&bytes.Buffer{},
 		)
 		if err != nil {
 			t.Fatalf("ApplyASUSService enable error = %v", err)
 		}
 		want := []string{
+			"install",
+			"/usr/bin/systemctl daemon-reload",
+			"/usr/bin/systemctl kill --signal=SIGKILL asus-shutdown.service asusd.service",
+			"/usr/bin/systemctl reset-failed asus-shutdown.service asusd.service",
+			"/usr/sbin/semanage fcontext -a -t bin_t /opt/ublue-asusctl/bin(/.*)?",
+			"/usr/sbin/restorecon -RF /opt/ublue-asusctl /etc/systemd/system/asusd.service /etc/systemd/system/asus-shutdown.service /etc/udev/rules.d/99-asusd.rules /etc/dbus-1/system.d/asusd.conf /etc/asusd",
 			"/usr/bin/systemctl enable --now asusd.service",
 			"/usr/bin/udevadm control --reload",
 			"/usr/bin/udevadm trigger --subsystem-match=platform --sysname-match=asus-nb-wmi",
 		}
 		if strings.Join(calls, "\n") != strings.Join(want, "\n") {
-			t.Fatalf("calls = %v, want %v", calls, want)
+			t.Fatalf("calls =\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
 		}
 	})
 
@@ -438,21 +465,23 @@ func TestApplyASUSService(t *testing.T) {
 		err := ApplyASUSService(
 			context.Background(),
 			Invocation{Command: CommandASUSEnable},
-			func(_ context.Context, unit string) (string, error) {
-				if unit == "asus-shutdown.service" {
-					return "{ path=/tmp/evil ; argv[]=/tmp/evil }", nil
-				}
-				return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
+			ASUSHost{
+				ReadExecStart: func(_ context.Context, unit string) (string, error) {
+					if unit == "asus-shutdown.service" {
+						return "{ path=/tmp/evil ; argv[]=/tmp/evil }", nil
+					}
+					return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
+				},
+				UnitExists:   func(_ context.Context, unit string) bool { return true },
+				EvalSymlinks: func(p string) (string, error) { return p, nil },
+				Lstat:        validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
+				ReadDir:      emptyASUSReadDir,
+				Run: func(_ context.Context, _ io.Writer, name string, args ...string) error {
+					calls = append(calls, name+" "+strings.Join(args, " "))
+					return nil
+				},
+				Stdout: &bytes.Buffer{},
 			},
-			func(_ context.Context, unit string) bool { return true },
-			func(p string) (string, error) { return p, nil },
-			validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
-			emptyASUSReadDir,
-			func(_ context.Context, _ io.Writer, name string, args ...string) error {
-				calls = append(calls, name+" "+strings.Join(args, " "))
-				return nil
-			},
-			&bytes.Buffer{},
 		)
 		if err == nil {
 			t.Fatal("expected rejection for invalid asus-shutdown.service")
@@ -467,23 +496,25 @@ func TestApplyASUSService(t *testing.T) {
 		err := ApplyASUSService(
 			context.Background(),
 			Invocation{Command: CommandASUSEnable},
-			func(context.Context, string) (string, error) {
-				return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
+			ASUSHost{
+				ReadExecStart: func(context.Context, string) (string, error) {
+					return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
+				},
+				UnitExists:   func(context.Context, string) bool { return false },
+				EvalSymlinks: func(p string) (string, error) { return p, nil },
+				Lstat: func(path string) (fs.FileInfo, error) {
+					if path == "/opt/ublue-asusctl/share/asusd" {
+						return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 1000}, nil
+					}
+					return validASUSLstat("/opt/ublue-asusctl/bin/asusd")(path)
+				},
+				ReadDir: emptyASUSReadDir,
+				Run: func(_ context.Context, _ io.Writer, name string, args ...string) error {
+					calls = append(calls, name+" "+strings.Join(args, " "))
+					return nil
+				},
+				Stdout: &bytes.Buffer{},
 			},
-			func(context.Context, string) bool { return false },
-			func(p string) (string, error) { return p, nil },
-			func(path string) (fs.FileInfo, error) {
-				if path == "/opt/ublue-asusctl/share/asusd" {
-					return fakeASUSFileInfo{mode: os.ModeDir | 0o755, uid: 1000}, nil
-				}
-				return validASUSLstat("/opt/ublue-asusctl/bin/asusd")(path)
-			},
-			emptyASUSReadDir,
-			func(_ context.Context, _ io.Writer, name string, args ...string) error {
-				calls = append(calls, name+" "+strings.Join(args, " "))
-				return nil
-			},
-			&bytes.Buffer{},
 		)
 		if err == nil {
 			t.Fatal("expected rejection for user-owned data directory")
@@ -493,21 +524,25 @@ func TestApplyASUSService(t *testing.T) {
 		}
 	})
 
-	t.Run("disable removes both units when present without requiring binaries", func(t *testing.T) {
+	t.Run("disable removes both units, payload, SELinux fcontext, and reloads", func(t *testing.T) {
 		var calls []string
 		err := ApplyASUSService(
 			context.Background(),
 			Invocation{Command: CommandASUSDisable},
-			nil,
-			func(context.Context, string) bool { return true },
-			nil,
-			nil,
-			nil,
-			func(_ context.Context, _ io.Writer, name string, args ...string) error {
-				calls = append(calls, name+" "+strings.Join(args, " "))
-				return nil
+			ASUSHost{
+				UnitExists: func(context.Context, string) bool { return true },
+				Remove: func() error {
+					calls = append(calls, "remove")
+					return nil
+				},
+				SELinuxEnforcing: true,
+				SemanagePath:     "/usr/sbin/semanage",
+				Run: func(_ context.Context, _ io.Writer, name string, args ...string) error {
+					calls = append(calls, name+" "+strings.Join(args, " "))
+					return nil
+				},
+				Stdout: &bytes.Buffer{},
 			},
-			&bytes.Buffer{},
 		)
 		if err != nil {
 			t.Fatalf("ApplyASUSService disable error = %v", err)
@@ -515,10 +550,36 @@ func TestApplyASUSService(t *testing.T) {
 		want := []string{
 			"/usr/bin/systemctl disable --now asus-shutdown.service",
 			"/usr/bin/systemctl disable --now asusd.service",
+			"/usr/bin/systemctl kill --signal=SIGKILL asus-shutdown.service asusd.service",
+			"/usr/bin/systemctl reset-failed asus-shutdown.service asusd.service",
+			"remove",
+			"/usr/sbin/semanage fcontext -d /opt/ublue-asusctl/bin(/.*)?",
+			"/usr/bin/systemctl daemon-reload",
 			"/usr/bin/udevadm control --reload",
 		}
 		if strings.Join(calls, "\n") != strings.Join(want, "\n") {
-			t.Fatalf("calls = %v, want %v", calls, want)
+			t.Fatalf("calls =\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
+		}
+	})
+
+	t.Run("disable dry-run emits expected lines", func(t *testing.T) {
+		var out bytes.Buffer
+		err := ApplyASUSService(
+			context.Background(),
+			Invocation{Command: CommandASUSDisable, DryRun: true},
+			ASUSHost{Stdout: &out},
+		)
+		if err != nil {
+			t.Fatalf("dry-run error = %v", err)
+		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would remove /opt/ublue-asusctl and ASUS system configuration files") {
+			t.Fatalf("unexpected dry-run stdout: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [kill --signal=SIGKILL asus-shutdown.service asusd.service]") {
+			t.Fatalf("dry-run omitted service reap: %q", out.String())
+		}
+		if !strings.Contains(out.String(), "[DRY-RUN] would execute: /usr/bin/systemctl [reset-failed asus-shutdown.service asusd.service]") {
+			t.Fatalf("dry-run omitted failed-state reset: %q", out.String())
 		}
 	})
 }
@@ -531,25 +592,27 @@ func TestApplyASUSServiceTriggersScopedPlatform(t *testing.T) {
 	err := ApplyASUSService(
 		context.Background(),
 		Invocation{Command: CommandASUSEnable},
-		func(_ context.Context, unit string) (string, error) {
-			if unit == "asusd.service" {
-				return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
-			}
-			return "", errors.New("missing")
+		ASUSHost{
+			ReadExecStart: func(_ context.Context, unit string) (string, error) {
+				if unit == "asusd.service" {
+					return "{ path=/opt/ublue-asusctl/bin/asusd ; argv[]=/opt/ublue-asusctl/bin/asusd }", nil
+				}
+				return "", errors.New("missing")
+			},
+			UnitExists: func(_ context.Context, unit string) bool {
+				return unit == "asusd.service"
+			},
+			EvalSymlinks: func(p string) (string, error) { return p, nil },
+			Lstat:        validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
+			ReadDir:      emptyASUSReadDir,
+			Run: func(_ context.Context, _ io.Writer, name string, args ...string) error {
+				if name == ASUSUdevadmPath && len(args) > 0 && args[0] == "trigger" {
+					triggerArgs = append(triggerArgs, strings.Join(args, " "))
+				}
+				return nil
+			},
+			Stdout: &bytes.Buffer{},
 		},
-		func(_ context.Context, unit string) bool {
-			return unit == "asusd.service"
-		},
-		func(p string) (string, error) { return p, nil },
-		validASUSLstat("/opt/ublue-asusctl/bin/asusd"),
-		emptyASUSReadDir,
-		func(_ context.Context, _ io.Writer, name string, args ...string) error {
-			if name == ASUSUdevadmPath && len(args) > 0 && args[0] == "trigger" {
-				triggerArgs = append(triggerArgs, strings.Join(args, " "))
-			}
-			return nil
-		},
-		&bytes.Buffer{},
 	)
 	if err != nil {
 		t.Fatalf("ApplyASUSService enable error = %v", err)

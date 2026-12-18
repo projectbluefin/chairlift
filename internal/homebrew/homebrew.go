@@ -264,8 +264,8 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 // commands return full stdout for parsers; state-changing commands discard
 // successful output and retain only bounded stdout/stderr tails for failure
 // diagnostics. The executable and context are parameters so tests can drive a
-// fake script and control the deadline; production callers (runBrewCommandCtx
-// and askpass cask helpers in askpass.go) pass the path brewExecutable resolved,
+// fake script and control the deadline; production callers (runBrewCommandCtx)
+// pass the path brewExecutable resolved,
 // so the binary that runs is the one ExecutablePath reported as installed.
 //
 // The command runs in its own process group and cancellation signals the

@@ -66,12 +66,12 @@ func TestOEMLogoRowStates(t *testing.T) {
 }
 
 func TestASUSControlsRowStates(t *testing.T) {
-	noBrew := ASUSControlsRow(hardware.ASUSState{HelperSupported: true, AskpassAvailable: true}, false, false)
+	noBrew := ASUSControlsRow(hardware.ASUSState{HelperSupported: true}, false, false)
 	if noBrew.Sensitive || !strings.Contains(noBrew.Subtitle, "Homebrew") {
 		t.Fatalf("noBrew row = %+v", noBrew)
 	}
 
-	ready := ASUSControlsRow(hardware.ASUSState{BrewAvailable: true, HelperSupported: true, AskpassAvailable: true}, true, true)
+	ready := ASUSControlsRow(hardware.ASUSState{BrewAvailable: true, HelperSupported: true}, true, true)
 	if !ready.Active || !ready.Sensitive || !strings.Contains(ready.Subtitle, "Next") {
 		t.Fatalf("wizard ready row = %+v", ready)
 	}

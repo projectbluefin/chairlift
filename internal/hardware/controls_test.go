@@ -18,15 +18,26 @@ import (
 
 func TestObserveASUSReadOnly(t *testing.T) {
 	dryrun.Set(false)
+	asusdPath := filepath.Join(t.TempDir(), "asusd")
+	if err := os.WriteFile(asusdPath, []byte("bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	asusdInfo, err := os.Stat(asusdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	d := oemDeps{
 		brewAvailable:        func() bool { return true },
 		asusServiceSupported: func() bool { return true },
-		askpassAvailable:     func() bool { return true },
 		lookPath:             func(string) (string, error) { return "/home/linuxbrew/.linuxbrew/bin/rog-control-center", nil },
-		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		stat: func(path string) (os.FileInfo, error) {
+			if path == "/opt/ublue-asusctl/bin/asusd" {
+				return asusdInfo, nil
+			}
+			return nil, os.ErrNotExist
+		},
 		listCasks: func() ([]homebrew.Package, error) {
 			return []homebrew.Package{
-				{Name: CaskASUSCtlToken},
 				{Name: CaskROGControlCenterToken},
 			}, nil
 		},
@@ -73,14 +84,12 @@ func TestEnableAndDisableASUSControls(t *testing.T) {
 	dryrun.Set(false)
 	var steps []string
 	d := oemDeps{
-		brewAvailable:            func() bool { return true },
-		asusServiceSupported:     func() bool { return true },
-		askpassAvailable:         func() bool { return true },
-		validateAskpassUninstall: func() error { return nil },
-		lookPath:                 func(string) (string, error) { return "", os.ErrNotExist },
-		stat:                     func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
-		listCasks:                func() ([]homebrew.Package, error) { return nil, nil },
-		command:                  func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
+		brewAvailable:        func() bool { return true },
+		asusServiceSupported: func() bool { return true },
+		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
+		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks:            func() ([]homebrew.Package, error) { return nil, nil },
+		command:              func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
 		readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
 			return devmenu.MenuIconState{Available: true, Default: "ublue-logo-symbolic", Current: "ublue-logo-symbolic"}, nil
 		},
@@ -90,10 +99,6 @@ func TestEnableAndDisableASUSControls(t *testing.T) {
 		},
 		trustCask: func(name string) error {
 			steps = append(steps, "trust:"+name)
-			return nil
-		},
-		installCaskAskpass: func(name string) error {
-			steps = append(steps, "install-askpass:"+name)
 			return nil
 		},
 		installCask: func(name string, isCask bool) error {
@@ -123,9 +128,7 @@ func TestEnableAndDisableASUSControls(t *testing.T) {
 	}
 	wantEnable := []string{
 		"tap:ublue-os/tap",
-		"trust:ublue-os/tap/asusctl-linux",
 		"trust:ublue-os/tap/rog-control-center-linux",
-		"install-askpass:ublue-os/tap/asusctl-linux",
 		"install:ublue-os/tap/rog-control-center-linux",
 		"service:enable",
 	}
@@ -135,7 +138,7 @@ func TestEnableAndDisableASUSControls(t *testing.T) {
 
 	steps = nil
 	d.listCasks = func() ([]homebrew.Package, error) {
-		return []homebrew.Package{{Name: CaskASUSCtlToken}, {Name: CaskROGControlCenterToken}}, nil
+		return []homebrew.Package{{Name: CaskROGControlCenterToken}}, nil
 	}
 	d.command = func(_ context.Context, _ string, args ...string) (string, error) {
 		if len(args) > 0 && args[0] == "is-active" {
@@ -147,92 +150,16 @@ func TestEnableAndDisableASUSControls(t *testing.T) {
 		steps = append(steps, "uninstall:"+name)
 		return nil
 	}
-	d.uninstallCaskAskpass = func(name string) error {
-		steps = append(steps, "uninstall-askpass:"+name)
-		return nil
-	}
 	if err := disableASUSControls(context.Background(), d, nil); err != nil {
 		t.Fatalf("disableASUSControls: %v", err)
 	}
 	wantDisable := []string{
 		"service:disable",
 		"uninstall:rog-control-center-linux",
-		"uninstall-askpass:asusctl-linux",
 		"logo:off:asus-rog-symbolic",
 	}
 	if !reflect.DeepEqual(steps, wantDisable) {
 		t.Fatalf("disable steps = %v, want %v", steps, wantDisable)
-	}
-}
-
-// Turning the controls off stops services and removes ROG Control Center before
-// the askpass uninstall. A refusal from that last step must arrive before the
-// first mutation, or the laptop is left half torn down.
-func TestDisableASUSControlsValidatesAskpassBeforeMutating(t *testing.T) {
-	dryrun.Set(false)
-	var steps []string
-	newDeps := func() oemDeps {
-		return oemDeps{
-			brewAvailable:        func() bool { return true },
-			asusServiceSupported: func() bool { return true },
-			askpassAvailable:     func() bool { return true },
-			lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
-			stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
-			listCasks: func() ([]homebrew.Package, error) {
-				return []homebrew.Package{{Name: CaskASUSCtlToken}, {Name: CaskROGControlCenterToken}}, nil
-			},
-			command: func(_ context.Context, _ string, args ...string) (string, error) {
-				if len(args) > 0 && args[0] == "is-active" {
-					return "active\n", nil
-				}
-				return "", nil
-			},
-			readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
-				return devmenu.MenuIconState{}, nil
-			},
-			setASUSService: func(context.Context, bool) error {
-				steps = append(steps, "service")
-				return nil
-			},
-			uninstallCask: func(string, bool) error {
-				steps = append(steps, "uninstall")
-				return nil
-			},
-			uninstallCaskAskpass: func(string) error {
-				steps = append(steps, "uninstall-askpass")
-				return nil
-			},
-			setOEMMenuIcon: func(context.Context, Info, bool, bool) (bool, error) {
-				steps = append(steps, "logo")
-				return true, nil
-			},
-			validateAskpassUninstall: func() error { return nil },
-		}
-	}
-
-	d := newDeps()
-	d.askpassAvailable = func() bool { return false }
-	if err := disableASUSControls(context.Background(), d, nil); err == nil {
-		t.Fatal("expected disableASUSControls to refuse without an askpass helper")
-	}
-	if len(steps) != 0 {
-		t.Fatalf("steps ran before the askpass precondition = %v", steps)
-	}
-
-	d = newDeps()
-	d.validateAskpassUninstall = func() error { return errors.New("wrong tap") }
-	if err := disableASUSControls(context.Background(), d, nil); err == nil {
-		t.Fatal("expected disableASUSControls to refuse a cask from another tap")
-	}
-	if len(steps) != 0 {
-		t.Fatalf("steps ran before the uninstall validation = %v", steps)
-	}
-
-	if err := disableASUSControls(context.Background(), newDeps(), nil); err != nil {
-		t.Fatalf("disableASUSControls: %v", err)
-	}
-	if len(steps) == 0 || steps[0] != "service" {
-		t.Fatalf("validated disable steps = %v, want the service stop first", steps)
 	}
 }
 
@@ -586,7 +513,6 @@ func TestASUSInventoryErrorBlocksMutations(t *testing.T) {
 	d := oemDeps{
 		brewAvailable:        func() bool { return true },
 		asusServiceSupported: func() bool { return true },
-		askpassAvailable:     func() bool { return true },
 		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
 		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
 		listCasks:            func() ([]homebrew.Package, error) { return nil, errors.New("brew failed") },
@@ -673,5 +599,153 @@ func TestMergeStatesPreservesPackagesOnInventoryErr(t *testing.T) {
 	clearedFW := MergeFramework(prevFW, FrameworkState{NaturalScroll: true})
 	if clearedFW.ToolInstalled || clearedFW.WallpapersInstalled || !clearedFW.NaturalScroll {
 		t.Fatalf("MergeFramework without InventoryErr = %+v", clearedFW)
+	}
+}
+
+func TestDisableASUSControlsRemovesLegacyASUSCaskRecord(t *testing.T) {
+	dryrun.Set(false)
+	brewPrefix := t.TempDir()
+	caskVerDir := filepath.Join(brewPrefix, "Caskroom", legacyCaskASUSCtlToken, "6.5.0,4", "asusctl", "usr", "bin")
+	if err := os.MkdirAll(caskVerDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, binName := range legacyASUSCaskBinaries {
+		if err := os.WriteFile(filepath.Join(caskVerDir, binName), []byte("bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	metaDir := filepath.Join(brewPrefix, "Caskroom", legacyCaskASUSCtlToken, ".metadata", "6.5.0,4", "20260101", "Casks")
+	if err := os.MkdirAll(metaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(metaDir, "asusctl-linux.rb"), []byte("cask 'asusctl-linux'"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	binDir := filepath.Join(brewPrefix, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../Caskroom/asusctl-linux/6.5.0,4/asusctl/usr/bin/asusctl", filepath.Join(binDir, "asusctl")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(caskVerDir, "asusd"), filepath.Join(binDir, "asusd")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/usr/local/bin/other", filepath.Join(binDir, "asus-shutdown")); err != nil {
+		t.Fatal(err)
+	}
+
+	var steps []string
+	d := oemDeps{
+		brewPrefix:           brewPrefix,
+		brewAvailable:        func() bool { return true },
+		asusServiceSupported: func() bool { return true },
+		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
+		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks: func() ([]homebrew.Package, error) {
+			return []homebrew.Package{{Name: legacyCaskASUSCtlToken}}, nil
+		},
+		command: func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
+		readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
+			return devmenu.MenuIconState{Available: true, Default: "ublue-logo-symbolic", Current: "ublue-logo-symbolic"}, nil
+		},
+		uninstallCask: func(name string, _ bool) error {
+			steps = append(steps, "uninstall:"+name)
+			return nil
+		},
+		setASUSService: func(_ context.Context, enabled bool) error {
+			if enabled {
+				steps = append(steps, "service:enable")
+			} else {
+				steps = append(steps, "service:disable")
+			}
+			return nil
+		},
+		setOEMMenuIcon: func(_ context.Context, info Info, enabled, _ bool) (bool, error) {
+			steps = append(steps, "logo:off:"+info.LogoIconName())
+			return true, nil
+		},
+	}
+
+	observed := observeASUS(context.Background(), d)
+	if !observed.LegacyCtlCask {
+		t.Fatalf("expected LegacyCtlCask=true, got %+v", observed)
+	}
+	if !observed.CanDisable() {
+		t.Fatalf("expected CanDisable()=true when LegacyCtlCask=true, got %+v", observed)
+	}
+
+	if err := disableASUSControls(context.Background(), d, nil); err != nil {
+		t.Fatalf("disableASUSControls: %v", err)
+	}
+
+	wantSteps := []string{
+		"service:disable",
+		"logo:off:asus-rog-symbolic",
+	}
+	if !reflect.DeepEqual(steps, wantSteps) {
+		t.Fatalf("disable steps = %v, want %v", steps, wantSteps)
+	}
+
+	if _, err := os.Lstat(filepath.Join(brewPrefix, "Caskroom", legacyCaskASUSCtlToken)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected Caskroom/asusctl-linux removed, lstat err = %v", err)
+	}
+	for _, removed := range []string{"asusctl", "asusd"} {
+		if _, err := os.Lstat(filepath.Join(binDir, removed)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("expected symlink %s removed, lstat err = %v", removed, err)
+		}
+	}
+	if target, err := os.Readlink(filepath.Join(binDir, "asus-shutdown")); err != nil || target != "/usr/local/bin/other" {
+		t.Fatalf("expected unrelated bin/asus-shutdown preserved, readlink = (%q, %v)", target, err)
+	}
+}
+
+func TestDisableASUSControlsLegacyCaskRemovalFailureIsNonFatal(t *testing.T) {
+	dryrun.Set(false)
+	brewPrefix := t.TempDir()
+	realTarget := filepath.Join(t.TempDir(), "keep-me")
+	if err := os.MkdirAll(realTarget, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(realTarget, "marker"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	caskroomParent := filepath.Join(brewPrefix, "Caskroom")
+	if err := os.MkdirAll(caskroomParent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realTarget, filepath.Join(caskroomParent, legacyCaskASUSCtlToken)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := removeLegacyASUSCaskRecord(brewPrefix); err == nil {
+		t.Fatal("expected removeLegacyASUSCaskRecord to refuse removing a symlinked Caskroom directory")
+	}
+	if _, err := os.Stat(filepath.Join(realTarget, "marker")); err != nil {
+		t.Fatalf("expected symlink target contents preserved, stat err = %v", err)
+	}
+
+	d := oemDeps{
+		brewPrefix:           brewPrefix,
+		brewAvailable:        func() bool { return true },
+		asusServiceSupported: func() bool { return true },
+		lookPath:             func(string) (string, error) { return "", os.ErrNotExist },
+		stat:                 func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+		listCasks: func() ([]homebrew.Package, error) {
+			return []homebrew.Package{{Name: legacyCaskASUSCtlToken}}, nil
+		},
+		command: func(context.Context, string, ...string) (string, error) { return "", os.ErrNotExist },
+		readMenuIcon: func(context.Context) (devmenu.MenuIconState, error) {
+			return devmenu.MenuIconState{Available: true, Default: "ublue-logo-symbolic", Current: "ublue-logo-symbolic"}, nil
+		},
+		removeLegacyASUSCask: func(string) error {
+			return errors.New("permission denied")
+		},
+		setASUSService: func(context.Context, bool) error { return nil },
+		setOEMMenuIcon: func(context.Context, Info, bool, bool) (bool, error) { return true, nil },
+	}
+	if err := disableASUSControls(context.Background(), d, nil); err != nil {
+		t.Fatalf("expected disableASUSControls to succeed when legacy cask cleanup fails, got %v", err)
 	}
 }

@@ -82,8 +82,6 @@ func ASUSControlsRow(state hardware.ASUSState, wizardMode, staged bool) Hardware
 			row.Subtitle = "Homebrew is required to install ASUS laptop tools."
 		case !state.HelperSupported:
 			row.Subtitle = "Your system image doesn't support enabling ASUS services here."
-		case !state.AskpassAvailable && !state.CtlInstalled:
-			row.Subtitle = "A graphical password prompt is required to install asusctl."
 		case staged:
 			row.Subtitle = "Installs asusctl and ROG Control Center, enables system services, and asks for your password when you click Next."
 		default:
@@ -114,8 +112,6 @@ func ASUSControlsRow(state hardware.ASUSState, wizardMode, staged bool) Hardware
 		row.Subtitle = "Homebrew is required to install ASUS laptop tools."
 	case !state.HelperSupported:
 		row.Subtitle = "Your system image doesn't support enabling ASUS services here."
-	case !state.AskpassAvailable && !state.CtlInstalled:
-		row.Subtitle = "A graphical password prompt is required to install asusctl."
 	default:
 		row.Subtitle = "Installs asusctl and ROG Control Center for fan curves, battery limits, and keyboard lighting. Asks for your password."
 	}
