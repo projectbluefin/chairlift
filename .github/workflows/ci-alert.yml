@@ -59,7 +59,7 @@ jobs:
         # ref-version-mismatch audit calls that a medium finding. The frozen
         # call site is the point of this pin, and Renovate's first-party digest
         # rule moves the SHA deliberately, so keep the exception.
-        uses: projectbluefin/actions/actions/find-alert-issue@10e1521c9e3d686a6ca828aba4651b1918f6e645 # v1 # zizmor: ignore[ref-version-mismatch]
+        uses: projectbluefin/actions/actions/find-alert-issue@68dfa3f701297fdfbdacbec0250a24ba3d95ccbb # v1 # zizmor: ignore[ref-version-mismatch]
         with:
           title: "[CI] ${{ github.event.workflow_run.name }} failed"
 
