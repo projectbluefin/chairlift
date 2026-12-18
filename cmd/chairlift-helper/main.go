@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/projectbluefin/chairlift/internal/asusctl"
 	"github.com/projectbluefin/chairlift/internal/bootc"
 	"github.com/projectbluefin/chairlift/internal/dockerbrew"
 	"github.com/projectbluefin/chairlift/internal/imageinfo"
@@ -36,6 +37,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -375,26 +377,51 @@ func runDocker(ctx context.Context, invocation ubluehelper.Invocation) {
 	}
 }
 
-// runASUS enables or disables the validated ASUS laptop system services installed
-// by asusctl-linux without letting any unit name or binary path cross pkexec.
+// runASUS installs or removes the verified asusctl daemon payload and enables
+// or disables its validated systemd units without letting any unit name or
+// binary path cross pkexec.
 func runASUS(ctx context.Context, invocation ubluehelper.Invocation) {
-	readExecStart := func(ctx context.Context, unit string) (string, error) {
-		output, err := exec.CommandContext(ctx, ubluehelper.ASUSSystemctlPath,
-			"show", "--property=ExecStart", "--value", unit).CombinedOutput()
-		if err != nil {
-			return "", fmt.Errorf("%w: %s", err, output)
-		}
-		return string(output), nil
-	}
-	unitExists := func(ctx context.Context, unit string) bool {
-		output, err := exec.CommandContext(ctx, ubluehelper.ASUSSystemctlPath,
-			"list-unit-files", unit).CombinedOutput()
-		return err == nil && strings.Contains(string(output), unit)
-	}
-	if err := ubluehelper.ApplyASUSService(
-		ctx, invocation, readExecStart, unitExists, filepath.EvalSymlinks, os.Lstat, os.ReadDir, runCapture, os.Stdout,
-	); err != nil {
+	if err := ubluehelper.ApplyASUSService(ctx, invocation, asusHost()); err != nil {
 		fatal(err.Error())
+	}
+}
+
+func asusHost() ubluehelper.ASUSHost {
+	paths := asusctl.DefaultPaths()
+	enforce, _ := os.ReadFile("/sys/fs/selinux/enforce")
+	semanagePath, _ := exec.LookPath("semanage")
+	chconPath, _ := exec.LookPath("chcon")
+	restoreconPath, _ := exec.LookPath("restorecon")
+	return ubluehelper.ASUSHost{
+		Install: func(ctx context.Context) (bool, error) {
+			_, changed, err := asusctl.Install(ctx, http.DefaultClient, runtime.GOARCH, paths)
+			return changed, err
+		},
+		Remove: func() error {
+			return asusctl.Remove(paths)
+		},
+		ReadExecStart: func(ctx context.Context, unit string) (string, error) {
+			output, err := exec.CommandContext(ctx, ubluehelper.ASUSSystemctlPath,
+				"show", "--property=ExecStart", "--value", unit).CombinedOutput()
+			if err != nil {
+				return "", fmt.Errorf("%w: %s", err, output)
+			}
+			return string(output), nil
+		},
+		UnitExists: func(ctx context.Context, unit string) bool {
+			output, err := exec.CommandContext(ctx, ubluehelper.ASUSSystemctlPath,
+				"list-unit-files", unit).CombinedOutput()
+			return err == nil && strings.Contains(string(output), unit)
+		},
+		EvalSymlinks:     filepath.EvalSymlinks,
+		Lstat:            os.Lstat,
+		ReadDir:          os.ReadDir,
+		Run:              runCapture,
+		SELinuxEnforcing: strings.TrimSpace(string(enforce)) == "1",
+		SemanagePath:     semanagePath,
+		ChconPath:        chconPath,
+		RestoreconPath:   restoreconPath,
+		Stdout:           os.Stdout,
 	}
 }
 

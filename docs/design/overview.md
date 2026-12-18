@@ -272,11 +272,11 @@ During explicit Setup Assistant onboarding, it states hardware support upfront
 and commits the user's staged selections when clicking **Next**. Top-bar OEM
 logos cooperate with [`internal/livery`](../../internal/livery/) and
 [`internal/devmenu`](../../internal/devmenu/), preserving existing Livery choices
-and manual user overrides. ASUS service enablement validates the installed
-`/opt/ublue-asusctl/bin` binaries and the root-owned `<root>/share/asusd` data
-tree that the root `asusd` daemon loads, resolved symlink targets included, and
-dispatches through the fixed `asus-enable` / `asus-disable` helper actions,
-while `asusctl-linux` cask installation uses graphical `SUDO_ASKPASS`. Preview
+and manual user overrides. ASUS service enablement installs and validates the
+pinned `/opt/ublue-asusctl/bin` binaries and the root-owned `<root>/share/asusd`
+data tree that the root `asusd` daemon loads, resolved symlink targets included,
+and dispatches through the fixed `asus-enable` / `asus-disable` helper actions,
+while `rog-control-center-linux` stays a user-scope Homebrew cask. Preview
 neither installs packages nor mutates desktop or service state.
 
 ## Agent Mode

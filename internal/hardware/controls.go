@@ -29,10 +29,6 @@ const (
 	// TapUBlue is the Universal Blue Homebrew tap carrying OEM casks.
 	TapUBlue = "ublue-os/tap"
 
-	// CaskASUSCtl is the privileged ASUS system daemon cask.
-	CaskASUSCtl      = "ublue-os/tap/asusctl-linux"
-	CaskASUSCtlToken = "asusctl-linux"
-
 	// CaskROGControlCenter is the ROG Control Center GUI cask.
 	CaskROGControlCenter      = "ublue-os/tap/rog-control-center-linux"
 	CaskROGControlCenterToken = "rog-control-center-linux"
@@ -65,7 +61,6 @@ type ASUSState struct {
 	ServiceEnabled     bool
 	ServiceActive      bool
 	HelperSupported    bool
-	AskpassAvailable   bool
 	BrewAvailable      bool
 	InventoryErr       error
 	ROGExecutable      string
@@ -85,13 +80,7 @@ func (s ASUSState) Partial() bool {
 
 // CanEnable reports whether the user can enable ASUS controls on this host.
 func (s ASUSState) CanEnable() bool {
-	if s.ControlsEnabled() {
-		return false
-	}
-	if !s.BrewAvailable || !s.HelperSupported {
-		return false
-	}
-	return s.CtlInstalled || s.AskpassAvailable
+	return !s.ControlsEnabled() && s.BrewAvailable && s.HelperSupported
 }
 
 // CanDisable reports whether ASUS controls can be disabled from this host.
@@ -178,19 +167,13 @@ type oemDeps struct {
 	tap                  func(string) error
 	trustCask            func(string) error
 	installCask          func(string, bool) error
-	installCaskAskpass   func(string) error
 	uninstallCask        func(string, bool) error
-	uninstallCaskAskpass func(string) error
 	setASUSService       func(context.Context, bool) error
 	asusServiceSupported func() bool
-	askpassAvailable     func() bool
-	// validateAskpassUninstall refuses a cask the administrator-prompt
-	// exception does not cover before any other step mutates the system.
-	validateAskpassUninstall func() error
-	brewAvailable            func() bool
-	readMenuIcon             func(context.Context) (devmenu.MenuIconState, error)
-	setOEMMenuIcon           func(context.Context, Info, bool, bool) (bool, error)
-	desktopAudioSrc          string
+	brewAvailable        func() bool
+	readMenuIcon         func(context.Context) (devmenu.MenuIconState, error)
+	setOEMMenuIcon       func(context.Context, Info, bool, bool) (bool, error)
+	desktopAudioSrc      string
 }
 
 func execCommand(ctx context.Context, program string, args ...string) (string, error) {
@@ -224,19 +207,11 @@ func defaultDeps() oemDeps {
 		installCask: func(name string, isCask bool) error {
 			return homebrew.Install(name, isCask)
 		},
-		installCaskAskpass: homebrew.InstallCaskWithAskpass,
 		uninstallCask: func(name string, isCask bool) error {
 			return homebrew.Uninstall(name, isCask)
 		},
-		uninstallCaskAskpass: homebrew.UninstallCaskWithAskpass,
 		setASUSService:       ublue.SetASUSService,
 		asusServiceSupported: ublue.ASUSServiceSupported,
-		askpassAvailable: func() bool {
-			return homebrew.ResolveSudoAskpass() != ""
-		},
-		validateAskpassUninstall: func() error {
-			return homebrew.ValidateCaskUninstallWithAskpass(CaskASUSCtlToken)
-		},
 		brewAvailable: func() bool {
 			return homebrew.ExecutablePath() != ""
 		},
@@ -310,18 +285,18 @@ func ObserveASUS(ctx context.Context) ASUSState {
 
 func observeASUS(ctx context.Context, d oemDeps) ASUSState {
 	state := ASUSState{
-		BrewAvailable:    d.brewAvailable(),
-		HelperSupported:  d.asusServiceSupported() || dryrun.Enabled(),
-		AskpassAvailable: d.askpassAvailable() || dryrun.Enabled(),
+		BrewAvailable:   d.brewAvailable(),
+		HelperSupported: d.asusServiceSupported() || dryrun.Enabled(),
+	}
+
+	if info, err := d.stat("/opt/ublue-asusctl/bin/asusd"); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+		state.CtlInstalled = true
 	}
 
 	if state.BrewAvailable {
 		if casks, err := d.listCasks(); err == nil {
 			for _, c := range casks {
-				switch c.Name {
-				case CaskASUSCtlToken:
-					state.CtlInstalled = true
-				case CaskROGControlCenterToken:
+				if c.Name == CaskROGControlCenterToken {
 					state.GUIInstalled = true
 				}
 			}
@@ -440,9 +415,9 @@ func resolveExecutable(d oemDeps, name string) string {
 	return ""
 }
 
-// EnableASUSControls installs asusctl-linux (with graphical sudo askpass), installs
-// rog-control-center-linux, enables asusd.service via pkexec chairlift-helper, and
-// leaves the top-bar logo to its own switch. Never touches deprecated asusd-user.service.
+// EnableASUSControls installs rog-control-center-linux, installs and enables
+// the asusctl daemon and services via pkexec chairlift-helper, and leaves the
+// top-bar logo to its own switch. Never touches deprecated asusd-user.service.
 func EnableASUSControls(ctx context.Context, onProgress func(string)) error {
 	return enableASUSControls(ctx, defaultDeps(), onProgress)
 }
@@ -458,21 +433,13 @@ func enableASUSControls(ctx context.Context, d oemDeps, onProgress func(string))
 	if err := d.tap(TapUBlue); err != nil {
 		return fmt.Errorf("tapping %s: %w", TapUBlue, err)
 	}
-	for _, cask := range []string{CaskASUSCtl, CaskROGControlCenter} {
-		if err := d.trustCask(cask); err != nil {
-			return fmt.Errorf("trusting %s: %w", cask, err)
-		}
+	if err := d.trustCask(CaskROGControlCenter); err != nil {
+		return fmt.Errorf("trusting %s: %w", CaskROGControlCenter, err)
 	}
 
 	state := observeASUS(ctx, d)
 	if state.InventoryErr != nil && !dryrun.Enabled() {
 		return fmt.Errorf("checking installed ASUS packages: %w", state.InventoryErr)
-	}
-	if !state.CtlInstalled {
-		report("Installing ASUS daemon (asusctl-linux)…")
-		if err := d.installCaskAskpass(CaskASUSCtl); err != nil {
-			return fmt.Errorf("installing %s: %w", CaskASUSCtlToken, err)
-		}
 	}
 	if !state.GUIInstalled {
 		report("Installing ROG Control Center…")
@@ -481,16 +448,16 @@ func enableASUSControls(ctx context.Context, d oemDeps, onProgress func(string))
 		}
 	}
 
-	report("Enabling ASUS system services…")
+	report("Installing and enabling ASUS system services…")
 	if err := d.setASUSService(ctx, true); err != nil {
 		return err
 	}
 	return nil
 }
 
-// DisableASUSControls stops and disables asusd services via pkexec chairlift-helper,
-// uninstalls ROG Control Center and asusctl-linux, and resets the ASUS top-bar logo
-// if it is still active.
+// DisableASUSControls stops, disables, and removes the asusd daemon and
+// services via pkexec chairlift-helper, uninstalls ROG Control Center, and
+// resets the ASUS top-bar logo if it is still active.
 func DisableASUSControls(ctx context.Context, onProgress func(string)) error {
 	return disableASUSControls(ctx, defaultDeps(), onProgress)
 }
@@ -506,19 +473,8 @@ func disableASUSControls(ctx context.Context, d oemDeps, onProgress func(string)
 	if state.InventoryErr != nil && !dryrun.Enabled() {
 		return fmt.Errorf("checking installed ASUS packages: %w", state.InventoryErr)
 	}
-	// Stopping services and removing ROG Control Center come before the askpass
-	// uninstall. Validate its policy refusals first so they cannot stop the flow
-	// halfway; a cancelled password prompt can still leave asusctl installed.
-	if state.CtlInstalled && !dryrun.Enabled() {
-		if !state.AskpassAvailable {
-			return errors.New("a graphical password prompt is required to remove asusctl")
-		}
-		if err := d.validateAskpassUninstall(); err != nil {
-			return err
-		}
-	}
-	if state.ServiceActive || state.ServiceEnabled || state.ServiceUnitPresent || dryrun.Enabled() {
-		report("Stopping ASUS system services…")
+	if state.ServiceActive || state.ServiceEnabled || state.ServiceUnitPresent || state.CtlInstalled || dryrun.Enabled() {
+		report("Stopping and removing ASUS system services…")
 		if err := d.setASUSService(ctx, false); err != nil {
 			return err
 		}
@@ -528,13 +484,6 @@ func disableASUSControls(ctx context.Context, d oemDeps, onProgress func(string)
 		report("Removing ROG Control Center…")
 		if err := d.uninstallCask(CaskROGControlCenterToken, true); err != nil {
 			return fmt.Errorf("uninstalling %s: %w", CaskROGControlCenterToken, err)
-		}
-	}
-
-	if state.CtlInstalled || dryrun.Enabled() {
-		report("Removing ASUS daemon (asusctl-linux)…")
-		if err := d.uninstallCaskAskpass(CaskASUSCtlToken); err != nil {
-			return fmt.Errorf("uninstalling %s: %w", CaskASUSCtlToken, err)
 		}
 	}
 

@@ -34,18 +34,18 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
 
 ## Non-negotiable implementation boundaries
 
-- Except for the cask steps allowed by
-  [ADR-0025](docs/adr/0025-sudo-askpass-for-asusctl-cask.md), privileged writes
-  use only existing fixed `pkexec` helpers and matching PolicyKit actions:
-  `/usr/libexec/bootc-update-stage`, `/usr/bin/chairlift-updex-helper`,
-  `/usr/bin/chairlift-helper`.
+- Privileged writes use only existing fixed `pkexec` helpers and matching
+  PolicyKit actions: `/usr/libexec/bootc-update-stage`,
+  `/usr/bin/chairlift-updex-helper`, `/usr/bin/chairlift-helper`.
   No arbitrary commands, configurable privileged paths, passwordless rules,
   image references or usernames in helper argv. Extend the existing helper's
   closed command vocabulary, validate all argv, and cover accepted and rejected
   installed dispatch in E2E. Helpers derive targets and the invoking account.
-  `asus-enable` fails closed unless the installed `/opt/ublue-asusctl` binaries
-  and the `<root>/share/asusd` tree the root daemon loads are root-owned, not
-  group- or world-writable, and free of symlinks that leave that root.
+  `asus-enable` installs and validates the pinned `/opt/ublue-asusctl` daemon
+  payload ([ADR-0027](docs/adr/0027-asusctl-daemon-via-chairlift-helper.md)) and
+  fails closed unless its binaries and `<root>/share/asusd` tree are
+  root-owned, not group- or world-writable, and free of symlinks that leave
+  that root.
 - `internal/pkexec` owns escalation naming and dismissed-auth classification;
   `internal/helperexec` owns invocation journaling. OS staging goes through
   `internal/bootc` and `internal/stageexec`, never a second upgrade route.
@@ -55,15 +55,14 @@ not require a skill update, knowledge lookup, documentation tour, or new doc.
   `/sysroot/ostree/repo`). When bootc refuses a read to a non-root caller, the
   operating-system source reports `updateflow.ErrUnavailable` instead of a
   failed check.
-- Root must never execute or load from the user-owned Homebrew prefix,
-  with one narrow exception documented in
-  [ADR-0025](docs/adr/0025-sudo-askpass-for-asusctl-cask.md):
-  `internal/homebrew` may pass `SUDO_ASKPASS` (`ResolveSudoAskpass`) only when
-  installing or uninstalling the `ublue-os/tap/asusctl-linux` cask from the GUI.
+- Root must never execute or load from the user-owned Homebrew prefix.
   `internal/dockerbrew` verifies signed metadata and bottle hashes for the
   fixed system Docker helper; that helper's `docker-update` PolicyKit action
   also advertises the runtime layout it writes, so a GUI newer than the image
-  offers a layout repair only when the installed helper can perform it (#979). Flatpak uses its own authorization, not pkexec;
+  offers a layout repair only when the installed helper can perform it (#979).
+  `internal/asusctl` verifies pinned release hashes for the fixed `asus-enable`
+  / `asus-disable` helper actions ([ADR-0027](docs/adr/0027-asusctl-daemon-via-chairlift-helper.md)).
+  Flatpak uses its own authorization, not pkexec;
   new app installs use existing system remotes, never silently add a remote.
 - All external tools run off the GTK thread. Marshal widget changes through
   `sgtk.RunOnMainThread`. Nil-guard accesses across independently disabled

@@ -1,6 +1,6 @@
 # 0025 — Scope SUDO_ASKPASS exception to the asusctl-linux Homebrew cask
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0027](0027-asusctl-daemon-via-chairlift-helper.md)
 - **Date:** 2026-11-30
 
 ## Context

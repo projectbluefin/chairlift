@@ -263,7 +263,7 @@ const (
 func Timeout(command string) time.Duration {
 	switch command {
 	case CommandChannelSwitch, CommandDriverSwitch, CommandGamingSwitch, CommandPin, CommandUnpin,
-		CommandDockerEnable, CommandDockerUpdate:
+		CommandDockerEnable, CommandDockerUpdate, CommandASUSEnable:
 		return ImageSwitchTimeout
 	default:
 		return DefaultTimeout

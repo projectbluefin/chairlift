@@ -12,7 +12,6 @@ import (
 	"github.com/projectbluefin/chairlift/internal/devmenu"
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/hardware"
-	"github.com/projectbluefin/chairlift/internal/homebrew"
 	"github.com/projectbluefin/chairlift/internal/pkexec"
 	"github.com/projectbluefin/chairlift/internal/views/pageview"
 )
@@ -527,7 +526,7 @@ func (uh *UserHome) CommitHardwareWizardTasks(done func(bool)) {
 				return
 			}
 			log.Printf("views: hardware wizard setup failed: %v", err)
-			if pkexec.MessageIsAuthDismissed(err.Error()) || homebrew.IsSudoAuthCancelled(err) {
+			if pkexec.MessageIsAuthDismissed(err.Error()) {
 				uh.toastAdder.ShowToast("Authentication cancelled. Try again or turn off items you want to skip, then click Next.")
 			} else {
 				uh.toastAdder.ShowErrorToast("Couldn't complete hardware setup: " + err.Error())
@@ -785,7 +784,7 @@ func (uh *UserHome) runHardwareToggle(spinner *gtk.Spinner, fn func(context.Cont
 func (uh *UserHome) reportHardwareOutcome(label string, enabled bool, err error, onToast, offToast string) {
 	if err != nil {
 		log.Printf("views: %s failed: %v", label, err)
-		if homebrew.IsSudoAuthCancelled(err) || pkexec.MessageIsAuthDismissed(err.Error()) {
+		if pkexec.MessageIsAuthDismissed(err.Error()) {
 			uh.toastAdder.ShowToast(pkexec.CancelledMessage)
 			return
 		}
