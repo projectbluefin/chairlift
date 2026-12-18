@@ -205,6 +205,110 @@ func TestSplitImageReference(t *testing.T) {
 	}
 }
 
+func TestSplitUpdateImageReference(t *testing.T) {
+	tests := []struct {
+		in, repo, tag string
+		ok            bool
+	}{
+		{"ghcr.io/projectbluefin/dakota-gaming:testing", "ghcr.io/projectbluefin/dakota-gaming", "testing", true},
+		{"registry.example:5000/os/image:lts", "registry.example:5000/os/image", "lts", true},
+		{"ghcr.io/portfolio-2026br/caos", "ghcr.io/portfolio-2026br/caos", "latest", true},
+		{"registry.example:5000/os/image", "registry.example:5000/os/image", "latest", true},
+		{"ghcr.io/ublue-os/bluefin@sha256:abc", "", "", false},
+		{"ghcr.io/ublue-os/bluefin:stable@sha256:abc", "", "", false},
+		{"ghcr.io/ublue-os/bluefin:", "", "", false},
+		{"", "", "", false},
+		{"bluefin", "", "", false},
+		{"/bluefin", "", "", false},
+		{"ghcr.io/", "", "", false},
+	}
+	for _, tt := range tests {
+		repo, tag, ok := splitUpdateImageReference(tt.in)
+		if repo != tt.repo || tag != tt.tag || ok != tt.ok {
+			t.Errorf("splitUpdateImageReference(%q) = %q, %q, %v; want %q, %q, %v", tt.in, repo, tag, ok, tt.repo, tt.tag, tt.ok)
+		}
+	}
+}
+
+func TestRegistryCheckDefaultsUntaggedBootedRefToLatest(t *testing.T) {
+	const customRef = "ghcr.io/portfolio-2026br/caos"
+	status := &Status{
+		Status: StatusInfo{
+			Booted: &Deployment{
+				Image: &ImageStatus{
+					Image:       ImageReference{Image: customRef, Transport: "registry"},
+					ImageDigest: bootedDigest,
+				},
+			},
+		},
+	}
+	created := time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)
+	newer := "sha256:5576db3cf4c39633a37038bca86b5cb3b962ee92c1fe8cf7bb09176621736b7d"
+
+	t.Run("current digest reports no update", func(t *testing.T) {
+		var askedRepo, askedTag string
+		resolve := func(_ context.Context, repo, reference string) (registrytags.Tag, error) {
+			askedRepo, askedTag = repo, reference
+			return registrytags.Tag{Name: reference, Digest: bootedDigest, Created: created}, nil
+		}
+		got, err := checkFromRegistry(context.Background(), status, resolve)
+		if err != nil {
+			t.Fatalf("checkFromRegistry: %v", err)
+		}
+		if askedRepo != customRef || askedTag != "latest" {
+			t.Errorf("resolved (%q, %q), want (%q, %q)", askedRepo, askedTag, customRef, "latest")
+		}
+		if got.Available {
+			t.Errorf("got %+v, want no update", got)
+		}
+	})
+
+	t.Run("newer digest reports available update", func(t *testing.T) {
+		var askedRepo, askedTag string
+		resolve := func(_ context.Context, repo, reference string) (registrytags.Tag, error) {
+			if askedRepo == "" {
+				askedRepo, askedTag = repo, reference
+			}
+			if reference == "latest" {
+				return registrytags.Tag{Name: reference, Digest: newer, Created: created}, nil
+			}
+			return registrytags.Tag{}, errors.New("manifest unknown")
+		}
+		got, err := checkFromRegistry(context.Background(), status, resolve)
+		if err != nil {
+			t.Fatalf("checkFromRegistry: %v", err)
+		}
+		if askedRepo != customRef || askedTag != "latest" {
+			t.Errorf("resolved (%q, %q), want (%q, %q)", askedRepo, askedTag, customRef, "latest")
+		}
+		want := AvailableUpdate{Available: true, ImageRef: customRef, Version: "20261217", Digest: newer}
+		if got != want {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("digest-pinned reference still fails", func(t *testing.T) {
+		pinned := &Status{
+			Status: StatusInfo{
+				Booted: &Deployment{
+					Image: &ImageStatus{
+						Image:       ImageReference{Image: customRef + "@" + bootedDigest, Transport: "registry"},
+						ImageDigest: bootedDigest,
+					},
+				},
+			},
+		}
+		resolve := func(context.Context, string, string) (registrytags.Tag, error) {
+			t.Fatal("resolver should not be called for a digest-pinned reference")
+			return registrytags.Tag{}, nil
+		}
+		_, err := checkFromRegistry(context.Background(), pinned, resolve)
+		if err == nil || !strings.Contains(err.Error(), "does not follow a tag") {
+			t.Fatalf("err = %v, want 'does not follow a tag' error", err)
+		}
+	})
+}
+
 func TestRegistryCheckComparesAgainstBootedAndStaged(t *testing.T) {
 	status, err := readComposefsStatus(dakotaHost())
 	if err != nil {
