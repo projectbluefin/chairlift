@@ -9,6 +9,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/homebrew"
 	"github.com/projectbluefin/chairlift/internal/imageinfo"
+	"github.com/projectbluefin/chairlift/internal/pkexec"
 	"github.com/projectbluefin/chairlift/internal/stageexec"
 	"github.com/projectbluefin/chairlift/internal/ublue"
 	"github.com/projectbluefin/chairlift/internal/ubluehelper"
@@ -81,6 +82,12 @@ func (uh *UserHome) buildUpdatesPage() {
 		page.Add(group)
 
 		go uh.loadBootcUpdateStatus(group)
+
+		// Roll Back returns to the deployment bootc records as the rollback
+		// target. Built hidden and revealed asynchronously once a previous
+		// deployment is confirmed to exist.
+		uh.buildBootcRollbackGroup(page)
+		go uh.loadBootcRollbackStatus()
 	}
 
 	// Sources whose updates Homebrew has paused - hidden unless there is
@@ -1195,4 +1202,149 @@ func (uh *UserHome) refreshAfterOSSwitch() {
 	}
 	uh.updateShell.StartCheck()
 	uh.OnUpdateFinished(updateflow.Snapshot{CompletedSources: []updateflow.SourceID{updateflow.OperatingSystem}})
+}
+
+// buildBootcRollbackGroup builds the bootc Roll Back group on the Updates
+// page. The whole group is built hidden and revealed asynchronously, so a
+// fresh install shows neither a rollback to nothing nor its heading.
+func (uh *UserHome) buildBootcRollbackGroup(page *adw.PreferencesPage) {
+	uh.bootcRollbackRow = adw.NewActionRow()
+	rollbackPresentation := pageview.BootcRollbackRow("", "")
+	uh.bootcRollbackRow.SetTitle(rollbackPresentation.Title)
+	uh.bootcRollbackRow.SetSubtitle(rollbackPresentation.Subtitle)
+	uh.bootcRollbackBtn = gtk.NewButtonWithLabel("Roll Back")
+	uh.bootcRollbackBtn.SetValign(gtk.AlignCenterValue)
+	rollbackClickedCb := func(gtk.Button) {
+		uh.onBootcRollbackClicked()
+	}
+	uh.bootcRollbackBtn.ConnectClicked(&rollbackClickedCb)
+	uh.bootcRollbackRow.AddSuffix(&uh.bootcRollbackBtn.Widget)
+	uh.bootcRestartBtn = gtk.NewButtonWithLabel("Restart Now")
+	uh.bootcRestartBtn.SetValign(gtk.AlignCenterValue)
+	uh.bootcRestartBtn.AddCssClass("suggested-action")
+	uh.bootcRestartBtn.SetVisible(false)
+	restartClickedCb := func(gtk.Button) {
+		uh.onBootcRollbackRestartClicked()
+	}
+	uh.bootcRestartBtn.ConnectClicked(&restartClickedCb)
+	uh.bootcRollbackRow.AddSuffix(&uh.bootcRestartBtn.Widget)
+
+	group := adw.NewPreferencesGroup()
+	group.SetTitle("Roll Back")
+	group.SetDescription("Go back if an update caused problems.")
+	group.Add(&uh.bootcRollbackRow.Widget)
+	group.SetVisible(false)
+	page.Add(group)
+	uh.bootcRollbackGroup = group
+}
+
+// loadBootcRollbackStatus reveals the Roll Back group when bootc records a
+// rollback deployment. A host with no previous image — a fresh install, or
+// one whose rollback slot has been pruned — leaves the whole group hidden
+// rather than showing an inert control or an orphaned heading.
+func (uh *UserHome) loadBootcRollbackStatus() {
+	ctx, cancel := bootc.DefaultContext()
+	defer cancel()
+
+	status, err := bootc.GetStatus(ctx)
+	// Roll Back runs the helper; without the command the row stays hidden.
+	helperSupported := ublue.StatusCached().Supports(ubluehelper.CommandRollback)
+
+	sgtk.RunOnMainThread(func() {
+		if uh.bootcRollbackRow == nil || uh.bootcRollbackGroup == nil {
+			return
+		}
+		offered := err == nil && status != nil && status.Status.Rollback != nil && helperSupported
+		uh.bootcRollbackGroup.SetVisible(offered)
+		if !offered {
+			return
+		}
+
+		deployment := status.Status.Rollback
+		presentation := pageview.BootcRollbackRow(deployment.Version(), deployment.Timestamp())
+		uh.bootcRollbackRow.SetSubtitle(presentation.Subtitle)
+		log.Printf("views: bootc rollback available version=%q", deployment.Version())
+	})
+}
+
+// onBootcRollbackClicked queues a rollback to the previous deployment. It
+// does not restart: rolling back and restarting are separate decisions, so
+// a live success swaps in a Restart Now button rather than rebooting.
+func (uh *UserHome) onBootcRollbackClicked() {
+	if !uh.bootcRollbackGate.TryStart() {
+		return
+	}
+	// Rolling back changes which deployment boots next, so it is admitted
+	// by the update shell like every other action that replaces the
+	// operating system: it must not run beside an update run's staging.
+	if !uh.updateShell.beginMutation("Rolling back the system") {
+		uh.bootcRollbackGate.Reset()
+		uh.toastAdder.ShowToast(pageview.UpdateBusyToast)
+		return
+	}
+
+	button := uh.bootcRollbackBtn
+	row := uh.bootcRollbackRow
+	button.SetSensitive(false)
+
+	go func() {
+		ctx, cancel := ublue.DefaultContext()
+		defer cancel()
+
+		err := ublue.Rollback(ctx)
+
+		sgtk.RunOnMainThread(func() {
+			uh.updateShell.finishMutation()
+			if err != nil {
+				log.Printf("views: rollback failed: %v", err)
+				uh.bootcRollbackGate.Reset()
+				button.SetSensitive(true)
+				uh.toastAdder.ShowErrorToast(pkexec.UserMessage(err, "Couldn't go back to the previous version. Try again."))
+				return
+			}
+
+			decision := actionmsg.Rollback(dryrun.Enabled())
+			if decision.Confirm {
+				uh.bootcRollbackGate.Complete()
+				button.SetSensitive(false)
+				row.SetSubtitle(pageview.BootcRollbackResultSubtitle())
+				if ublue.StatusCached().Supports(ubluehelper.CommandRestart) {
+					button.SetVisible(false)
+					uh.bootcRestartBtn.SetVisible(true)
+				}
+			} else {
+				uh.bootcRollbackGate.Reset()
+				button.SetSensitive(true)
+			}
+			uh.toastAdder.ShowToast(decision.Toast)
+		})
+	}()
+}
+
+// onBootcRollbackRestartClicked restarts into the queued rollback through the
+// helper's fixed restart command, the same one Updates offers for a staged
+// deployment.
+//
+// The update shell admits it: a restart while Update All is installing
+// would reboot in the middle of that run, and the shell's admission is also
+// what keeps a second press from starting a second restart.
+func (uh *UserHome) onBootcRollbackRestartClicked() {
+	if !uh.updateShell.beginMutation("Restarting into the previous system") {
+		uh.toastAdder.ShowToast(pageview.UpdateBusyToast)
+		return
+	}
+	button := uh.bootcRestartBtn
+	button.SetSensitive(false)
+	go func() {
+		ctx, cancel := ublue.DefaultContext()
+		defer cancel()
+		err := ublue.Restart(ctx)
+		sgtk.RunOnMainThread(func() {
+			uh.updateShell.finishMutation()
+			button.SetSensitive(true)
+			if err != nil {
+				uh.toastAdder.ShowErrorToast(pkexec.UserMessage(err, "Couldn't restart. Try again."))
+			}
+		})
+	}()
 }

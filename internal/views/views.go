@@ -59,7 +59,6 @@ type UserHome struct {
 	hardwarePage     *adw.ToolbarView
 	liveryPage       *adw.ToolbarView
 	helpPage         *adw.ToolbarView
-	recoveryPage     *adw.ToolbarView // Powerwash detail, reached from Maintenance, not a sidebar page
 	developerPage    *adw.ToolbarView // Developer Mode detail, reached from Features, not a sidebar page
 
 	// PreferencesPages inside each ToolbarView - keep references to prevent GC
@@ -71,7 +70,6 @@ type UserHome struct {
 	hardwarePrefsPage     *adw.PreferencesPage
 	liveryPrefsPage       *adw.PreferencesPage
 	helpPrefsPage         *adw.PreferencesPage
-	recoveryPrefsPage     *adw.PreferencesPage
 	developerPrefsPage    *adw.PreferencesPage
 	// The preferences page inside each createPage ToolbarView; it owns the
 	// scrolling, so it is what ScrollPageToTop resets.
@@ -302,14 +300,6 @@ type UserHome struct {
 	changelogStaged   string
 	changelogGate     actionstate.Gate
 
-	// recoveryDialogs routes the Powerwash page's confirmation dialogs.
-	recoveryDialogs dialogRoute
-	// recoveryEntryRow is the Maintenance page's Powerwash entry (nil when
-	// the entry is not built); bootcRollbackOffered records whether the
-	// detail's Roll Back group is currently shown, for its subtitle.
-	recoveryEntryRow     *adw.ActionRow
-	bootcRollbackOffered bool
-
 	// Agent Mode (agents_page agents_group)
 	agentModeRow       *adw.ActionRow
 	agentModelRow      *adw.ComboRow
@@ -357,10 +347,6 @@ type UserHome struct {
 	contributeGate    actionstate.Gate
 	contributeRefresh actionstate.RefreshGate
 	contributeMapped  func(gtk.Widget)
-
-	// Powerwash / Factory Reset (maintenance_page reset_group)
-	powerwashGate    actionstate.Gate
-	factoryResetGate actionstate.Gate
 
 	// Features page references
 	featuresGroup *adw.PreferencesGroup
@@ -412,12 +398,6 @@ type UserHome struct {
 
 	// Groups with deferred visibility
 
-	// Powerwash detail navigation, wired by the window after construction.
-	// Maintenance opens the detail; its back button returns to Maintenance.
-	// The stable recovery route is a detail, not a sidebar page.
-	openRecoveryDetail  func()
-	closeRecoveryDetail func()
-
 	openDeveloperDetail  func()
 	closeDeveloperDetail func()
 	brewPackagesRefresh  actionstate.RefreshGate
@@ -465,7 +445,6 @@ func New(cfg *config.Config, caps capability.Set, toastAdder ToastAdder, updates
 	uh.hardwarePage, uh.hardwarePrefsPage = uh.createPage()
 	uh.liveryPage, uh.liveryPrefsPage = uh.createPage()
 	uh.helpPage, uh.helpPrefsPage = uh.createPage()
-	uh.recoveryPage, uh.recoveryPrefsPage = uh.createRecoveryPage()
 	uh.developerPage, uh.developerPrefsPage = uh.createDeveloperPage()
 
 	// Build page content
@@ -477,7 +456,6 @@ func New(cfg *config.Config, caps capability.Set, toastAdder ToastAdder, updates
 	uh.buildHardwarePage()
 	uh.buildLiveryPage()
 	uh.buildHelpPage()
-	uh.buildRecoveryPage()
 	if uh.collectionsAvailable() {
 		go uh.loadBrewBundles(uh.developerBundlePaths())
 	}

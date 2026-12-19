@@ -296,7 +296,7 @@ var prerequisites = []Prerequisite{
 	// Maintenance.
 	{Page: "maintenance_page", Group: "maintenance_cleanup_group"},
 	{Page: "maintenance_page", Group: "maintenance_freespace_group"},
-	{Page: "maintenance_page", Group: "reset_group", AnyOf: []Capability{Flatpak, Distrobox}},
+	{Page: "maintenance_page", Group: "reset_group"},
 
 	// Help.
 	{Page: "help_page", Group: "help_resources_group"},

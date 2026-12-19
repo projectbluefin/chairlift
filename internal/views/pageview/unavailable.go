@@ -26,7 +26,6 @@ var featureTitles = map[[2]string]string{
 	{"features_page", "printers_group"}:         "Printers",
 	{"features_page", "compass_group"}:          "Compass",
 	{"livery_page", "wallpapers_group"}:         LiveryWallpapersTitle,
-	{"maintenance_page", "reset_group"}:         "Powerwash",
 }
 
 // capabilityNames is what a person would look for on their computer to

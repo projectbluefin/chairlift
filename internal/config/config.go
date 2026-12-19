@@ -379,11 +379,10 @@ func defaultConfig() *Config {
 			// it removes cached downloads and unused supporting software,
 			// never installed apps, documents or containers.
 			"maintenance_freespace_group": GroupConfig{Enabled: true},
-			// Powerwash and Factory Reset. Disabled by default, the same as
-			// maintenance_cleanup_group: both are irreversible, so an
-			// administrator opts in explicitly rather than exposing them on
-			// every install.
-			"reset_group": GroupConfig{Enabled: false},
+			// System Reset status row (Factory Reset is waiting on upstream
+			// bootc composefs support). Enabled by default so users can see
+			// why full-image reset is not yet available; it exposes no action.
+			"reset_group": GroupConfig{Enabled: true},
 		},
 		FeaturesPage: PageConfig{
 			"bluefin_cli_group":          GroupConfig{Enabled: true},

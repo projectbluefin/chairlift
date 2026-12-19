@@ -19,7 +19,6 @@ func TestRepeatableControlsReleaseTheirGates(t *testing.T) {
 	viewsDir := filepath.Clean(filepath.Join(filepath.Dir(filename), ".."))
 	for file, gates := range map[string][]string{
 		"updates_page.go": {"driverGate"},
-		"reset.go":        {"powerwashGate", "factoryResetGate"},
 		// Free up space is offered again after every run (#488).
 		"maintenance_page.go": {"freeUpSpaceGate"},
 		// Set Up and Launch share one gate, and both are offered again.
@@ -78,7 +77,7 @@ func TestRollbackGateCompletesOnlyAfterLiveSuccess(t *testing.T) {
 	if !ok {
 		t.Fatal("runtime.Caller could not locate wiring_test.go")
 	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "recovery.go"))
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "updates_page.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
