@@ -226,12 +226,6 @@ func (w *Window) buildUI() {
 	)
 	// Create views manager
 	w.views = views.New(w.config, w.capabilities, w, w.updateShell.PreferencesPage(), w.activities)
-	// Wire the Recovery detail navigation before any page can open it. Both
-	// directions go through navigateToPage: the Maintenance row activates the
-	// detail route and Recovery's back button returns to the primary the
-	// transition named, so neither callback derives a route of its own.
-	w.views.SetOpenRecoveryDetail(w.showRecoveryDetail)
-	w.views.SetCloseRecoveryDetail(w.navigateBack)
 	w.views.SetOpenDeveloperDetail(w.showDeveloperDetail)
 	w.views.SetCloseDeveloperDetail(w.navigateBack)
 	log.Printf("window: views built in %s", time.Since(start))
@@ -385,16 +379,6 @@ func (w *Window) bindContentArea() {
 		}
 	}
 
-	// Recovery is a detail reached from Maintenance, not a sidebar page, so it
-	// is not in navItems. It is a content-stack sibling of the primaries and
-	// is registered as constructed so navigateToPage can enter it whenever
-	// navRoutes offers it; Resolve keeps the Maintenance row selected while it
-	// is shown. See #241.
-	if recovery := w.views.RecoveryPage(); recovery != nil {
-		w.pages["recovery"] = recovery
-		w.pageHeaders["recovery"] = w.views.PageHeader(recovery)
-		w.contentStack.AddNamed(&recovery.Widget, "recovery")
-	}
 	if developer := w.views.DeveloperPage(); developer != nil {
 		w.pages["developer"] = developer
 		w.pageHeaders["developer"] = w.views.PageHeader(developer)
@@ -558,13 +542,6 @@ func (w *Window) navigateToPage(pageName string) {
 	w.placeActivityButton(transition.VisibleChild)
 	w.contentPage.SetTitle(transition.Title)
 	w.splitView.SetShowContent(transition.ShowContent)
-}
-
-// showRecoveryDetail opens the Recovery detail from Maintenance through the
-// canonical transition. Resolve enters the detail only when navRoutes offers
-// it and the page was built; otherwise it lands on Maintenance itself.
-func (w *Window) showRecoveryDetail() {
-	w.navigateToPage("recovery")
 }
 
 // showDeveloperDetail opens the Developer Mode detail from Features through the

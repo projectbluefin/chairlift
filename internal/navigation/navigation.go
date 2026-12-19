@@ -225,25 +225,7 @@ var routes = []Item{
 
 	// Detail routes. A detail is not a sidebar entry: it is a content-stack
 	// sibling of the primary named by Parent, which stays selected while the
-	// detail is shown, and Back returns there. Recovery is the detail the
-	// window already opens today from Maintenance; until the window consumes
-	// this transition its child name, title and Back target are spelled in
-	// internal/window, which is the duplication this table removes.
-	{
-		Name:   "recovery",
-		Title:  "Powerwash",
-		Kind:   KindDetail,
-		Parent: "maintenance",
-		Refs: []Ref{
-			// The reset controls are configuration on the Maintenance
-			// page; the rollback controls are configuration on Updates.
-			// Keeping both refs is what lets Recovery be gated on the
-			// same two namespaces maintenance_page.go's entry row and
-			// recovery.go's builders already consult.
-			{Page: "maintenance_page", Group: "reset_group"},
-			{Page: "updates_page", Group: "bootc_updates_group"},
-		},
-	},
+	// detail is shown, and Back returns there.
 	{
 		Name:   "developer",
 		Title:  "Developer Mode",

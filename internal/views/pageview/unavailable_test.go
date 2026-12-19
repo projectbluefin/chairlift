@@ -23,15 +23,13 @@ func allGroups(string, string) bool { return true }
 func TestUnavailableFeaturesListsConfiguredGroupsTheHostCannotBack(t *testing.T) {
 	configured := onlyGroups(
 		[2]string{"updates_page", "flatpak_updates_group"},
-		[2]string{"maintenance_page", "reset_group"},
 		[2]string{"agents_page", "agents_group"},
 	)
-	// Homebrew present backs Agent Mode; Distrobox alone backs Recovery.
+	// Homebrew present backs Agent Mode; Flatpak is absent.
 	set := capability.Set{capability.Homebrew: true}
 
 	got := UnavailableFeatures(set, configured)
 	want := []Row{
-		{Title: "Powerwash", Subtitle: "Needs Flatpak or Distrobox"},
 		{Title: "App Updates", Subtitle: "Needs Flatpak"},
 	}
 	if len(got) != len(want) {

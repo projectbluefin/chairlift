@@ -881,6 +881,16 @@ func PowerwashConfirmation() (title, body string) {
 			"This can't be undone."
 }
 
+// FactoryResetUnavailableRow returns the informational Factory Reset row shown
+// on composefs hosts while upstream bootc does not yet support resetting the
+// deployment. It exposes no button or action.
+func FactoryResetUnavailableRow() Row {
+	return Row{
+		Title:    "Factory Reset",
+		Subtitle: "Not available yet. Waiting on upstream support to reset composefs systems.",
+	}
+}
+
 // FactoryResetRow returns the Factory Reset row text.
 func FactoryResetRow() Row {
 	return Row{
