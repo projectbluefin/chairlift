@@ -1,6 +1,13 @@
 package pageview
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -78,5 +85,61 @@ func TestTroubleshootCopyNeverClaimsAnswersStayLocal(t *testing.T) {
 		if strings.Contains(strings.ToLower(description), claim) {
 			t.Errorf("description claims locality (%q): %q", claim, description)
 		}
+	}
+}
+
+// A failed Goose setup names the internet connection only when the error
+// shows the network was the cause. A broken package dependency is not a
+// connection problem (chairlift#1084).
+func TestGooseSetupFailureNamesTheNetworkOnlyWhenTheErrorDoes(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			"broken package dependency",
+			errors.New("brew install linux-mcp-server: Error: No available formula with the name \"gemini-cli\""),
+			"Couldn't set up Goose. Details are in the log.",
+		},
+		{
+			"no network",
+			fmt.Errorf("brew install: %w",
+				&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect: network is unreachable")}),
+			"Couldn't set up Goose. Check your internet connection.",
+		},
+		{
+			"took too long",
+			fmt.Errorf("brew install: %w", context.DeadlineExceeded),
+			"Couldn't set up Goose. It took too long. Try again later.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := GooseSetupFailure(tt.err); got != tt.want {
+				t.Fatalf("GooseSetupFailure(%q) = %q, want %q", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+// troubleshoot.go (views) is GTK code and cannot hold tests, so this reads
+// its source: the setup failure toast must come from GooseSetupFailure, not a
+// fixed sentence that blames the connection for every failure.
+func TestGooseSetupFailureToastUsesGooseSetupFailure(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate troubleshoot_test.go")
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "troubleshoot.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.Contains(text, "uh.toastAdder.ShowErrorToast(pageview.GooseSetupFailure(err))") {
+		t.Error("troubleshoot.go must show pageview.GooseSetupFailure(err) when setup fails")
+	}
+	if strings.Contains(text, "Check your internet connection") {
+		t.Error("troubleshoot.go still blames the internet connection for every failed setup")
 	}
 }

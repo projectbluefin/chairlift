@@ -189,7 +189,7 @@ func (uh *UserHome) setUpGoose() {
 			}
 			if err != nil {
 				log.Printf("views: goose setup failed: %v", err)
-				uh.toastAdder.ShowErrorToast("Couldn't set up Goose. Check your internet connection.")
+				uh.toastAdder.ShowErrorToast(pageview.GooseSetupFailure(err))
 				return
 			}
 			if dryrun.Enabled() {

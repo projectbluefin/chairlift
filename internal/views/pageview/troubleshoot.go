@@ -1,6 +1,9 @@
 package pageview
 
-import "github.com/projectbluefin/chairlift/internal/agentmode"
+import (
+	"github.com/projectbluefin/chairlift/internal/agentmode"
+	"github.com/projectbluefin/chairlift/internal/views/updatepresent"
+)
 
 // GooseAction is what the Goose row's one button does.
 type GooseAction int
@@ -42,6 +45,14 @@ func GooseRow(state agentmode.State) GooseRowView {
 		view.Action = GooseSetUp
 	}
 	return view
+}
+
+// GooseSetupFailure is the toast shown when Goose setup fails. Like the
+// update sources' failures, it names the internet connection only when the
+// error shows the network was the cause; a broken package dependency or a
+// timeout is not a connection problem.
+func GooseSetupFailure(err error) string {
+	return "Couldn't set up Goose. " + updatepresent.FailureHint(err)
 }
 
 // GooseSetupToast reports a finished, live setup. Every step can succeed and
