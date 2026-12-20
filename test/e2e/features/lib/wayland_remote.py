@@ -92,7 +92,7 @@ def type_text(text):
     rawinput.typeText(text)
 
 
-def screenshot(path, timeout=20):
+def _screenshot_once(path, timeout):
     """Write one PNG frame of the virtual monitor to path."""
     from gi.repository import Gio, GLib
 
@@ -139,6 +139,25 @@ def screenshot(path, timeout=20):
             call(session, SC + ".Session", "Stop")
         except GLib.Error:
             pass  # the stream may already be gone
+
+
+def screenshot(path, timeout=20, attempts=3):
+    """Write one PNG frame of the virtual monitor to path, retrying stalled streams."""
+    for attempt in range(1, attempts + 1):
+        attempt_timeout = min(timeout, 10) if attempt < attempts else timeout
+        try:
+            _screenshot_once(path, attempt_timeout)
+            return
+        except (subprocess.TimeoutExpired, RuntimeError) as err:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            if attempt == attempts:
+                raise
+            sys.stderr.write(
+                f"wayland_remote: screenshot attempt {attempt}/{attempts} failed ({err}); retrying\n"
+            )
 
 
 # Mutter tears a RemoteDesktop session down the moment its D-Bus client
