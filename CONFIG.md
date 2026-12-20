@@ -15,7 +15,7 @@ ChairLift searches for the configuration file in the following locations (in ord
    directory when no executable-relative file exists (legacy development fallback)
 
 If no configuration file is found, all features default to enabled, except
-`maintenance_cleanup_group` and `reset_group`, which default to disabled.
+`maintenance_cleanup_group`, which defaults to disabled.
 
 The shipped [`config.yml`](config.yml) enables both Apps groups,
 `brew_bundles_group` and `brew_group`. Administrators can disable `brew_group`
@@ -348,8 +348,8 @@ Do not install defaults over administrator-owned `/etc/chairlift/config.yml`.
 - A configuration file is applied as an overlay on top of the built-in
   defaults, field by field, not as a full replacement:
   - An omitted `enabled` key inherits that group's documented default
-    (`true` for every group except `maintenance_cleanup_group` and
-    `reset_group`, which default to `false`)
+    (`true` for every group except `maintenance_cleanup_group`, which defaults to
+    `false`)
   - An omitted optional field (`app_id`, `website`, `issues`, `chat`,
     `actions`, `bundles_paths`, `install_pulp`, `stage_feeds`, `install_dev_apps`,
     `wsl_backend`) inherits its

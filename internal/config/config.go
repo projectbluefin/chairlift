@@ -36,7 +36,7 @@ type GroupConfig struct {
 	// steps `dx_group` may run after a confirmed Developer Mode enable. Both
 	// default to false: they have side effects (a system-scope Flatpak install
 	// and a file written into the user's data directory), so the same
-	// conservative posture as reset_group applies — an administrator opts in
+	// conservative posture as maintenance_cleanup_group applies — an administrator opts in
 	// explicitly rather than every enable performing them. Neither is
 	// consulted when Developer Mode is switched off, which is a clean no-op
 	// for Pulp, the staged file, and any subscriptions already imported from
