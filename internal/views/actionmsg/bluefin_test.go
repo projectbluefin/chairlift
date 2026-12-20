@@ -249,38 +249,6 @@ func TestFactoryResetLiveToastAsksForARestart(t *testing.T) {
 	}
 }
 
-func TestPowerwashConfirmsOnlyWhenSomethingWasRemoved(t *testing.T) {
-	tests := []struct {
-		name        string
-		dryRun      bool
-		succeeded   int
-		failed      int
-		wantConfirm bool
-		wantToast   string
-	}{
-		{name: "dry run", dryRun: true, succeeded: 2, wantToast: "[DRY-RUN] Preview: would remove"},
-		{name: "dry run with nothing installed", dryRun: true, wantToast: "[DRY-RUN] Preview: nothing is installed to remove"},
-		{name: "dry run with an unreadable inventory", dryRun: true, succeeded: 1, failed: 1, wantToast: "[DRY-RUN] Preview: could not read"},
-		{name: "both succeeded", succeeded: 2, wantConfirm: true, wantToast: "Removed"},
-		{name: "nothing installed", wantConfirm: true, wantToast: "nothing to remove"},
-		{name: "one failed, one succeeded", succeeded: 1, failed: 1, wantConfirm: true, wantToast: "couldn't be removed"},
-		{name: "total failure does not confirm", failed: 2, wantConfirm: false, wantToast: "Couldn't remove anything"},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			decision := Powerwash(test.dryRun, test.succeeded, test.failed)
-			if decision.Confirm != test.wantConfirm {
-				t.Errorf("Powerwash(%v, %d, %d).Confirm = %v, want %v",
-					test.dryRun, test.succeeded, test.failed, decision.Confirm, test.wantConfirm)
-			}
-			if !strings.Contains(decision.Toast, test.wantToast) {
-				t.Errorf("Powerwash(...).Toast = %q, want it to contain %q", decision.Toast, test.wantToast)
-			}
-		})
-	}
-}
-
 func TestAgentModeDryRunDoesNotConfirm(t *testing.T) {
 	for _, enable := range []bool{true, false} {
 		decision := AgentMode(true, enable)

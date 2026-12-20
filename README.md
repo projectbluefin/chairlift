@@ -80,8 +80,9 @@ so they cost nothing on any other host.
   software nothing uses any more, leaving your apps, files, and containers
   alone. It reports what each step actually did, and shows a reclaimed figure
   only when the measurement is trustworthy
-- **Recovery**: Powerwash and Factory Reset, both irreversible, both
-  confirmed, and both disabled until an administrator opts in
+- **System Reset**: **Roll Back** lives on the Updates page to return to a
+  previous deployment when one exists; Maintenance shows an informational
+  **Factory Reset** status while upstream composefs reset support is pending
 
 ---
 
@@ -251,8 +252,7 @@ chairlift
    and Files — a personal brand from Simple Icons, a foundation mark, or a CNCF
    project's artwork, optionally advancing at each login
 7. **Maintenance**: Free Up Space, run administrator-configured maintenance
-   scripts, and — where an administrator has opted in — Powerwash or Factory
-   Reset
+   scripts, and view System Reset status
 8. **Help**: Documentation and support resources
 
 ### Keyboard Shortcuts

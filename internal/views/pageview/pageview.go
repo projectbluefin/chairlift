@@ -831,56 +831,6 @@ func GraphicsDriverResultSubtitle(driver string) string {
 	return fmt.Sprintf("Restart to use the %s driver.", driver)
 }
 
-// Recovery rows. These two are not maintenance — they are what a person
-// reaches for when something has already gone wrong — so their text has one
-// job: state the real scope. Neither removes "everything", and a row that
-// implied it would be talking someone out of the action that would have
-// helped them, or into one that does more than they wanted.
-//
-// The confirmation dialogs below are the authority on irreversibility; these
-// rows are the resting text of the page.
-//
-// Flatpak and Distrobox stay named here on purpose: Powerwash removes
-// exactly those and leaves everything on the Apps page (and other
-// containers), so "your apps" alone would claim a wider scope than the
-// action has (#525).
-
-// PowerwashRow returns the Powerwash row text.
-func PowerwashRow() Row {
-	return Row{
-		Title:    "Remove Flatpak Apps and Containers",
-		Subtitle: "Removes all Flatpak apps and Distrobox containers in your account. Your files and Apps page packages stay.",
-	}
-}
-
-// PowerwashResultSubtitle returns the subtitle after a Powerwash run,
-// counted from internal/powerwash.Summarize. A step whose tool is not
-// installed had nothing to remove, which is neither success nor failure, so
-// a run that skipped everything must not read as though it cleared the
-// machine.
-func PowerwashResultSubtitle(succeeded, failed int) string {
-	switch {
-	case failed > 0 && succeeded > 0:
-		return "Some apps or containers couldn't be removed. Try again."
-	case failed > 0:
-		return "Couldn't remove anything. Try again."
-	case succeeded > 0:
-		return "Removed your Flatpak apps and containers."
-	default:
-		return "There was nothing to remove."
-	}
-}
-
-// PowerwashConfirmation returns the title and body of the confirmation
-// dialog Powerwash must show before it runs, since removing every installed
-// application and container cannot be undone from within ChairLift.
-func PowerwashConfirmation() (title, body string) {
-	return "Remove Flatpak Apps and Containers?",
-		"Removes all Flatpak apps and Distrobox containers in your account. " +
-			"Your files and Apps page packages stay. " +
-			"This can't be undone."
-}
-
 // FactoryResetUnavailableRow returns the informational Factory Reset row shown
 // on composefs hosts while upstream bootc does not yet support resetting the
 // deployment. It exposes no button or action.
@@ -889,33 +839,6 @@ func FactoryResetUnavailableRow() Row {
 		Title:    "Factory Reset",
 		Subtitle: "Not available yet. Waiting on upstream support to reset composefs systems.",
 	}
-}
-
-// FactoryResetRow returns the Factory Reset row text.
-func FactoryResetRow() Row {
-	return Row{
-		Title:    "Factory Reset",
-		Subtitle: "Reinstall the operating system the next time you restart. Your files and apps stay.",
-	}
-}
-
-// FactoryResetConfirmation returns the title and body of the confirmation
-// dialog Factory Reset must show before it runs. The body says plainly that
-// the reset method is still experimental — bootc's reset path is not
-// stabilized upstream (it runs with --experimental), and a confirmation that
-// omitted that fact would be hiding the one piece of information most likely
-// to change a user's mind.
-func FactoryResetConfirmation() (title, body string) {
-	return "Factory Reset This Computer?",
-		"Reinstalls the operating system on your next restart and discards system changes. " +
-			"Your files and apps stay. " +
-			"This feature is experimental and can't be undone."
-}
-
-// FactoryResetResultSubtitle returns the subtitle after a factory reset is
-// applied. Like a channel switch it only stages the change.
-func FactoryResetResultSubtitle() string {
-	return "Restart to finish resetting this computer."
 }
 
 // KVMAccessNeedsNewLogin is shown after virtualization access was granted to

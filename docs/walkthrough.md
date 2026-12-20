@@ -93,8 +93,8 @@ On systems that update as a whole, **System Update Details** holds
 **Download System Update**, which downloads the next system version by itself, and
 **What's Changing**, which lists exactly what software a pending update will
 add, remove, or upgrade once you press **Compare**. **Roll Back** — returning to
-the previous version if an update went badly — lives under **Powerwash**, and
-only appears where a previous deployment actually exists.
+the previous version if an update went badly — sits below **System Update Details**
+on the Updates page, and only appears where a previous deployment actually exists.
 
 To update just one thing, use the **Update** button on its own row:
 **Applications** lists each Flatpak update that is waiting, and
@@ -511,17 +511,11 @@ tells you how much it reclaimed only when it could measure it. An activity
 spinner remains visible while cleanup is running. It does not start while an
 update or a Homebrew install is running; wait for that to finish and try again.
 Below it sit any **Maintenance Tasks** whoever set up this computer added.
-**Powerwash** holds the actions you can't undo (under **Maintenance →
-Powerwash**): **Roll Back**
-returns to the previous version if an update caused problems, **Powerwash**
-removes your Flatpak apps and Distrobox containers (everything on the Apps page
-stays), and **Factory Reset** reinstalls the operating system, warning first
-that its reset method is still experimental.
-Those stay hidden normally until turned on or until a rollback exists; the
-Powerwash entry's subtitle names only what the detail currently offers, and
-when the reset actions are off the detail says so at the top.
-The Roll Back row names the previous version when available, or its release
-date if only the date is known.
+**System Reset** shows an informational **Factory Reset** row explaining that
+full-image reset is not available yet while waiting on upstream support to reset
+composefs systems; it exposes no action. **Roll Back** (returning to the
+previous system version when a previous deployment exists) lives on the Updates
+page.
 
 ---
 

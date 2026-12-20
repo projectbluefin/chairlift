@@ -662,48 +662,6 @@ func TestWindowAndAppUseCanonicalNavigation(t *testing.T) {
 	}
 }
 
-// The Recovery detail is entered and left through the same transition as a
-// sidebar row: its open callback resolves the "recovery" route, its Back
-// callback resolves the primary the transition named, and the window
-// registers the built detail as constructed so Resolve can enter it. A window
-// that set the stack child or title for Recovery directly would bypass the
-// row index, the collapsed-layout reveal, and the shownRow invariant, which is
-// the shape chairlift#343 removed.
-func TestRecoveryCallbacksUseTheCanonicalTransition(t *testing.T) {
-	t.Skip("recovery detail was retired; Roll Back moved to Updates")
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller could not locate navigation_test.go")
-	}
-	path := filepath.Join(filepath.Dir(filename), "..", "window", "window.go")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	source := string(raw)
-
-	for _, fragment := range []string{
-		`w.views.SetOpenRecoveryDetail(w.showRecoveryDetail)`,
-		`w.views.SetCloseRecoveryDetail(w.navigateBack)`,
-		`w.pages["recovery"] = recovery`,
-		`w.backRoute = transition.Back`,
-		`w.navigateToPage("recovery")`,
-		`w.navigateToPage(w.backRoute)`,
-	} {
-		if !strings.Contains(source, fragment) {
-			t.Errorf("%s does not route Recovery through the canonical transition: missing %q", path, fragment)
-		}
-	}
-	for _, bypass := range []string{
-		`SetVisibleChildName("recovery")`,
-		`w.navigateToPage("maintenance")`,
-	} {
-		if strings.Contains(source, bypass) {
-			t.Errorf("%s applies Recovery state outside navigation.Resolve: found %q", path, bypass)
-		}
-	}
-}
-
 func containsPage(items []Item, name string) bool {
 	for _, item := range items {
 		if item.Name == name {
@@ -773,45 +731,6 @@ func TestNilConfigurationPredicateHidesEveryRoute(t *testing.T) {
 		if !isPrimary(route) {
 			t.Errorf("VisibleRoutes(nil) offered the detail %q", route.Name)
 		}
-	}
-}
-
-// A detail is offered only while its own refs are enabled: a visible ancestor
-// keeps the row, but a detail whose providers are all disabled would open an
-// empty screen, so it stays closed and the row is what the user gets.
-func TestVisibleRoutesOmitADetailWhoseOwnRefsAreDisabled(t *testing.T) {
-	t.Skip("recovery detail was retired; Roll Back moved to Updates")
-	detail := routeByName(t, "recovery")
-
-	// An ancestor-only ref: it keeps Maintenance's row without enabling
-	// either namespace the detail draws its controls from.
-	ancestorOnly := func(page, group string) bool {
-		return page == "maintenance_page" && group == "maintenance_cleanup_group"
-	}
-	for _, ref := range detail.Refs {
-		if ancestorOnly(ref.Page, ref.Group) {
-			t.Fatalf("the ancestor-only predicate also enables the detail's own ref %v", ref)
-		}
-	}
-
-	routes := VisibleRoutes(ancestorOnly)
-	if !containsPage(routes, detail.Parent) {
-		t.Fatalf("VisibleRoutes omitted the ancestor %q", detail.Parent)
-	}
-	if containsPage(routes, detail.Name) {
-		t.Errorf("VisibleRoutes offered %q with none of its refs enabled: %#v", detail.Name, routes)
-	}
-	// A rejected detail falls back to the ancestor whose row is still there
-	// rather than opening an empty screen.
-	transition, ok := Resolve(detail.Name, routes, alwaysConstructed)
-	if !ok {
-		t.Fatalf("Resolve(%q) refused to fall back to the visible ancestor %q", detail.Name, detail.Parent)
-	}
-	if transition.Name != detail.Parent || transition.Detail || transition.Back != "" {
-		t.Errorf(
-			"Resolve(%q) = %#v, want the ancestor transition for %q",
-			detail.Name, transition, detail.Parent,
-		)
 	}
 }
 

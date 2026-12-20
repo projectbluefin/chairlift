@@ -22,7 +22,7 @@ Feature: Maintenance and System Reset status
     And the stubbed "brew" never ran "cleanup"
     And the stubbed "flatpak" answered a read-only query
     And the stubbed "flatpak" never ran "uninstall"
-    And the "Free Up Space" row says "Delete old downloads and app parts nothing uses."
+    And the "Free Up Space" row says "Remove cached downloads and unused app files."
     And I do not see "Freed"
     And I do not see "Cleanup finished."
     And the "Clean Up" button in the "Free Up Space" row is sensitive
@@ -34,7 +34,7 @@ Feature: Maintenance and System Reset status
   Scenario: An administrator's maintenance task is journalled as a dry-run and its button restored
     Given ChairLift is running
     When I open the "Maintenance" page
-    Then I see "Set up by whoever set up this computer."
+    Then I see "Added by your system administrator."
     And I do not see "/usr/libexec/bls-gc"
     When I click the "Run" button in the "Clean Up Boot Old Entries" row
     Then I see "[DRY-RUN] Preview: Clean Up Boot Old Entries would run — no changes made"
@@ -70,11 +70,11 @@ Feature: Maintenance and System Reset status
   Scenario: Roll Back lives on Updates, names the kept version, and journals a dry-run
     Given ChairLift is running
     When I open the "Updates" page
-    Then the "Go Back to the Previous Version" row says "Return to version 44.20260913 from 13 September 2026 the next time you restart."
+    Then the "Go Back to the Previous Version" row says "Return to version 44.20260913 the next time you restart."
     When I click the "Roll Back" button in the "Go Back to the Previous Version" row
     Then I see "[DRY-RUN] Preview: would go back to the previous version — no changes made"
     And the action journal records "rollback" as dry-run
-    And the journalled command is "pkexec /usr/bin/chairlift-helper rollback --dry-run"
+    And the journalled command is "/usr/bin/pkexec /usr/bin/chairlift-helper rollback --dry-run"
     And the journalled action carries no argument
     And I do not see "The previous version starts the next time you restart"
     And the "Roll Back" button in the "Go Back to the Previous Version" row is sensitive
