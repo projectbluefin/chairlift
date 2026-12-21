@@ -283,3 +283,336 @@ func TestArchiveRejectsMissingRequiredFile(t *testing.T) {
 		t.Fatal("expected missing required file to fail")
 	}
 }
+
+// assertNoStagingLeftovers fails when Install left a staging or backup
+// directory beside paths.Root.
+func assertNoStagingLeftovers(t *testing.T, paths Paths) {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(paths.Root))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return
+		}
+		t.Fatalf("ReadDir(%s): %v", filepath.Dir(paths.Root), err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".asusctl-stage-") || e.Name() == filepath.Base(paths.Root)+".old" {
+			t.Fatalf("Install left %s beside %s", e.Name(), paths.Root)
+		}
+	}
+}
+
+func installPinned(t *testing.T, paths Paths, topDir string, entries []tarEntrySpec) (string, bool, error) {
+	t.Helper()
+	archive, sum := buildTestTarGz(t, entries)
+	withPinnedArtifact(t, "amd64", Artifact{
+		Version: Version,
+		Arch:    "amd64",
+		URL:     "https://example.invalid/asusctl.tar.gz",
+		SHA256:  sum,
+		TopDir:  topDir,
+	})
+	_, changed, err := Install(context.Background(), &stubHTTPClient{body: archive}, "amd64", paths)
+	return sum, changed, err
+}
+
+func withEntryBody(entries []tarEntrySpec, suffix, body string) []tarEntrySpec {
+	out := append([]tarEntrySpec(nil), entries...)
+	for i := range out {
+		if strings.HasSuffix(out[i].name, suffix) {
+			out[i].body = body
+		}
+	}
+	return out
+}
+
+func TestArchiveInstallReplacesOlderPayload(t *testing.T) {
+	topDir := "asusctl-6.5.0-ubuntu-22.04-amd64"
+	paths := testPaths(t)
+	if _, changed, err := installPinned(t, paths, topDir, validTestEntries(topDir)); err != nil {
+		t.Fatalf("first Install failed: %v", err)
+	} else if !changed {
+		t.Fatal("first Install returned changed=false, want true")
+	}
+
+	stale := filepath.Join(paths.Root, "share", "asusd", "stale.ron")
+	if err := os.WriteFile(stale, []byte("stale"), 0o644); err != nil {
+		t.Fatalf("WriteFile(stale): %v", err)
+	}
+	staleBackup := paths.Root + ".old"
+	if err := os.MkdirAll(staleBackup, 0o755); err != nil {
+		t.Fatalf("MkdirAll(staleBackup): %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(staleBackup, "leftover"), []byte("old"), 0o644); err != nil {
+		t.Fatalf("WriteFile(staleBackup/leftover): %v", err)
+	}
+
+	// A new pin (different archive, different SHA-256) must replace the
+	// payload instead of being skipped as already installed.
+	v2Entries := withEntryBody(validTestEntries(topDir), "/usr/bin/asusd", "asusd-bin-v2")
+	v2Entries = withEntryBody(v2Entries, "/usr/lib/udev/rules.d/99-asusd.rules", `ACTION=="add", DRIVER=="asus-nb-wmi", TAG+="v2"`)
+	newSum, changed, err := installPinned(t, paths, topDir, v2Entries)
+	if err != nil {
+		t.Fatalf("upgrade Install failed: %v", err)
+	}
+	if !changed {
+		t.Fatal("upgrade Install returned changed=false, want true")
+	}
+	m, err := ReadManifest(paths.Root)
+	if err != nil {
+		t.Fatalf("ReadManifest after upgrade: %v", err)
+	}
+	if m.SHA256 != newSum {
+		t.Fatalf("manifest SHA256 = %s, want %s", m.SHA256, newSum)
+	}
+	got, err := os.ReadFile(filepath.Join(paths.Root, "bin", "asusd"))
+	if err != nil {
+		t.Fatalf("ReadFile(asusd): %v", err)
+	}
+	if string(got) != "asusd-bin-v2" {
+		t.Fatalf("asusd = %q after upgrade, want new payload", got)
+	}
+	rules, err := os.ReadFile(filepath.Join(paths.UdevRulesDir, "99-asusd.rules"))
+	if err != nil {
+		t.Fatalf("ReadFile(99-asusd.rules): %v", err)
+	}
+	if !strings.Contains(string(rules), `TAG+="v2"`) {
+		t.Fatalf("99-asusd.rules = %q after upgrade, want updated rules", rules)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("file from the old payload survived the upgrade: %v", err)
+	}
+	if !Installed(paths, "amd64") {
+		t.Fatal("Installed() = false after upgrade")
+	}
+	assertNoStagingLeftovers(t, paths)
+}
+
+func TestArchiveFailedInstallKeepsExistingPayload(t *testing.T) {
+	topDir := "asusctl-6.5.0-ubuntu-22.04-amd64"
+	paths := testPaths(t)
+	oldSum, _, err := installPinned(t, paths, topDir, validTestEntries(topDir))
+	if err != nil {
+		t.Fatalf("first Install failed: %v", err)
+	}
+
+	// The new archive passes its SHA-256 check but lacks 99-asusd.rules, so
+	// extraction fails after the staging directory exists and has files written.
+	broken := withEntryBody(validTestEntries(topDir), "/usr/bin/asusd", "asusd-bin-v2")
+	broken = append(broken[:7], broken[8:]...)
+	if _, changed, err := installPinned(t, paths, topDir, broken); err == nil {
+		t.Fatal("Install of an incomplete archive succeeded, want error")
+	} else if changed {
+		t.Fatal("failed Install returned changed=true, want false")
+	}
+
+	m, err := ReadManifest(paths.Root)
+	if err != nil {
+		t.Fatalf("ReadManifest after failed install: %v", err)
+	}
+	if m.SHA256 != oldSum {
+		t.Fatalf("manifest SHA256 = %s after failed install, want previous %s", m.SHA256, oldSum)
+	}
+	got, err := os.ReadFile(filepath.Join(paths.Root, "bin", "asusd"))
+	if err != nil {
+		t.Fatalf("ReadFile(asusd): %v", err)
+	}
+	if string(got) != "asusd-bin" {
+		t.Fatalf("asusd = %q after failed install, want previous payload", got)
+	}
+	for _, p := range []string{
+		filepath.Join(paths.SystemdDir, "asusd.service"),
+		filepath.Join(paths.SystemdDir, "asus-shutdown.service"),
+		filepath.Join(paths.UdevRulesDir, "99-asusd.rules"),
+		filepath.Join(paths.DBusSystemDir, "asusd.conf"),
+		filepath.Join(paths.EnvDir, "asusd.env"),
+	} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s missing after failed install: %v", p, err)
+		}
+	}
+	assertNoStagingLeftovers(t, paths)
+}
+
+func TestSwapDirRestoresExistingOnFailure(t *testing.T) {
+	paths := testPaths(t)
+	existingBin := filepath.Join(paths.Root, "bin", "asusd")
+	if err := os.MkdirAll(filepath.Dir(existingBin), 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(existingBin, []byte("asusd-bin-v1"), 0o755); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	missingStage := filepath.Join(filepath.Dir(paths.Root), ".asusctl-stage-missing")
+	if err := swapDir(missingStage, paths.Root); err == nil {
+		t.Fatal("swapDir with missing staging dir succeeded, want error")
+	}
+
+	got, err := os.ReadFile(existingBin)
+	if err != nil {
+		t.Fatalf("existing payload was not restored after swapDir failure: %v", err)
+	}
+	if string(got) != "asusd-bin-v1" {
+		t.Fatalf("restored asusd = %q, want %q", got, "asusd-bin-v1")
+	}
+	assertNoStagingLeftovers(t, paths)
+}
+
+func TestArchiveInstallRejectsHTTPError(t *testing.T) {
+	topDir := "asusctl-6.5.0-ubuntu-22.04-amd64"
+
+	t.Run("fresh install", func(t *testing.T) {
+		archive, sum := buildTestTarGz(t, validTestEntries(topDir))
+		withPinnedArtifact(t, "amd64", Artifact{
+			Version: Version,
+			Arch:    "amd64",
+			URL:     "https://example.invalid/asusctl.tar.gz",
+			SHA256:  sum,
+			TopDir:  topDir,
+		})
+		paths := testPaths(t)
+		// The body is the valid archive, so only the status check can refuse it.
+		client := &stubHTTPClient{status: http.StatusNotFound, body: archive}
+		_, changed, err := Install(context.Background(), client, "amd64", paths)
+		if err == nil || !strings.Contains(err.Error(), "HTTP") {
+			t.Fatalf("expected HTTP status error, got %v", err)
+		}
+		if changed {
+			t.Fatal("failed Install returned changed=true, want false")
+		}
+		if _, err := os.Stat(paths.Root); !os.IsNotExist(err) {
+			t.Fatalf("Root exists after HTTP error: %v", err)
+		}
+		assertNoStagingLeftovers(t, paths)
+	})
+
+	t.Run("upgrade preserves existing payload", func(t *testing.T) {
+		paths := testPaths(t)
+		oldSum, _, err := installPinned(t, paths, topDir, validTestEntries(topDir))
+		if err != nil {
+			t.Fatalf("first Install failed: %v", err)
+		}
+
+		v2Archive, v2Sum := buildTestTarGz(t, withEntryBody(validTestEntries(topDir), "/usr/bin/asusd", "asusd-bin-v2"))
+		withPinnedArtifact(t, "amd64", Artifact{
+			Version: Version,
+			Arch:    "amd64",
+			URL:     "https://example.invalid/asusctl.tar.gz",
+			SHA256:  v2Sum,
+			TopDir:  topDir,
+		})
+		client := &stubHTTPClient{status: http.StatusServiceUnavailable, body: v2Archive}
+		_, changed, err := Install(context.Background(), client, "amd64", paths)
+		if err == nil || !strings.Contains(err.Error(), "HTTP") {
+			t.Fatalf("expected HTTP status error, got %v", err)
+		}
+		if changed {
+			t.Fatal("failed upgrade returned changed=true, want false")
+		}
+		m, err := ReadManifest(paths.Root)
+		if err != nil {
+			t.Fatalf("ReadManifest after HTTP error: %v", err)
+		}
+		if m.SHA256 != oldSum {
+			t.Fatalf("manifest SHA256 = %s after HTTP error, want previous %s", m.SHA256, oldSum)
+		}
+		got, err := os.ReadFile(filepath.Join(paths.Root, "bin", "asusd"))
+		if err != nil {
+			t.Fatalf("ReadFile(asusd): %v", err)
+		}
+		if string(got) != "asusd-bin" {
+			t.Fatalf("asusd = %q after HTTP error, want previous payload", got)
+		}
+		assertNoStagingLeftovers(t, paths)
+	})
+}
+
+func TestArchiveRejectsUnexpectedEntries(t *testing.T) {
+	topDir := "asusctl-6.5.0-ubuntu-22.04-amd64"
+	cases := []struct {
+		name    string
+		extra   tarEntrySpec
+		wantErr []string
+	}{
+		{
+			name:  "absolute path",
+			extra: tarEntrySpec{name: "/" + topDir + "/usr/share/asusd/evil", body: "x"},
+			// archive/tar may refuse the name itself (GODEBUG tarinsecurepath)
+			// before stripArchiveTopDir sees it; either refusal is correct.
+			wantErr: []string{"absolute tar entry path", "insecure"},
+		},
+		{
+			name:    "foreign top directory",
+			extra:   tarEntrySpec{name: "other-top/usr/share/asusd/evil", body: "x"},
+			wantErr: []string{"unexpected archive prefix"},
+		},
+		{
+			name:    "hard link",
+			extra:   tarEntrySpec{name: topDir + "/usr/share/asusd/link", typeflag: tar.TypeLink, linkname: topDir + "/usr/bin/asusd"},
+			wantErr: []string{"unsupported tar entry type"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := testPaths(t)
+			_, _, err := installPinned(t, paths, topDir, append(validTestEntries(topDir), tc.extra))
+			if err == nil {
+				t.Fatalf("expected %s archive to be rejected", tc.name)
+			}
+			matched := false
+			for _, want := range tc.wantErr {
+				if strings.Contains(err.Error(), want) {
+					matched = true
+				}
+			}
+			if !matched {
+				t.Fatalf("error = %v, want one of %q", err, tc.wantErr)
+			}
+			if _, err := os.Stat(paths.Root); !os.IsNotExist(err) {
+				t.Fatalf("Root exists after rejected archive: %v", err)
+			}
+			assertNoStagingLeftovers(t, paths)
+		})
+	}
+}
+
+func TestStripArchiveTopDirRejectsInvalidPaths(t *testing.T) {
+	topDir := "asusctl-6.5.0-ubuntu-22.04-amd64"
+	cases := []struct {
+		name    string
+		rawName string
+		wantErr string
+	}{
+		{
+			name:    "empty path",
+			rawName: "",
+			wantErr: "empty tar entry path",
+		},
+		{
+			name:    "absolute path",
+			rawName: "/" + topDir + "/usr/share/asusd/evil",
+			wantErr: "absolute tar entry path",
+		},
+		{
+			name:    "traversal",
+			rawName: topDir + "/../evil",
+			wantErr: "path traversal",
+		},
+		{
+			name:    "foreign prefix",
+			rawName: "other-top/usr/share/asusd/evil",
+			wantErr: "unexpected archive prefix",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := stripArchiveTopDir(tc.rawName, topDir)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("stripArchiveTopDir(%q) err = %v, want %q", tc.rawName, err, tc.wantErr)
+			}
+		})
+	}
+}
