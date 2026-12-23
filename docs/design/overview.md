@@ -35,11 +35,11 @@ Livery, Maintenance, Help**. Configuration and host capabilities can omit a
 functional page; Help remains. Do not copy route/group inventories into another
 table: route references are page-qualified configuration keys, not display names.
 
-The detail routes are **Developer Mode** under Features (`developer`, also
-opened by `--dx-mode`) and **Powerwash** under Maintenance (`recovery`). Details
-keep the parent's sidebar row selected and have no Alt+number shortcut.
-Developer Mode owns WSL, Docker, Development Apps and developer setup activity;
-Game Mode remains on Features; its image switch manages no optional gaming stack.
+The detail route is **Developer Mode** under Features (`developer`, also
+opened by `--dx-mode`). It keeps the parent's sidebar row selected and has no
+Alt+number shortcut. Developer Mode owns WSL, Docker, Development Apps and
+developer setup activity; Game Mode remains on Features; its image switch
+manages no optional gaming stack.
 
 Every mouse, keyboard, Back and deep-link entry goes through
 `Window.navigateToPage` and `navigation.Resolve`. The same visible inventory
@@ -176,9 +176,9 @@ Manual Free Up Space and post-update maintenance share
 `updateproviders.CleanupGroup` and the typed cleanup runner, and Free Up Space
 refuses while an update or a Homebrew install holds update-shell admission.
 Report skipped, failed and completed work distinctly; never invent reclaimed
-bytes. Powerwash and Factory Reset are opt-in, require destructive
-confirmation and keep fixed scope. Factory Reset is unavailable on composefs;
-rollback does not itself restart the computer.
+bytes. Powerwash is retired; Factory Reset is shown as an informational status
+row while composefs reset support is pending upstream, and Roll Back lives on
+Updates and does not itself restart the computer.
 
 ### App collections
 

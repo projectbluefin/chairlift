@@ -15,7 +15,7 @@ ChairLift searches for the configuration file in the following locations (in ord
    directory when no executable-relative file exists (legacy development fallback)
 
 If no configuration file is found, all features default to enabled, except
-`maintenance_cleanup_group` and `reset_group`, which default to disabled.
+`maintenance_cleanup_group`, which defaults to disabled.
 
 The shipped [`config.yml`](config.yml) enables both Apps groups,
 `brew_bundles_group` and `brew_group`. Administrators can disable `brew_group`
@@ -163,7 +163,7 @@ section above); administrators can remove them when convenient.
     - `script`: Absolute path to the script to execute. Required when `sudo: true`.
     - `sudo`: Boolean indicating if the script requires administrator privileges (uses pkexec). `sudo: true` is accepted only from trusted `/etc/chairlift/config.yml` or `/usr/share/chairlift/config.yml` configurations. The rule is applied to the effective configuration, so an untrusted file may not enable a group whose actions include a privileged one, even when it inherits that action from the built-in defaults rather than declaring `sudo: true` itself.
 - `maintenance_freespace_group`: One routine cleanup action composing the shared post-update maintenance runner; removes cached downloads and unused supporting software, never installed apps, documents, or containers
-- `reset_group`: Powerwash reset actions (disabled by default); gates Powerwash (removes user Flatpaks and Distrobox containers) and Factory Reset (`bootc install reset --experimental`). Roll Back on the same Powerwash screen is gated by `updates_page.bootc_updates_group`, not this key.
+- `reset_group`: System Reset status (enabled by default). Shows an informational Factory Reset row explaining that full-image reset is waiting on upstream bootc composefs support; it exposes no action. Roll Back is on the Updates page, gated by `updates_page.bootc_updates_group`.
 
 ### Features Page (`features_page`)
 
@@ -348,8 +348,8 @@ Do not install defaults over administrator-owned `/etc/chairlift/config.yml`.
 - A configuration file is applied as an overlay on top of the built-in
   defaults, field by field, not as a full replacement:
   - An omitted `enabled` key inherits that group's documented default
-    (`true` for every group except `maintenance_cleanup_group` and
-    `reset_group`, which default to `false`)
+    (`true` for every group except `maintenance_cleanup_group`, which defaults to
+    `false`)
   - An omitted optional field (`app_id`, `website`, `issues`, `chat`,
     `actions`, `bundles_paths`, `install_pulp`, `stage_feeds`, `install_dev_apps`,
     `wsl_backend`) inherits its

@@ -10,13 +10,13 @@ import (
 	"testing"
 )
 
-// TestDestructiveActionsRequireConfirmation pins the "Powerwash and Factory
-// Reset are opt-in and always confirmed" invariant in AGENTS.md: neither
-// irreversible maintenance action may run without an AdwAlertDialog
-// confirmation first. internal/views/reset.go builds that dialog and only
-// calls runPowerwash / runFactoryReset after the user selects the "confirm"
-// response. This scan fails if any future edit invokes one of those run
-// functions without first showing the dialog and gating on the confirm
+// TestDestructiveActionsRequireConfirmation pins the invariant that
+// irreversible maintenance actions (currently Factory Reset, when wired) may
+// not run without an AdwAlertDialog confirmation first. If Factory Reset is
+// re-enabled once upstream composefs support lands, internal/views/reset.go
+// must show that dialog and only call runFactoryReset after the user selects
+// the "confirm" response. This scan fails if any future edit invokes
+// runFactoryReset without first showing the dialog and gating on the confirm
 // response — i.e. a destructive action wired straight to a button with no
 // confirmation.
 //
@@ -24,13 +24,11 @@ import (
 // internal/views, which imports puregotk and cannot host a test binary on a
 // headless host — see docs/skills/gtk-headless-testing.md.
 func TestDestructiveActionsRequireConfirmation(t *testing.T) {
-	// runPowerwash and runFactoryReset are the two irreversible maintenance
-	// actions.
+	// runFactoryReset is the irreversible maintenance action guarded here.
 	// Everything else reachable from internal/views is either a
 	// config-driven script (opt-in group, not covered by this invariant) or a
 	// reversible action with its own dialog.
 	destructive := map[string]bool{
-		"runPowerwash":    true,
 		"runFactoryReset": true,
 	}
 
@@ -89,7 +87,10 @@ func TestDestructiveActionsRequireConfirmation(t *testing.T) {
 
 	for name := range destructive {
 		if !seenRun[name] {
-			t.Errorf("expected to find the destructive action %q in internal/views, but it is not defined", name)
+			// Powerwash was retired and Factory Reset is currently an
+			// informational status row while composefs support is pending
+			// upstream; skip cleanly while neither action is wired.
+			t.Logf("destructive action %q is not currently wired in internal/views", name)
 		}
 	}
 }

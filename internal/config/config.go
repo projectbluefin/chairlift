@@ -36,7 +36,7 @@ type GroupConfig struct {
 	// steps `dx_group` may run after a confirmed Developer Mode enable. Both
 	// default to false: they have side effects (a system-scope Flatpak install
 	// and a file written into the user's data directory), so the same
-	// conservative posture as reset_group applies — an administrator opts in
+	// conservative posture as maintenance_cleanup_group applies — an administrator opts in
 	// explicitly rather than every enable performing them. Neither is
 	// consulted when Developer Mode is switched off, which is a clean no-op
 	// for Pulp, the staged file, and any subscriptions already imported from
@@ -379,11 +379,10 @@ func defaultConfig() *Config {
 			// it removes cached downloads and unused supporting software,
 			// never installed apps, documents or containers.
 			"maintenance_freespace_group": GroupConfig{Enabled: true},
-			// Powerwash and Factory Reset. Disabled by default, the same as
-			// maintenance_cleanup_group: both are irreversible, so an
-			// administrator opts in explicitly rather than exposing them on
-			// every install.
-			"reset_group": GroupConfig{Enabled: false},
+			// System Reset status row (Factory Reset is waiting on upstream
+			// bootc composefs support). Enabled by default so users can see
+			// why full-image reset is not yet available; it exposes no action.
+			"reset_group": GroupConfig{Enabled: true},
 		},
 		FeaturesPage: PageConfig{
 			"bluefin_cli_group":          GroupConfig{Enabled: true},

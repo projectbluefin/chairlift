@@ -98,7 +98,7 @@ Feature: Fail-closed configuration and configuration-driven visibility
   Scenario: Disabling one Maintenance group hides only its rows
     Given ChairLift is running
     When I select "Maintenance" in the sidebar
-    Then I see "Powerwash"
+    Then I see "System Reset"
     And I do not see "Free Up Space"
     And the "Clean Up" button is not shown
 
@@ -118,7 +118,7 @@ Feature: Fail-closed configuration and configuration-driven visibility
     Then the "Agent Mode" row says "Needs Homebrew"
     And the "Troubleshooting" row says "Needs Homebrew"
     And the "App Updates" row says "Needs Flatpak"
-    And the "Powerwash" row says "Needs Flatpak or Distrobox"
+    And the feature availability list omits "System Reset"
 
   @env.CHAIRLIFT_CAPABILITIES=image-descriptor,podman,bootc-stage
   Scenario: An update source the host cannot back is not listed at all
@@ -135,7 +135,7 @@ Feature: Fail-closed configuration and configuration-driven visibility
     Then the "Installed Apps and Tools" row says "Needs Homebrew"
     And the feature availability list omits "Agent Mode"
     And the feature availability list omits "Troubleshooting"
-    And the feature availability list omits "Powerwash"
+    And the feature availability list omits "System Reset"
 
   @env.CHAIRLIFT_CAPABILITIES=flatpak,brew,podman,bootc-stage
   Scenario Outline: The legacy system_page channel group migrates onto Updates

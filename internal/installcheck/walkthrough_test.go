@@ -193,7 +193,7 @@ func TestWalkthroughCoversEveryConfigurableGroup(t *testing.T) {
 		// maintenance_page
 		"maintenance_cleanup_group":   "Maintenance Tasks",
 		"maintenance_freespace_group": "Free Up Space",
-		"reset_group":                 "Powerwash",
+		"reset_group":                 "System Reset",
 		// features_page
 		"bluefin_cli_group":          "**Bluefin CLI**",
 		"features_group":             "feature manager",

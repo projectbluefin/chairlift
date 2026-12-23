@@ -109,7 +109,6 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 				`fmt.Sprintf("Update %s staged — restart to apply", version)`,
 				"digest[:19]",
 				"row.SetSubtitle(pkg.Version)",
-				`"Roll Back"`,
 				`"Check for updates"`,
 				`"Checking for updates…"`,
 				`"The update couldn't be downloaded. Open Details to see what happened."`,
@@ -249,16 +248,6 @@ func TestPageBuildersUsePurePresentations(t *testing.T) {
 			},
 		},
 		{
-			file: "recovery.go",
-			required: []string{
-				"pageview.BootcRollbackRow(",
-				"pageview.BootcRollbackResultSubtitle(",
-			},
-			// The published-versions calendar (pin / return to stream)
-			// is withdrawn (#522): Powerwash offers Roll Back only.
-			retired: []string{"buildRecoveryVersionsGroup(", "buildReturnToStreamRow(", "ublue.Pin(", "ublue.Unpin("},
-		},
-		{
 			// Collection and entry controls are named after what they
 			// act on (W2-APPS-5): the collection's "Select All" button
 			// names the collection, and every entry checkbox names its
@@ -376,8 +365,8 @@ func TestBootcStageRefreshesChangelogAvailability(t *testing.T) {
 		// Powerwash's Roll Back and its Restart Now are reached from
 		// Maintenance, not Updates, but they change the next boot or reboot
 		// the machine, so an update run in flight must refuse them too.
-		{"recovery.go", "onBootcRollbackClicked", []string{"if !uh.updateShell.beginMutation(", "uh.bootcRollbackGate.Reset()", "pageview.UpdateBusyToast", "uh.updateShell.finishMutation()"}},
-		{"recovery.go", "onBootcRollbackRestartClicked", []string{"if !uh.updateShell.beginMutation(", "pageview.UpdateBusyToast", "uh.updateShell.finishMutation()"}},
+		{"updates_page.go", "onBootcRollbackClicked", []string{"if !uh.updateShell.beginMutation(", "uh.bootcRollbackGate.Reset()", "pageview.UpdateBusyToast", "uh.updateShell.finishMutation()"}},
+		{"updates_page.go", "onBootcRollbackRestartClicked", []string{"if !uh.updateShell.beginMutation(", "pageview.UpdateBusyToast", "uh.updateShell.finishMutation()"}},
 		// W4: a dismissed password prompt is a brief cancellation, not a
 		// persistent error, on every Updates-page privileged action.
 		{"updates_page.go", "onBootcStageClicked", []string{"pageview.PrivilegedFailureToast(stageErr,"}},
@@ -597,7 +586,7 @@ func TestRollBackHeadingHidesWithItsRow(t *testing.T) {
 	if !ok {
 		t.Fatal("runtime.Caller could not locate wiring_test.go")
 	}
-	path := filepath.Join(filepath.Dir(filename), "..", "recovery.go")
+	path := filepath.Join(filepath.Dir(filename), "..", "updates_page.go")
 	source, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -614,15 +603,15 @@ func TestRollBackHeadingHidesWithItsRow(t *testing.T) {
 		}
 	}
 
-	build := bodies["buildRecoveryRollbackGroup"]
+	build := bodies["buildBootcRollbackGroup"]
 	for _, required := range []string{`group.SetTitle("Roll Back")`, "group.SetVisible(false)", "uh.bootcRollbackGroup = group"} {
 		if !strings.Contains(build, required) {
-			t.Errorf("buildRecoveryRollbackGroup no longer builds a hidden, owned Roll Back group: missing %q", required)
+			t.Errorf("buildBootcRollbackGroup no longer builds a hidden, owned Roll Back group: missing %q", required)
 		}
 	}
 	for _, banned := range []string{"buildReturnToStreamRow(", "buildPublishedVersionsRow(", "buildRecoveryVersionsGroup("} {
 		if strings.Contains(build, banned) {
-			t.Errorf("buildRecoveryRollbackGroup puts %s under the Roll Back heading", banned)
+			t.Errorf("buildBootcRollbackGroup puts %s under the Roll Back heading", banned)
 		}
 	}
 
@@ -632,55 +621,6 @@ func TestRollBackHeadingHidesWithItsRow(t *testing.T) {
 	}
 	if strings.Contains(load, "uh.bootcRollbackRow.SetVisible(") {
 		t.Error("loadBootcRollbackStatus hides only the row, leaving the Roll Back heading orphaned")
-	}
-}
-
-// W3-11: the Maintenance entry's subtitle is derived from what the Powerwash
-// detail built, not a fixed promise of a reset. It is written once the detail
-// is built and again whenever the rollback check reveals or hides Roll Back.
-func TestRecoveryEntrySubtitleFollowsTheDetail(t *testing.T) {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller could not locate wiring_test.go")
-	}
-	bodies := map[string]string{}
-	for _, name := range []string{"recovery.go", "maintenance_page.go"} {
-		path := filepath.Join(filepath.Dir(filename), "..", name)
-		source, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		set := token.NewFileSet()
-		parsed, err := parser.ParseFile(set, path, source, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, declaration := range parsed.Decls {
-			if fn, ok := declaration.(*ast.FuncDecl); ok && fn.Body != nil {
-				bodies[fn.Name.Name] = string(source[set.Position(fn.Body.Pos()).Offset:set.Position(fn.Body.End()).Offset])
-			}
-		}
-	}
-
-	if strings.Contains(bodies["buildMaintenancePage"], "RecoveryEntrySubtitle(") {
-		t.Error("buildMaintenancePage writes the Powerwash entry subtitle before the detail is built")
-	}
-	for _, fn := range []string{"buildRecoveryPage", "loadBootcRollbackStatus"} {
-		if !strings.Contains(bodies[fn], "uh.refreshRecoveryEntry()") {
-			t.Errorf("%s does not refresh the Powerwash entry subtitle", fn)
-		}
-	}
-	refresh := bodies["refreshRecoveryEntry"]
-	for _, required := range []string{"uh.bootcRollbackOffered", `"reset_group"`} {
-		if !strings.Contains(refresh, required) {
-			t.Errorf("refreshRecoveryEntry ignores %s", required)
-		}
-	}
-	if !strings.Contains(bodies["buildRecoveryPage"], "page.SetDescription(pageview.RecoveryPageDescription(") {
-		t.Error("buildRecoveryPage does not explain a missing reset")
-	}
-	if strings.Contains(bodies["buildRecoveryPage"], "buildRecoveryVersionsGroup(") {
-		t.Error("buildRecoveryPage builds the published-versions calendar withdrawn by #522")
 	}
 }
 

@@ -63,11 +63,11 @@ maintenance_page:
   # supporting software — never installed apps, documents, or containers.
   maintenance_freespace_group:
     enabled: true
-  # Powerwash (remove every user Flatpak and Distrobox container) and Factory
-  # Reset (bootc install reset --experimental). Both are irreversible, so
-  # they ship disabled — the same default as maintenance_cleanup_group.
+  # System Reset status row. ChairLift targets composefs systems where
+  # upstream bootc does not yet support full-image reset, so this displays an
+  # informational row with no action until upstream support lands.
   reset_group:
-    enabled: false
+    enabled: true
 
 features_page:
   # Chairlift owns the package set and Bash integration; no image payload needed.

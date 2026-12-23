@@ -25,13 +25,13 @@ guaranteed on every host.
 
 | Page | Description |
 |------|-------------|
-| **Updates** | Update everything in one action or per provider: stage bootc system updates, apply Flatpak updates, upgrade Homebrew packages, trust Homebrew taps, read the booted/staged system version, and switch release channel or graphics-driver variant. |
+| **Updates** | Update everything in one action or per provider: stage bootc system updates, apply Flatpak updates, upgrade Homebrew packages, trust Homebrew taps, read the booted/staged system version, roll back to the previous deployment, and switch release channel or graphics-driver variant. |
 | **Apps** | App Collections first (checkbox selection with a unified Install button), then Installed Apps (installed casks), Command-Line Tools (explicitly requested formulae), and Backup with the Export App List row (a Brewfile export). Installed packages offer uninstall and formula pin/unpin actions. No Flatpak inventory, external catalog launcher, or package search. |
 | **Agents** | Agent Mode: run a language model on this computer (llmman); Troubleshooting: set up Goose Desktop with read-only Linux tools and launch it on that model; and contribute to Bluefin. |
 | **Features** | Distribution features, a Developer Mode detail with WSL, Docker, and seven native Development Apps install rows (ublue-os Homebrew Visual Studio Code, VSCodium, JetBrains Toolbox; system FlatPark Grok Build and Antigravity; system Flathub Lapce and Zed), the image-only Game Mode switch, and printer applications for this computer. Sublime Text is deliberately excluded for now by user approval. |
 | **Hardware** | Conditional OEM hardware enablement for ASUS laptops (`asusctl-linux`, ROG Control Center, `asusd.service`, and ASUS logo) and Framework computers (`framework-tool`, wallpapers, top-bar logo, and GNOME/WirePlumber defaults); hidden everywhere else. |
 | **Livery** | Choose your profile picture and the marks shown on the app launcher button, the top-bar menu, and Files. |
-| **Maintenance** | Free Up Space, run administrator-configured maintenance scripts, and Powerwash: Roll Back (with bootc updates), plus Powerwash and Factory Reset when an administrator opts in. |
+| **Maintenance** | Free Up Space, run administrator-configured maintenance scripts, and view System Reset status (informational Factory Reset status while upstream composefs reset support is pending). |
 | **Help** | Links to the project website, issue tracker, and community documentation, plus system diagnostics. |
 
 A functional page is omitted when all of its groups are disabled. Help is

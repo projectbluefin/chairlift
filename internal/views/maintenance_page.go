@@ -35,9 +35,10 @@ import (
 //  2. Whatever maintenance the administrator configured, labelled as
 //     theirs. ChairLift knows nothing about these scripts, so they are never
 //     folded into the cleanup above.
-//  3. Powerwash. Powerwash and Factory Reset are not maintenance, they are
-//     what you reach for when something has already gone wrong, and they are
-//     separated visually and by an opt-in default (see reset.go).
+//  3. System Reset. Roll Back now lives on the Updates page beside update
+//     details. On composefs hosts, upstream bootc does not yet support
+//     resetting the deployment, so this group communicates that status
+//     plainly with no inactive button (see reset.go).
 
 // buildMaintenancePage builds the Maintenance page content
 func (uh *UserHome) buildMaintenancePage() {
@@ -54,32 +55,9 @@ func (uh *UserHome) buildMaintenancePage() {
 		uh.buildConfiguredTasksGroup(page)
 	}
 
-	// Powerwash detail entry. The detail view houses rollback and reset. Its
-	// subtitle names only what the detail built, so it is written by
-	// refreshRecoveryEntry once buildRecoveryPage has run, and again when the
-	// asynchronous rollback check settles.
-	if uh.recoveryProvidersAvailable() {
-		recoveryGroup := adw.NewPreferencesGroup()
-		recoveryGroup.SetTitle("Powerwash")
-		recoveryRow := adw.NewActionRow()
-		recoveryRow.SetTitle("Powerwash")
-		uh.recoveryEntryRow = recoveryRow
-		recoveryRow.SetActivatable(true)
-		icon := gtk.NewImageFromIconName("go-next-symbolic")
-		recoveryRow.AddSuffix(&icon.Widget)
-		recoveryActivatedCb := func(row adw.ActionRow) {
-			if uh.openRecoveryDetail != nil {
-				uh.openRecoveryDetail()
-			}
-		}
-		recoveryRow.ConnectActivated(&recoveryActivatedCb)
-		recoveryGroup.Add(&recoveryRow.Widget)
-		page.Add(recoveryGroup)
-	}
-
-	// Reset group (Powerwash / Factory Reset).
+	// System Reset group (Factory Reset status on composefs hosts).
 	if uh.groupEnabled("maintenance_page", "reset_group") {
-		uh.buildResetGroup(uh.recoveryPrefsPage)
+		uh.buildResetGroup(page)
 	}
 }
 
