@@ -142,13 +142,13 @@ def _screenshot_once(path, timeout):
 
 
 def screenshot(path, timeout=20, attempts=3):
-    """Write one PNG frame of the virtual monitor to path, retrying stalled streams."""
+    """Write one PNG frame of the virtual monitor to path, retrying stalled or crashed captures."""
     for attempt in range(1, attempts + 1):
         attempt_timeout = min(timeout, 10) if attempt < attempts else timeout
         try:
             _screenshot_once(path, attempt_timeout)
             return
-        except (subprocess.TimeoutExpired, RuntimeError) as err:
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, RuntimeError) as err:
             try:
                 os.remove(path)
             except FileNotFoundError:
