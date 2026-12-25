@@ -73,6 +73,12 @@
       <summary>Extension display-mode value to restore on revert</summary>
     </key>
 
+    <key name="auto-panel-foundation" type="s">
+      <default>''</default>
+      <summary>Panel mark a gaming image applied by itself</summary>
+      <description>The foundation id ChairLift put on the panel without being asked, so it can be taken off again once the computer leaves the gaming image. Empty means the panel mark, if any, is the user's own choice.</description>
+    </key>
+
     <!-- Dock: what you roll with. -->
 
     <key name="dock-enabled" type="b">

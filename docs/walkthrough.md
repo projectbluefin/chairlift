@@ -469,6 +469,9 @@ shows the Republic of Gamers eye. This section is omitted
 on Plasma, which has no corresponding top-bar surface. The logo you start with
 is whose work the image ships: on a gaming image it is the collective's, and on
 Bazzite it is Bazzite's own — pick any other and it stays picked.
+A gaming image does not replace a top-bar icon you already have, such as the
+Framework logo on a Framework computer, and leaving the gaming image takes its
+logo off again.
 Apache uses the foundation's current official oak-leaf logo, shown in monochrome
 like the other symbolic choices.
 

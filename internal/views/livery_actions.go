@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"errors"
 	"log"
 
@@ -201,6 +202,7 @@ func (uh *UserHome) onLiverySurfaceToggled(surface livery.Surface, enabled bool)
 			return
 		}
 		saved = true
+		forgetLiveryPanelDefault(ctx, surface)
 
 		if enabled {
 			if err := livery.Apply(ctx, surface, source); err != nil {
@@ -322,6 +324,7 @@ func (uh *UserHome) onLiverySelectionChangedByID(surface livery.Surface, id stri
 			uh.reportLiveryFailure("saving the selection", err)
 		} else {
 			saved = true
+			forgetLiveryPanelDefault(ctx, surface)
 			if enabled {
 				if err := livery.Apply(ctx, surface, source); err != nil {
 					uh.reportLiveryFailure("setting the mark", err)
@@ -461,6 +464,7 @@ func (uh *UserHome) onLiveryCustomFileChosen(surface livery.Surface, path string
 			uh.reportLiveryFailure("saving the selection", err)
 		} else {
 			saved = true
+			forgetLiveryPanelDefault(ctx, surface)
 			if enabled {
 				if err := livery.Apply(ctx, surface, source); err != nil {
 					uh.reportLiveryFailure("using that file", err)
@@ -700,6 +704,18 @@ func (uh *UserHome) applyLiveryRotateSwitches() {
 	}
 	uh.restoreLiveryRotateSensitive(livery.Panel)
 	uh.restoreLiveryRotateSensitive(livery.Dock)
+}
+
+// forgetLiveryPanelDefault marks the panel section as the user's own choice,
+// so leaving a gaming image later does not undo it. The user's change itself
+// is already saved, so a failure here is only logged.
+func forgetLiveryPanelDefault(ctx context.Context, s livery.Surface) {
+	if s != livery.Panel {
+		return
+	}
+	if err := livery.ForgetPanelDefault(ctx); err != nil {
+		log.Printf("livery: forgetting the automatic panel mark: %v", err)
+	}
 }
 
 func (uh *UserHome) liveryToggleState(s livery.Surface) (bool, string) {
