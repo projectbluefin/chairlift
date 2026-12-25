@@ -80,8 +80,25 @@ trap cleanup EXIT
 # it is being tested in.
 infra() { env -u G_DEBUG -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$SOCKETS" "$@"; }
 
+# await_socket <name> <pid> <socket>: wait until a service opens its socket.
+await_socket() {
+    for _ in $(seq 1 200); do
+        [ -S "$3" ] && return
+        kill -0 "$2" 2>/dev/null || { echo "$1 exited before opening $3:" >&2; cat "$LOGDIR/$1.log" >&2; exit 1; }
+        sleep 0.05
+    done
+    echo "$1 never opened $3:" >&2
+    cat "$LOGDIR/$1.log" >&2
+    exit 1
+}
+
 infra pipewire >"$LOGDIR/pipewire.log" 2>&1 &
-PIDS+=($!)
+PIPEWIRE_PID=$!
+PIDS+=("$PIPEWIRE_PID")
+# WirePlumber connects once and exits if PipeWire is not listening yet. With
+# no session manager nothing links a capture stream, so every screenshot of
+# the session times out, however often it is retried.
+await_socket pipewire "$PIPEWIRE_PID" "$SOCKETS/pipewire-0"
 infra wireplumber >"$LOGDIR/wireplumber.log" 2>&1 &
 PIDS+=($!)
 infra mutter --headless --wayland --no-x11 --virtual-monitor "$SIZE" \
@@ -89,12 +106,7 @@ infra mutter --headless --wayland --no-x11 --virtual-monitor "$SIZE" \
 MUTTER_PID=$!
 PIDS+=("$MUTTER_PID")
 
-for _ in $(seq 1 200); do
-    [ -S "$SOCKET" ] && break
-    kill -0 "$MUTTER_PID" 2>/dev/null || { echo "mutter exited before opening $SOCKET:" >&2; cat "$LOGDIR/mutter.log" >&2; exit 1; }
-    sleep 0.05
-done
-[ -S "$SOCKET" ] || { echo "mutter never opened $SOCKET:" >&2; cat "$LOGDIR/mutter.log" >&2; exit 1; }
+await_socket mutter "$MUTTER_PID" "$SOCKET"
 
 unset DISPLAY || true
 export WAYLAND_DISPLAY="$SOCKET"
