@@ -93,6 +93,31 @@ func TestRollbackGateCompletesOnlyAfterLiveSuccess(t *testing.T) {
 	}
 }
 
+// A panel change on the Livery page is the user's own choice, so each handler
+// that saves one has to drop the record of the automatically applied mark.
+// Otherwise leaving a gaming image would undo that choice. Issue #1108.
+func TestLiveryPanelChangesForgetTheAutomaticMark(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "livery_actions.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, handler := range []string{"onLiverySurfaceToggled", "onLiverySelectionChangedByID", "onLiveryCustomFileChosen"} {
+		_, body, found := strings.Cut(string(data), "func (uh *UserHome) "+handler+"(")
+		if !found {
+			t.Errorf("livery_actions.go has no %s", handler)
+			continue
+		}
+		body, _, _ = strings.Cut(body, "\n}\n")
+		if !strings.Contains(body, "saved = true\n") || !strings.Contains(body, "forgetLiveryPanelDefault(ctx, surface)") {
+			t.Errorf("%s saves a panel change without forgetting the automatic mark", handler)
+		}
+	}
+}
+
 // Panel toggle mirrors the persisted SavedPanelIcon/SavedPanelMode into the
 // page's in-memory view of state. Under --dry-run the writes are no-ops, so
 // the mirror has to be skipped too — otherwise the next enable sees

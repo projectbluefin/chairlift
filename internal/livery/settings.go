@@ -39,6 +39,9 @@ const (
 	KeyPanelRotate    = "panel-rotate"
 	KeySavedPanelIcon = "saved-panel-icon"
 	KeySavedPanelMode = "saved-panel-mode"
+	// KeyAutoPanelID names the mark EnsurePanelDefault applied by itself.
+	// Nothing else tells that mark from the same one picked by the user.
+	KeyAutoPanelID = "auto-panel-foundation"
 
 	// Dock — "what you roll with".
 	KeyDockEnabled = "dock-enabled"
@@ -53,7 +56,7 @@ const (
 var Keys = []string{
 	KeyAppGridEnabled, KeyAppGridSlug, KeyAppGridCustom,
 	KeyPanelEnabled, KeyPanelID, KeyPanelCustom, KeyPanelRotate,
-	KeySavedPanelIcon, KeySavedPanelMode,
+	KeySavedPanelIcon, KeySavedPanelMode, KeyAutoPanelID,
 	KeyDockEnabled, KeyDockID, KeyDockCustom, KeyDockRotate,
 	KeyRotationToken,
 }
