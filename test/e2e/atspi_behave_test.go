@@ -157,7 +157,7 @@ func TestATSPIBehaveSuite(t *testing.T) {
 		outStr, runErr := runATSPIWorker(t, script, app, outDir, extraArgs, baseEnv, timeout)
 		t.Logf("behave output:\n%s", outStr)
 		if runErr != nil {
-			t.Fatalf("AT-SPI behave suite failed: %v\nartifacts: %s\n%s", runErr, outDir, tailFile(filepath.Join(outDir, "behave.log"), 20000))
+			t.Fatalf("AT-SPI behave suite failed: %v\nartifacts: %s\n%s", runErr, outDir, formatATSPIFailure(outDir, errors.Is(runErr, errATSPITimeout)))
 		}
 		assertATSPIExecutedScenarios(t, outDir, 1)
 		return
@@ -195,7 +195,7 @@ func TestATSPIBehaveSuite(t *testing.T) {
 		t.Logf("worker-%d behave output:\n%s", res.index, res.output)
 		if res.err != nil {
 			failed = true
-			t.Errorf("AT-SPI worker-%d failed: %v\nartifacts: %s\n%s", res.index, res.err, res.dir, tailFile(filepath.Join(res.dir, "behave.log"), 20000))
+			t.Errorf("AT-SPI worker-%d failed: %v\nartifacts: %s\n%s", res.index, res.err, res.dir, formatATSPIFailure(res.dir, errors.Is(res.err, errATSPITimeout)))
 		}
 	}
 	if failed {
@@ -309,6 +309,8 @@ func atspiPython() string {
 	return "python3"
 }
 
+var errATSPITimeout = errors.New("timed out")
+
 // runWithTimeout runs cmd to completion or kills it after timeout. For a
 // command started in its own session (Setsid), the kill covers the whole
 // process group, not just the leader. WaitDelay bounds Wait even if a
@@ -334,7 +336,7 @@ func runWithTimeout(cmd *exec.Cmd, timeout time.Duration) error {
 			_ = cmd.Process.Kill()
 		}
 		waitErr := <-done
-		return fmt.Errorf("%s did not finish within %s (after termination: %v)", cmd.Path, timeout, waitErr)
+		return fmt.Errorf("%s did not finish within %s (%w; after termination: %v)", cmd.Path, timeout, errATSPITimeout, waitErr)
 	}
 }
 
@@ -409,12 +411,325 @@ func reportMissing(t *testing.T, missing []string) {
 	t.Skip(message)
 }
 
+const (
+	atspiFailureReportLimit = 64 * 1024
+	atspiSystemOutputLimit  = 4000
+)
+
 type junitTestSuite struct {
-	Name     string `xml:"name,attr"`
-	Tests    int    `xml:"tests,attr"`
-	Errors   int    `xml:"errors,attr"`
-	Failures int    `xml:"failures,attr"`
-	Skipped  int    `xml:"skipped,attr"`
+	Name      string          `xml:"name,attr"`
+	Tests     int             `xml:"tests,attr"`
+	Errors    int             `xml:"errors,attr"`
+	Failures  int             `xml:"failures,attr"`
+	Skipped   int             `xml:"skipped,attr"`
+	TestCases []junitTestCase `xml:"testcase"`
+}
+
+type junitTestCase struct {
+	ClassName string         `xml:"classname,attr"`
+	Name      string         `xml:"name,attr"`
+	Status    string         `xml:"status,attr"`
+	Time      string         `xml:"time,attr"`
+	Failures  []junitProblem `xml:"failure"`
+	Errors    []junitProblem `xml:"error"`
+	SystemOut string         `xml:"system-out"`
+	SystemErr string         `xml:"system-err"`
+}
+
+type junitProblem struct {
+	Type    string `xml:"type,attr"`
+	Message string `xml:"message,attr"`
+	Body    string `xml:",chardata"`
+}
+
+// formatATSPIFailure builds the failure diagnostics printed in the job log.
+// Behave writes every skipped scenario in later feature files to behave.log,
+// so the tail of behave.log routinely hides an earlier errored or failed
+// scenario's traceback. Prefer the structured failure/error entries from
+// junit/*.xml, and include behave.log's tail whenever JUnit XML has no
+// recorded failure/error, could not be parsed, or the run timed out.
+func formatATSPIFailure(outDir string, includeBehaveTail bool) string {
+	report, found, warnings := formatATSPIJUnitFailures(outDir)
+	var parts []string
+	if report != "" {
+		parts = append(parts, report)
+	}
+	if len(warnings) > 0 {
+		parts = append(parts, "--- junit parse warnings ---\n"+strings.Join(warnings, "\n"))
+	}
+	if !found || len(warnings) > 0 || includeBehaveTail {
+		parts = append(parts, tailFile(filepath.Join(outDir, "behave.log"), 20000))
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func formatATSPIJUnitFailures(outDir string) (string, bool, []string) {
+	pattern := filepath.Join(outDir, "junit", "*.xml")
+	files, err := filepath.Glob(pattern)
+	if err != nil {
+		return "", false, []string{fmt.Sprintf("finding junit XML files: %v", err)}
+	}
+
+	var (
+		sections []string
+		warnings []string
+	)
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("read %s: %v", filepath.Base(file), err))
+			continue
+		}
+		var suite junitTestSuite
+		if err := xml.Unmarshal(data, &suite); err != nil {
+			warnings = append(warnings, fmt.Sprintf("parse %s: %v", filepath.Base(file), err))
+			continue
+		}
+		for _, tc := range suite.TestCases {
+			for _, prob := range tc.Errors {
+				sections = append(sections, formatJUnitProblem("ERROR", tc, prob))
+			}
+			for _, prob := range tc.Failures {
+				sections = append(sections, formatJUnitProblem("FAILURE", tc, prob))
+			}
+		}
+	}
+	if len(sections) == 0 {
+		return "", false, warnings
+	}
+	body := "--- failed/errored scenarios (from junit XML) ---\n" + strings.Join(sections, "\n\n")
+	if len(body) > atspiFailureReportLimit {
+		const notice = "\n... (truncated; see junit XML in artifacts)"
+		cut := max(0, atspiFailureReportLimit-len(notice))
+		body = body[:cut] + notice
+	}
+	return body, true, warnings
+}
+
+func formatJUnitProblem(kind string, tc junitTestCase, prob junitProblem) string {
+	title := strings.TrimSpace(tc.Name)
+	if className := strings.TrimSpace(tc.ClassName); className != "" {
+		if title != "" {
+			title = className + " :: " + title
+		} else {
+			title = className
+		}
+	}
+	if title == "" {
+		title = "(unnamed scenario)"
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "=== %s: %s ===", kind, title)
+	probType := strings.TrimSpace(prob.Type)
+	probMsg := strings.TrimSpace(prob.Message)
+	switch {
+	case probType != "" && probMsg != "":
+		fmt.Fprintf(&b, "\n%s: %s", probType, probMsg)
+	case probType != "":
+		fmt.Fprintf(&b, "\n%s", probType)
+	case probMsg != "":
+		fmt.Fprintf(&b, "\n%s", probMsg)
+	}
+	body := strings.TrimSpace(prob.Body)
+	if body != "" {
+		b.WriteByte('\n')
+		b.WriteString(body)
+	}
+	if sysErr := tailString(strings.TrimSpace(tc.SystemErr), atspiSystemOutputLimit); sysErr != "" {
+		b.WriteString("\n--- system-err ---\n")
+		b.WriteString(sysErr)
+	}
+	if body == "" {
+		if sysOut := tailString(strings.TrimSpace(tc.SystemOut), atspiSystemOutputLimit); sysOut != "" {
+			b.WriteString("\n--- system-out ---\n")
+			b.WriteString(sysOut)
+		}
+	}
+	return b.String()
+}
+
+func tailString(s string, limit int) string {
+	if limit <= 0 || len(s) <= limit {
+		return s
+	}
+	return s[len(s)-limit:]
+}
+
+// TestATSPIFailureReportIncludesErroredAndFailedTracebacks verifies that
+// errored and failed scenarios surface their JUnit tracebacks in the job log
+// even when behave.log ends with skipped scenarios, and that missing/corrupt
+// JUnit output or timeouts still fall back to behave.log.
+func TestATSPIFailureReportIncludesErroredAndFailedTracebacks(t *testing.T) {
+	t.Run("errored scenario surfaces traceback without skipped behave.log noise", func(t *testing.T) {
+		dir := t.TempDir()
+		junitDir := filepath.Join(dir, "junit")
+		if err := os.MkdirAll(junitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		xmlBody := `<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="setup.First-run setup" tests="2" errors="1" failures="0" skipped="1">
+  <testcase classname="setup.First-run setup" name="First-run Features opens its Developer detail without escaping the wizard" status="error" time="41.2">
+    <error type="TimeoutExpired" message="Command gst-launch-1.0 timed out after 20 seconds"><![CDATA[
+Failing step: When I capture the Developer Mode detail evidence ... errored in 40.1s
+Location: test/e2e/features/setup.feature:183
+Traceback (most recent call last):
+  File "test/e2e/features/steps/features.py", line 79, in step_capture_developer_detail
+    screenshot(os.path.join(context.scenario_dir, name))
+subprocess.TimeoutExpired: Command gst-launch-1.0 timed out after 20 seconds
+]]></error>
+    <system-err><![CDATA[wayland_remote: screenshot attempt 1/3 failed; retrying]]></system-err>
+  </testcase>
+  <testcase classname="setup.First-run setup" name="Skipped scenario" status="skipped" time="0"/>
+</testsuite>`
+		if err := os.WriteFile(filepath.Join(junitDir, "TESTS-setup.xml"), []byte(xmlBody), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		skippedNoise := strings.Repeat("Scenario: Skipped updates scenario # None\n", 800)
+		if err := os.WriteFile(filepath.Join(dir, "behave.log"), []byte(skippedNoise), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		got := formatATSPIFailure(dir, false)
+		for _, want := range []string{
+			"=== ERROR: setup.First-run setup :: First-run Features opens its Developer detail without escaping the wizard ===",
+			"TimeoutExpired: Command gst-launch-1.0 timed out after 20 seconds",
+			"Traceback (most recent call last):",
+			"step_capture_developer_detail",
+			"wayland_remote: screenshot attempt 1/3 failed; retrying",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("report missing %q:\n%s", want, got)
+			}
+		}
+		if strings.Contains(got, "Skipped updates scenario") {
+			t.Errorf("report unexpectedly included skipped behave.log tail:\n%s", got)
+		}
+	})
+
+	t.Run("failed assertion and timeout include both traceback and behave.log tail", func(t *testing.T) {
+		dir := t.TempDir()
+		junitDir := filepath.Join(dir, "junit")
+		if err := os.MkdirAll(junitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		xmlBody := `<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="features.Features" tests="1" errors="0" failures="1" skipped="0">
+  <testcase classname="features.Features" name="Developer detail" status="failed" time="5.0">
+    <failure type="AssertionError" message="expected row"><![CDATA[
+Traceback (most recent call last):
+AssertionError: expected row
+]]></failure>
+  </testcase>
+</testsuite>`
+		if err := os.WriteFile(filepath.Join(junitDir, "TESTS-features.xml"), []byte(xmlBody), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "behave.log"), []byte("stuck scenario line\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		got := formatATSPIFailure(dir, true)
+		for _, want := range []string{
+			"=== FAILURE: features.Features :: Developer detail ===",
+			"AssertionError: expected row",
+			"stuck scenario line",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("report missing %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("missing junit XML falls back to behave.log tail", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "behave.log"), []byte("early crash in before_all\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		got := formatATSPIFailure(dir, false)
+		if !strings.Contains(got, "early crash in before_all") {
+			t.Fatalf("expected behave.log fallback, got:\n%s", got)
+		}
+	})
+
+	t.Run("malformed junit XML reports warning and falls back to behave.log tail", func(t *testing.T) {
+		dir := t.TempDir()
+		junitDir := filepath.Join(dir, "junit")
+		if err := os.MkdirAll(junitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(junitDir, "TESTS-broken.xml"), []byte("<testsuite><broken"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "behave.log"), []byte("fallback behave log\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		got := formatATSPIFailure(dir, false)
+		for _, want := range []string{"junit parse warnings", "TESTS-broken.xml", "fallback behave log"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("report missing %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("empty error body falls back to system-out", func(t *testing.T) {
+		dir := t.TempDir()
+		junitDir := filepath.Join(dir, "junit")
+		if err := os.MkdirAll(junitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		xmlBody := `<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="setup" tests="1" errors="1" failures="0" skipped="0">
+  <testcase name="Hook error" status="error" time="1.0">
+    <error type="RuntimeError" message="hook failed"/>
+    <system-out><![CDATA[--- chairlift.log ---
+fatal startup error]]></system-out>
+  </testcase>
+</testsuite>`
+		if err := os.WriteFile(filepath.Join(junitDir, "TESTS-setup.xml"), []byte(xmlBody), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		got := formatATSPIFailure(dir, false)
+		for _, want := range []string{
+			"=== ERROR: Hook error ===",
+			"RuntimeError: hook failed",
+			"--- system-out ---",
+			"fatal startup error",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("report missing %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("oversized junit traceback report is capped", func(t *testing.T) {
+		dir := t.TempDir()
+		junitDir := filepath.Join(dir, "junit")
+		if err := os.MkdirAll(junitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		huge := strings.Repeat("trace line\n", 10000)
+		xmlBody := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="features.Big" tests="1" errors="1" failures="0" skipped="0">
+  <testcase classname="features.Big" name="Huge" status="error" time="1.0">
+    <error type="RuntimeError" message="boom"><![CDATA[%s]]></error>
+  </testcase>
+</testsuite>`, huge)
+		if err := os.WriteFile(filepath.Join(junitDir, "TESTS-big.xml"), []byte(xmlBody), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		got := formatATSPIFailure(dir, false)
+		if len(got) > atspiFailureReportLimit {
+			t.Errorf("report length %d exceeds limit %d", len(got), atspiFailureReportLimit)
+		}
+		if !strings.Contains(got, "truncated; see junit XML in artifacts") {
+			t.Errorf("expected truncation notice, got tail %q", tailString(got, 120))
+		}
+	})
 }
 
 func assertATSPIExecutedScenarios(t *testing.T, outDir string, workers int) {

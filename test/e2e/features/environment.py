@@ -347,13 +347,29 @@ def read_log(context):
         return ""
 
 
+def _scenario_failed(scenario):
+    """Return True for both assertion failures and uncaught step/hook errors.
+
+    behave 1.3 reports uncaught exceptions as Status.error (distinct from
+    Status.failed), so checking only == "failed" skipped diagnostics and
+    chairlift.log output on errored scenarios.
+    """
+    status = getattr(scenario, "status", None)
+    has_failed = getattr(status, "has_failed", None)
+    if callable(has_failed):
+        return bool(has_failed())
+    name = getattr(status, "name", status)
+    return name in ("failed", "error", "hook_error", "cleanup_error")
+
+
 def after_scenario(context, scenario):
     if not hasattr(context, "journal_path"):
         return
-    if scenario.status == "failed" and context.app is not None:
+    failed = _scenario_failed(scenario)
+    if failed and context.app is not None:
         capture_failure(context)
     stop_app(context)
-    if scenario.status == "failed":
+    if failed:
         # behave prints the step traceback; the log is what explains it.
         sys.stdout.write(f"\n--- chairlift.log ({context.scenario_dir}) ---\n")
         sys.stdout.write(read_log(context)[-8000:])
