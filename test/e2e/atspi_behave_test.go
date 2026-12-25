@@ -413,7 +413,10 @@ func reportMissing(t *testing.T, missing []string) {
 
 const (
 	atspiFailureReportLimit = 64 * 1024
-	atspiSystemOutputLimit  = 4000
+
+	// Must exceed the 8000 characters of chairlift.log that after_scenario in
+	// features/environment.py prints, so its header survives the tail cut.
+	atspiSystemOutputLimit = 10000
 )
 
 type junitTestSuite struct {
@@ -540,11 +543,11 @@ func formatJUnitProblem(kind string, tc junitTestCase, prob junitProblem) string
 		b.WriteString("\n--- system-err ---\n")
 		b.WriteString(sysErr)
 	}
-	if body == "" {
-		if sysOut := tailString(strings.TrimSpace(tc.SystemOut), atspiSystemOutputLimit); sysOut != "" {
-			b.WriteString("\n--- system-out ---\n")
-			b.WriteString(sysOut)
-		}
+	// --junit makes behave capture stdout despite --no-capture, so the
+	// chairlift.log that after_scenario prints reaches only system-out.
+	if sysOut := tailString(strings.TrimSpace(tc.SystemOut), atspiSystemOutputLimit); sysOut != "" {
+		b.WriteString("\n--- system-out ---\n")
+		b.WriteString(sysOut)
 	}
 	return b.String()
 }
@@ -674,7 +677,40 @@ AssertionError: expected row
 		}
 	})
 
-	t.Run("empty error body falls back to system-out", func(t *testing.T) {
+	t.Run("traceback body does not hide the application log in system-out", func(t *testing.T) {
+		dir := t.TempDir()
+		junitDir := filepath.Join(dir, "junit")
+		if err := os.MkdirAll(junitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		appLog := "first log line\n" + strings.Repeat("x", 7900) + "\nlast log line"
+		xmlBody := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="config" tests="1" errors="1" failures="0" skipped="0">
+  <testcase name="Startup" status="error" time="1.0">
+    <error type="RuntimeError" message="app not found"><![CDATA[Traceback (most recent call last):
+RuntimeError: app not found]]></error>
+    <system-out><![CDATA[--- chairlift.log (/tmp/scenario) ---
+%s]]></system-out>
+  </testcase>
+</testsuite>`, appLog)
+		if err := os.WriteFile(filepath.Join(junitDir, "TESTS-config.xml"), []byte(xmlBody), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		got := formatATSPIFailure(dir, false)
+		for _, want := range []string{
+			"Traceback (most recent call last):",
+			"--- chairlift.log (/tmp/scenario) ---",
+			"first log line",
+			"last log line",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("report missing %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("error without a body still includes system-out", func(t *testing.T) {
 		dir := t.TempDir()
 		junitDir := filepath.Join(dir, "junit")
 		if err := os.MkdirAll(junitDir, 0o755); err != nil {
