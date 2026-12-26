@@ -265,7 +265,20 @@ func defaultSetOEMMenuLogo(ctx context.Context, info Info, enable, force bool) (
 			return false, err
 		}
 		if err == nil {
-			if s.SavedPanelIcon == "" && s.SavedPanelMode == "" {
+			// A user can replace the logo outside ChairLift, leaving the old
+			// restore point behind. Keep it only while our mark is still shown.
+			capture := s.SavedPanelIcon == "" && s.SavedPanelMode == ""
+			if !capture {
+				current, err := devmenu.ReadMenuIcon(ctx)
+				if err != nil {
+					return false, err
+				}
+				if !current.Available {
+					return false, errors.New("hardware: could not read the current top bar icon")
+				}
+				capture = !current.OverriddenByLivery
+			}
+			if capture {
 				savedIcon, savedMode, ok := livery.CapturePanelOverrides(ctx)
 				if !ok {
 					return false, errors.New("hardware: could not read the current top bar icon and mode")

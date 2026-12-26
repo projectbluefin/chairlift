@@ -207,6 +207,51 @@ func TestOEMMenuLogoRestoresThePreviousTopBarIcon(t *testing.T) {
 	}
 }
 
+func TestOEMMenuLogoRestoresLatestChoice(t *testing.T) {
+	b := newTopBar(t, true)
+	b.set("user/"+topBarIcon, "'starred-symbolic'")
+	b.set("user/"+topBarMode, "'1'")
+	b.switchLogo(true)
+
+	// The user changes the extension settings while the logo is on.
+	b.set("user/"+topBarIcon, "'favorite-symbolic'")
+	b.set("user/"+topBarMode, "'2'")
+	b.switchLogo(false)
+	b.want("user/"+topBarIcon, "'favorite-symbolic'")
+
+	b.switchLogo(true)
+	b.switchLogo(false)
+	b.want("user/"+topBarIcon, "'favorite-symbolic'")
+	b.want("user/"+topBarMode, "'2'")
+}
+
+func TestOEMMenuLogoRestoresResetToDefault(t *testing.T) {
+	b := newTopBar(t, true)
+	b.set("user/"+topBarIcon, "'starred-symbolic'")
+	b.set("user/"+topBarMode, "'1'")
+	b.switchLogo(true)
+	for _, key := range []string{topBarIcon, topBarMode} {
+		if err := os.Remove(filepath.Join(b.dir, "user", key)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.switchLogo(false)
+	b.switchLogo(true)
+	b.switchLogo(false)
+	b.want("user/"+topBarIcon, "")
+	b.want("user/"+topBarMode, "")
+}
+
+func TestOEMMenuLogoKeepsChoiceAcrossLiveryMarks(t *testing.T) {
+	b := newTopBar(t, true)
+	b.set("user/"+topBarIcon, "'starred-symbolic'")
+	b.switchLogo(true)
+	b.set("user/"+topBarIcon, "'"+livery.PanelIconName("cncf")+"'")
+	b.switchLogo(true)
+	b.switchLogo(false)
+	b.want("user/"+topBarIcon, "'starred-symbolic'")
+}
+
 func TestOEMMenuLogoOffLeavesAnotherIconAlone(t *testing.T) {
 	for _, icon := range []string{"starred-symbolic", livery.PanelIconName("cncf")} {
 		t.Run(icon, func(t *testing.T) {
@@ -249,6 +294,15 @@ func TestOEMMenuLogoOnReportsApplyFailure(t *testing.T) {
 	}
 	b.want("livery/"+livery.KeyPanelEnabled, "false")
 	b.want("user/"+topBarIcon, "'starred-symbolic'")
+
+	// A retry after a refused apply should capture the new choice.
+	if err := os.Remove(filepath.Join(b.dir, "refuse")); err != nil {
+		t.Fatal(err)
+	}
+	b.set("user/"+topBarIcon, "'favorite-symbolic'")
+	b.switchLogo(true)
+	b.switchLogo(false)
+	b.want("user/"+topBarIcon, "'favorite-symbolic'")
 }
 
 func TestOEMMenuLogoWorksWithoutTheLiverySchema(t *testing.T) {
