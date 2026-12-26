@@ -557,6 +557,7 @@ func TestClearPanelSettingsForgetsTheCapture(t *testing.T) {
 func TestRevertPanelKeepsTheMarkWhenTheRestoreFails(t *testing.T) {
 	useTempDataHome(t)
 	fake := newFakeCommands(t)
+	showPanelIcon(PanelIconName(DefaultID))(fake)
 
 	if err := Apply(context.Background(), Panel, Source{Kind: FromCatalog, Value: DefaultID}); err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -585,6 +586,7 @@ func TestRevertPanelKeepsTheMarkWhenTheRestoreFails(t *testing.T) {
 func TestRevertPanelRestoresSettingsBeforeRemovingTheMark(t *testing.T) {
 	useTempDataHome(t)
 	fake := newFakeCommands(t)
+	showPanelIcon(PanelIconName(DefaultID))(fake)
 
 	if err := Apply(context.Background(), Panel, Source{Kind: FromCatalog, Value: DefaultID}); err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -613,6 +615,60 @@ func TestRevertPanelRestoresSettingsBeforeRemovingTheMark(t *testing.T) {
 	}
 	if reset < 0 || refresh < 0 || reset > refresh {
 		t.Errorf("settings must be restored before the mark is swept; calls: %v", fake.calls)
+	}
+}
+
+func TestRevertPanelPreservesNewerChoice(t *testing.T) {
+	useTempDataHome(t)
+	fake := newFakeCommands(t)
+	ctx := context.Background()
+	if err := Apply(ctx, Panel, Source{Kind: FromCatalog, Value: DefaultID}); err != nil {
+		t.Fatal(err)
+	}
+	path, err := IconPath(Panel, DefaultID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	showPanelIcon("favorite-symbolic")(fake)
+	fake.calls = nil
+	restored, err := RevertPanel(ctx, "starred-symbolic", "1")
+	if err != nil || !restored {
+		t.Fatalf("RevertPanel = %v, %v; want record cleared", restored, err)
+	}
+	for _, verb := range []string{"set", "reset"} {
+		if fake.sawPrefix("gsettings " + verb + " " + extensionSchema) {
+			t.Errorf("changed the user's settings: %v", fake.calls)
+		}
+	}
+	for _, key := range []string{KeySavedPanelIcon, KeySavedPanelMode} {
+		if !fake.sawPrefix(setCall(key, "")) {
+			t.Errorf("did not clear %s: %v", key, fake.calls)
+		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("expected mark removed, got %v", err)
+	}
+}
+
+func TestRevertPanelKeepsRecordAndMarkOnReadFailure(t *testing.T) {
+	useTempDataHome(t)
+	fake := newFakeCommands(t)
+	ctx := context.Background()
+	if err := Apply(ctx, Panel, Source{Kind: FromCatalog, Value: DefaultID}); err != nil {
+		t.Fatal(err)
+	}
+	path, err := IconPath(Panel, DefaultID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.calls = nil
+	fake.fail["gsettings get "+extensionSchema] = errors.New("refused")
+	restored, err := RevertPanel(ctx, "starred-symbolic", "1")
+	if err == nil || restored || changesSettings(fake.calls) {
+		t.Fatalf("RevertPanel = %v, %v; calls: %v", restored, err, fake.calls)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("mark missing after read failure: %v", err)
 	}
 }
 

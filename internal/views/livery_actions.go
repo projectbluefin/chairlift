@@ -210,14 +210,10 @@ func (uh *UserHome) onLiverySurfaceToggled(surface livery.Surface, enabled bool)
 		}
 
 		if surface == livery.Panel {
-			// RevertPanel restores the extension's settings before it removes
-			// the mark files, so a failed restore never leaves the top bar
-			// naming an icon that was just deleted.
+			// RevertPanel clears the record after restoring the old icon or
+			// preserving a newer choice. Drop the in-memory copy even if
+			// removing the mark files then fails.
 			restored, err := livery.RevertPanel(ctx, savedIcon, savedMode)
-			// A restore that landed has just emptied the stored keys, so the
-			// in-memory copy has to follow, even when the file sweep then
-			// failed, or a later disable would restore values that no longer
-			// have a record.
 			if restored && decision.MutateUI {
 				sgtk.RunOnMainThread(func() {
 					uh.liveryState.SavedPanelIcon = ""

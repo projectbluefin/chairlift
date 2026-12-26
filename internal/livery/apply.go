@@ -893,7 +893,7 @@ func Clear(ctx context.Context, s Surface) error {
 // cannot name them; removePanelIcons matches PanelIconPrefix instead. The
 // panel exists in one table only, and its theme is fixed, so the sweep is
 // desktop-independent for the same reason Clear is. Turning the panel off
-// goes through RevertPanel, which restores the extension's settings first.
+// goes through RevertPanel, which checks the current icon first.
 func clearPanel(ctx context.Context) error {
 	spec, ok := surfaceFor(Panel, deskenv.GNOME)
 	if !ok {
@@ -933,27 +933,30 @@ func ClearPanelSettings(ctx context.Context, savedIcon, savedMode string) error 
 	return ForgetPanelOverrides(ctx)
 }
 
-// RevertPanel turns the panel mark off: it restores the extension's settings
-// and only then removes ChairLift's mark files.
+// RevertPanel restores the saved settings only while the extension still
+// names a ChairLift mark. A newer choice supersedes both saved values.
 //
-// The order is the point. Deleting the files first and then failing to
-// restore the settings — a timed-out or refused gsettings call — leaves the
-// extension naming a chairlift-livery-* icon that no longer exists, and the
-// top-bar menu renders blank while the section reads off. Restoring first
-// means a failure there keeps the mark drawn, and a failed sweep afterwards
-// leaves only an unreferenced file.
-//
-// restored reports whether ClearPanelSettings landed, which includes
-// forgetting the stored capture; a caller mirroring that capture in memory
-// must follow it even when the sweep then fails.
+// Check and update settings before removing files so a failed read or
+// restore cannot leave the top bar pointing at a deleted icon.
+// restored reports whether the saved values were cleared, even if the
+// subsequent file sweep failed. Callers must then clear their copies too.
 func RevertPanel(ctx context.Context, savedIcon, savedMode string) (restored bool, err error) {
-	if err := ClearPanelSettings(ctx, savedIcon, savedMode); err != nil {
+	shown, err := gsettingsGet(ctx, extensionSchema, extensionIconKey)
+	if err != nil {
+		return false, err
+	}
+	if strings.HasPrefix(shown, PanelIconPrefix) {
+		err = ClearPanelSettings(ctx, savedIcon, savedMode)
+	} else {
+		err = ForgetPanelOverrides(ctx)
+	}
+	if err != nil {
 		return false, err
 	}
 	return true, clearPanel(ctx)
 }
 
-// ForgetPanelOverrides drops the recorded capture once it has been restored.
+// ForgetPanelOverrides drops the record after a restore or a newer choice.
 //
 // A record is reused for as long as a ChairLift mark is showing, so leaving
 // the restored values behind could make a later enable reuse the very first
