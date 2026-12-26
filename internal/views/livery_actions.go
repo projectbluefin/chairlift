@@ -2,7 +2,6 @@ package views
 
 import (
 	"context"
-	"errors"
 	"log"
 
 	"github.com/projectbluefin/chairlift/internal/dryrun"
@@ -137,9 +136,9 @@ func (uh *UserHome) onLiveryBrandChosen(slug string) {
 
 // onLiverySurfaceToggled turns the panel or dock mark on or off.
 //
-// The panel additionally captures the extension's user-layer values the
-// first time it is enabled, so turning it off later restores exactly what
-// was there — a distro default included.
+// Enabling the panel additionally records the extension's user-layer values
+// unless a ChairLift mark is already showing, so turning it off later restores
+// exactly what was there, a distro default included.
 func (uh *UserHome) onLiverySurfaceToggled(surface livery.Surface, enabled bool) {
 	if uh.liverySuppress || !uh.liveryLoaded {
 		return
@@ -172,21 +171,12 @@ func (uh *UserHome) onLiverySurfaceToggled(surface livery.Surface, enabled bool)
 		ctx, cancel := livery.DefaultContext()
 		defer cancel()
 
-		if enabled && surface == livery.Panel && savedIcon == "" && savedMode == "" {
-			icon, mode, ok := livery.CapturePanelOverrides(ctx)
-			if !ok {
-				// The user layer could not be read, so there is nothing
-				// trustworthy to restore later. Refuse rather than record an
-				// empty value, which revert would read as "reset the key".
-				uh.reportLiveryFailure("reading the current panel icon", errors.New("dconf is unavailable"))
-				return
-			}
-			if err := livery.SetString(ctx, livery.KeySavedPanelIcon, icon); err != nil {
+		if enabled && surface == livery.Panel {
+			// Refuse when the previous icon cannot be recorded: there would
+			// be nothing trustworthy to restore later.
+			icon, mode, err := livery.RecordPanelOverrides(ctx)
+			if err != nil {
 				uh.reportLiveryFailure("recording the previous panel icon", err)
-				return
-			}
-			if err := livery.SetString(ctx, livery.KeySavedPanelMode, mode); err != nil {
-				uh.reportLiveryFailure("recording the previous panel mode", err)
 				return
 			}
 			if decision.MutateUI {
@@ -224,11 +214,10 @@ func (uh *UserHome) onLiverySurfaceToggled(surface livery.Surface, enabled bool)
 			// the mark files, so a failed restore never leaves the top bar
 			// naming an icon that was just deleted.
 			restored, err := livery.RevertPanel(ctx, savedIcon, savedMode)
-			// The capture is only taken when both saved values are empty, and
-			// a restore that landed has just emptied the stored keys, so the
-			// in-memory copy has to follow — even when the file sweep then
-			// failed — or the next enable would keep reusing the first
-			// capture instead of reading what the user has now.
+			// A restore that landed has just emptied the stored keys, so the
+			// in-memory copy has to follow, even when the file sweep then
+			// failed, or a later disable would restore values that no longer
+			// have a record.
 			if restored && decision.MutateUI {
 				sgtk.RunOnMainThread(func() {
 					uh.liveryState.SavedPanelIcon = ""

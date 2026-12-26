@@ -422,6 +422,34 @@ func (uh *UserHome) syncHardwareWidgets() {
 	}
 }
 
+// setHardwareControlsBusy blocks the page's controls while a change runs.
+//
+// The runners call it from inside a switch's state-set handler, so it must not
+// move a switch: GTK publishes the requested state to assistive technology
+// after the handler returns, and a switch already moved back would keep that
+// wrong state. The completion callback runs later and restores the position
+// through syncHardwareWidgets.
+func (uh *UserHome) setHardwareControlsBusy() {
+	for _, button := range []*gtk.Button{uh.hardwareRefreshBtn, uh.hardwareASUSRemoveBtn, uh.hardwareROGBtn} {
+		if button != nil {
+			button.SetSensitive(false)
+		}
+	}
+	for _, toggle := range []*guardedSwitch{
+		uh.hardwareASUSToggle,
+		uh.hardwareFWToolToggle,
+		uh.hardwareFWWallToggle,
+		uh.hardwareFWNatToggle,
+		uh.hardwareFWScalingToggle,
+		uh.hardwareFWAudioToggle,
+		uh.hardwareLogoToggle,
+	} {
+		if toggle != nil {
+			toggle.widget.SetSensitive(false)
+		}
+	}
+}
+
 // SetHardwareWizardMode switches the Hardware page between normal direct-apply
 // controls and Setup Assistant staging mode (where Next executes staged tasks).
 func (uh *UserHome) SetHardwareWizardMode(active bool) {
@@ -573,7 +601,7 @@ func (uh *UserHome) confirmDisableASUSControls() {
 
 func (uh *UserHome) runASUSControlsMutation(enabled bool) {
 	if !uh.hardwareGate.TryStart() {
-		uh.syncHardwareWidgets()
+		sgtk.RunOnMainThread(uh.syncHardwareWidgets)
 		return
 	}
 	mutationTitle := "Enabling ASUS laptop controls"
@@ -583,12 +611,12 @@ func (uh *UserHome) runASUSControlsMutation(enabled bool) {
 	if !uh.updateShell.beginMutation(mutationTitle) {
 		uh.hardwareGate.Reset()
 		uh.toastAdder.ShowToast(pageview.UpdateBusyToast)
-		uh.syncHardwareWidgets()
+		sgtk.RunOnMainThread(uh.syncHardwareWidgets)
 		return
 	}
 	uh.hardwareRefresh.Begin()
 	setActivitySpinner(uh.hardwareASUSSpinner, true)
-	uh.syncHardwareWidgets()
+	uh.setHardwareControlsBusy()
 
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -703,18 +731,18 @@ func (uh *UserHome) onFrameworkDesktopAudioToggled(enabled bool) {
 
 func (uh *UserHome) runHardwareBrewToggle(spinner *gtk.Spinner, mutationTitle string, fn func(context.Context) error, label string, enabled bool, onToast, offToast string) {
 	if !uh.hardwareGate.TryStart() {
-		uh.syncHardwareWidgets()
+		sgtk.RunOnMainThread(uh.syncHardwareWidgets)
 		return
 	}
 	if !uh.updateShell.beginMutation(mutationTitle) {
 		uh.hardwareGate.Reset()
 		uh.toastAdder.ShowToast(pageview.UpdateBusyToast)
-		uh.syncHardwareWidgets()
+		sgtk.RunOnMainThread(uh.syncHardwareWidgets)
 		return
 	}
 	uh.hardwareRefresh.Begin()
 	setActivitySpinner(spinner, true)
-	uh.syncHardwareWidgets()
+	uh.setHardwareControlsBusy()
 
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -748,12 +776,12 @@ func (uh *UserHome) runHardwareBrewToggle(spinner *gtk.Spinner, mutationTitle st
 
 func (uh *UserHome) runHardwareToggle(spinner *gtk.Spinner, fn func(context.Context) error, label string, enabled bool, onToast, offToast string) {
 	if !uh.hardwareGate.TryStart() {
-		uh.syncHardwareWidgets()
+		sgtk.RunOnMainThread(uh.syncHardwareWidgets)
 		return
 	}
 	uh.hardwareRefresh.Begin()
 	setActivitySpinner(spinner, true)
-	uh.syncHardwareWidgets()
+	uh.setHardwareControlsBusy()
 
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
