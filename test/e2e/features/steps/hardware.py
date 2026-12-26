@@ -1,6 +1,7 @@
 """Hardware destination steps (hardware.feature)."""
 
 import json
+from pathlib import Path
 
 from behave import then
 
@@ -26,6 +27,16 @@ def step_not_in_sidebar(context, title):
         return titles and title not in titles
 
     assert atspi.poll(gone), f"{title!r} unexpectedly appeared in sidebar"
+
+
+@then("the hardware preview left the top bar icon setting untouched")
+def step_logo_setting_untouched(context):
+    log = Path(context.scenario_dir) / "hardware-calls.log"
+    calls = log.read_text(encoding="utf-8").splitlines()
+    key = "/org/gnome/shell/extensions/custom-command-list/menuicon-setting"
+    assert f"dconf read {key}" in calls, f"missing icon read in {calls}"
+    mutations = [call for call in calls if call.startswith(("dconf write ", "dconf reset "))]
+    assert not mutations, f"unexpected dconf mutations: {mutations}"
 
 
 @then('the action journal recorded "{action}" as a dry run of the fixed helper')

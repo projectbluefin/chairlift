@@ -33,7 +33,7 @@ Feature: Conditional OEM Hardware enablement
     Then the switch in the "Framework Top-Bar Logo" row is off
     When I toggle the switch in the "Framework Top-Bar Logo" row
     Then a toast says "[DRY-RUN] Preview: Framework Top-Bar Logo would change — no changes made"
-    And the switch in the "Framework Top-Bar Logo" row is off
+    And the hardware preview left the top bar icon setting untouched
 
   @stub.hardware-tools @env.CHAIRLIFT_OEM_HARDWARE=framework-laptop
   Scenario: Framework laptop exposes Framework tools, wallpapers, logo, and tweaks
