@@ -463,8 +463,11 @@ func TestReleaseLintVersionMatchesCIGate(t *testing.T) {
 		}
 		return found
 	}
-	if release, ci := version("release.yml"), version("test.yml"); release != ci {
-		t.Errorf("release linter %q differs from CI linter %q", release, ci)
+	ci := version("test.yml")
+	for _, file := range []string{"release.yml", "nightly-compliance.yml"} {
+		if got := version(file); got != ci {
+			t.Errorf("%s linter %q differs from CI linter %q", file, got, ci)
+		}
 	}
 }
 
