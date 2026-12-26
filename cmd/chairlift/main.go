@@ -64,14 +64,15 @@ func main() {
 	}
 	// A gaming image's panel mark is applied here, and removed again after
 	// leaving that image, off the main thread, rather than waiting for the
-	// user to open the Livery page.
-	go func() {
+	// user to open the Livery page. The page waits for it before it reads the
+	// settings this step may change.
+	livery.StartPanelDefault(func() {
 		ctx, cancel := livery.DefaultContext()
 		defer cancel()
 		if err := livery.EnsureGamingPanelDefault(ctx); err != nil {
 			log.Printf("livery: gaming panel default: %v", err)
 		}
-	}()
+	})
 
 	application := app.New()
 	defer application.Unref()

@@ -235,6 +235,14 @@ func newSwitchRow(presentation pageview.Row, onToggle func(bool), spinner *gtk.S
 // it leaves every control insensitive and says why. Everything else has
 // already been repaired by livery.Load.
 func (uh *UserHome) refreshLiveryState() {
+	// The startup step may still be putting on or taking off the gaming mark.
+	// The wait has its own time limit, so a slow step cannot use up the load.
+	waitCtx, waitCancel := livery.DefaultContext()
+	if err := livery.WaitForPanelDefault(waitCtx); err != nil {
+		log.Printf("livery: waiting for the startup panel default: %v", err)
+	}
+	waitCancel()
+
 	ctx, cancel := livery.DefaultContext()
 	defer cancel()
 
