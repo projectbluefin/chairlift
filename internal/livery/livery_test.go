@@ -972,6 +972,72 @@ func TestCaptureReportsAnUnreadableUserLayer(t *testing.T) {
 	}
 }
 
+// TestRecordPanelOverridesFollowsTheShownIcon asserts a stored record survives
+// only while a ChairLift mark is showing. The laptop logo leaves its record
+// behind when the user picks another icon before turning the logo off, and
+// reusing it here restored the older icon over the newer one. Issue #1120.
+func TestRecordPanelOverridesFollowsTheShownIcon(t *testing.T) {
+	iconPath := "/" + strings.ReplaceAll(extensionSchema, ".", "/") + "/" + extensionIconKey
+	modePath := "/" + strings.ReplaceAll(extensionSchema, ".", "/") + "/" + extensionModeKey
+	const distro = "ublue-logo-symbolic"
+	for name, tc := range map[string]struct {
+		savedIcon, savedMode string
+		shown, mode          string
+		wantIcon, wantMode   string
+		wantCapture          bool
+	}{
+		"no record":                      {"", "", "favorite-symbolic", "1", "favorite-symbolic", "1", true},
+		"newer icon replaces the record": {"starred-symbolic", "1", "favorite-symbolic", "3", "favorite-symbolic", "3", true},
+		"reset icon empties the record":  {"starred-symbolic", "1", distro, "0", "", "", true},
+		"mode-only record is replaced":   {"", "1", "favorite-symbolic", "0", "favorite-symbolic", "", true},
+		"our mark keeps the record":      {"starred-symbolic", "1", PanelIconName("framework"), "2", "starred-symbolic", "1", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := rotateState(t, map[string]string{
+				KeySavedPanelIcon: "'" + tc.savedIcon + "'",
+				KeySavedPanelMode: "'" + tc.savedMode + "'",
+			})
+			f.reply["gsettings get "+extensionSchema+" "+extensionIconKey] = "'" + tc.shown + "'"
+			f.reply["dconf read "+iconPath] = "'" + tc.shown + "'"
+			f.reply["dconf read -d "+iconPath] = "'" + distro + "'"
+			f.reply["dconf read "+modePath] = "'" + tc.mode + "'"
+			f.reply["dconf read -d "+modePath] = "'0'"
+
+			icon, mode, err := RecordPanelOverrides(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if icon != tc.wantIcon || mode != tc.wantMode {
+				t.Errorf("record = %q, %q, want %q, %q", icon, mode, tc.wantIcon, tc.wantMode)
+			}
+			for key, value := range map[string]string{KeySavedPanelIcon: tc.wantIcon, KeySavedPanelMode: tc.wantMode} {
+				if got := f.sawPrefix("gsettings set " + SchemaID + " " + key + ` "` + value + `"`); got != tc.wantCapture {
+					t.Errorf("stored %s=%q: %t, want %t", key, value, got, tc.wantCapture)
+				}
+			}
+		})
+	}
+}
+
+// TestRecordPanelOverridesRefusesUnreadableIcon asserts a failed read neither
+// replaces the record nor passes for a known value.
+func TestRecordPanelOverridesRefusesUnreadableIcon(t *testing.T) {
+	for _, failed := range []string{"gsettings get " + extensionSchema, "dconf read"} {
+		t.Run(failed, func(t *testing.T) {
+			f := rotateState(t, map[string]string{KeySavedPanelIcon: "'starred-symbolic'", KeySavedPanelMode: "'1'"})
+			f.reply["gsettings get "+extensionSchema+" "+extensionIconKey] = "'favorite-symbolic'"
+			f.fail[failed] = errors.New("refused")
+
+			if _, _, err := RecordPanelOverrides(context.Background()); err == nil {
+				t.Error("an unreadable panel icon was recorded")
+			}
+			if f.sawPrefix("gsettings set") {
+				t.Errorf("the record was changed: %v", f.calls)
+			}
+		})
+	}
+}
+
 // TestOnlyKnownCommandsMayRun asserts the closed command set the
 // journal-contract gate's unprivileged classification depends on.
 func TestOnlyKnownCommandsMayRun(t *testing.T) {

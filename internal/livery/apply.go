@@ -955,12 +955,11 @@ func RevertPanel(ctx context.Context, savedIcon, savedMode string) (restored boo
 
 // ForgetPanelOverrides drops the recorded capture once it has been restored.
 //
-// The capture is only taken when both saved keys are empty, so leaving the
-// restored values behind would make every later enable reuse the very first
-// capture: enable, disable, set a panel icon by hand, enable, disable would
-// restore the pre-first-enable value and silently discard the newer manual
-// choice. Clearing the keys after a successful restore makes each enable
-// capture the user layer as it stands at that moment.
+// A record is reused for as long as a ChairLift mark is showing, so leaving
+// the restored values behind could make a later enable reuse the very first
+// capture and silently discard a newer manual choice. Clearing the keys after
+// a successful restore makes the next enable capture the user layer as it
+// stands at that moment.
 func ForgetPanelOverrides(ctx context.Context) error {
 	if err := SetString(ctx, KeySavedPanelIcon, ""); err != nil {
 		return err
@@ -1168,6 +1167,47 @@ func CapturePanelOverrides(ctx context.Context) (icon, mode string, ok bool) {
 		}
 	}
 	return icon, mode, true
+}
+
+// RecordPanelOverrides makes sure the stored record holds the panel icon and
+// mode to restore later, and returns the values it holds.
+//
+// An existing record is kept only while a ChairLift mark is showing: the user
+// layer then names that mark, not the user's own icon. With any other icon
+// showing, the record is left over from an earlier mark that the user has
+// since replaced, so the current values are captured over it.
+//
+// The record is read from settings rather than taken from the caller, because
+// the laptop logo switch writes the same keys after a page has loaded them.
+func RecordPanelOverrides(ctx context.Context) (icon, mode string, err error) {
+	values, err := readAll(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	icon, mode = values[KeySavedPanelIcon], values[KeySavedPanelMode]
+	if icon != "" || mode != "" {
+		shown, err := gsettingsGet(ctx, extensionSchema, extensionIconKey)
+		if err != nil {
+			return "", "", err
+		}
+		if strings.HasPrefix(shown, PanelIconPrefix) {
+			return icon, mode, nil
+		}
+	}
+
+	icon, mode, ok := CapturePanelOverrides(ctx)
+	if !ok {
+		// Nothing trustworthy to restore later. Recording an empty value
+		// would make revert reset the key.
+		return "", "", errors.New("livery: reading the current panel icon: dconf is unavailable")
+	}
+	if err := SetString(ctx, KeySavedPanelIcon, icon); err != nil {
+		return "", "", err
+	}
+	if err := SetString(ctx, KeySavedPanelMode, mode); err != nil {
+		return "", "", err
+	}
+	return icon, mode, nil
 }
 
 // PanelAvailable reports whether the panel mark can be set on this host.

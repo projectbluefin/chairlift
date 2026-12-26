@@ -120,9 +120,9 @@ func TestLiveryPanelChangesForgetTheAutomaticMark(t *testing.T) {
 
 // Panel toggle mirrors the persisted SavedPanelIcon/SavedPanelMode into the
 // page's in-memory view of state. Under --dry-run the writes are no-ops, so
-// the mirror has to be skipped too — otherwise the next enable sees
-// non-empty saved values in memory and skips the capture the user asked
-// for. Issue #422.
+// the mirror has to be skipped too, or memory would hold a record that was
+// never stored. Whether an enable captures or keeps the stored record is
+// livery.RecordPanelOverrides' decision (#1120). Issue #422.
 //
 // Both the enable (capture) and the disable (reset) path need their own
 // gate, so the assertions below match each gate together with the
@@ -141,9 +141,8 @@ func TestLiveryPanelToggleDoesNotMutateInMemoryStateUnderDryRun(t *testing.T) {
 	text := string(data)
 	for _, required := range []string{
 		`actionmsg.LiveryToggle(dryrun.Enabled(), enabled, pageview.LiverySectionName(surface))`,
-		`if enabled && surface == livery.Panel && savedIcon == "" && savedMode == "" {`,
-		`if err := livery.SetString(ctx, livery.KeySavedPanelIcon, icon); err != nil {`,
-		`if err := livery.SetString(ctx, livery.KeySavedPanelMode, mode); err != nil {`,
+		"if enabled && surface == livery.Panel {\n",
+		`icon, mode, err := livery.RecordPanelOverrides(ctx)`,
 		`restored, err := livery.RevertPanel(ctx, savedIcon, savedMode)`,
 	} {
 		if !strings.Contains(text, required) {
@@ -646,6 +645,44 @@ func TestHardwareHomebrewMutationsShareUpdateShellAdmission(t *testing.T) {
 			if !strings.Contains(body, required) {
 				t.Errorf("%s must be admitted by the update shell: missing %q", fn, required)
 			}
+		}
+	}
+}
+
+// A hardware switch's change starts inside its state-set handler. Moving the
+// switch back there leaves GTK publishing the requested state to screen
+// readers for a switch that shows the old one, and the later sync is then a
+// no-op. The handler may only block the controls; every restore is queued to
+// run after it returns. Issue #1120.
+func TestHardwareSwitchesAreNotMovedInsideTheirHandler(t *testing.T) {
+	source := readViewsFile(t, "hardware_page.go")
+	for _, fn := range []string{
+		"(uh *UserHome) runASUSControlsMutation",
+		"(uh *UserHome) runHardwareBrewToggle",
+		"(uh *UserHome) runHardwareToggle",
+	} {
+		handler, worker, found := strings.Cut(viewsFunctionBody(t, source, fn), "\tgo func() {")
+		if !found {
+			t.Errorf("%s no longer runs its work off the main thread", fn)
+			continue
+		}
+		if strings.Contains(handler, "uh.syncHardwareWidgets()") || strings.Contains(handler, ".set(") {
+			t.Errorf("%s moves switches inside the state-set handler", fn)
+		}
+		if !strings.Contains(handler, "uh.setHardwareControlsBusy()") {
+			t.Errorf("%s does not block the controls while it runs", fn)
+		}
+		if refused, queued := strings.Count(handler, "return\n"), strings.Count(handler, "sgtk.RunOnMainThread(uh.syncHardwareWidgets)"); refused == 0 || refused != queued {
+			t.Errorf("%s refuses %d ways but queues a switch restore for %d", fn, refused, queued)
+		}
+		if _, completion, ok := strings.Cut(worker, "uh.hardwareGate.Reset()"); !ok || !strings.Contains(completion, "uh.syncHardwareWidgets()") {
+			t.Errorf("%s does not restore the switches when it completes", fn)
+		}
+	}
+	busy := viewsFunctionBody(t, source, "(uh *UserHome) setHardwareControlsBusy")
+	for _, move := range []string{".set(", ".SetActive(", ".SetState(", "syncHardwareWidgets()"} {
+		if strings.Contains(busy, move) {
+			t.Errorf("setHardwareControlsBusy moves a switch with %s", move)
 		}
 	}
 }
