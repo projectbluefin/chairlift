@@ -17,6 +17,7 @@ func TestOEMLogoPreservesPanelOnSettingsFailure(t *testing.T) {
 		enable                   bool
 	}{
 		{"capture", "read", "current top bar", true},
+		{"load before enable", "load", "reading settings", true},
 		{"save icon", livery.KeySavedPanelIcon, livery.KeySavedPanelIcon, true},
 		{"save mode", livery.KeySavedPanelMode, livery.KeySavedPanelMode, true},
 		{"restore", "load", "reading settings", false},

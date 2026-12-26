@@ -260,7 +260,11 @@ func defaultSetOEMMenuLogo(ctx context.Context, info Info, enable, force bool) (
 	}
 
 	if !dryrun.Enabled() && livery.PanelAvailable(ctx) {
-		if s, err := livery.Load(ctx); err == nil {
+		s, err := livery.Load(ctx)
+		if err != nil && !errors.Is(err, livery.ErrSchemaMissing) {
+			return false, err
+		}
+		if err == nil {
 			if s.SavedPanelIcon == "" && s.SavedPanelMode == "" {
 				savedIcon, savedMode, ok := livery.CapturePanelOverrides(ctx)
 				if !ok {
