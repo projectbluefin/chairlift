@@ -244,12 +244,11 @@ func defaultSetOEMMenuLogo(ctx context.Context, info Info, enable, force bool) (
 				log.Printf("[DRY-RUN] would revert Livery %s panel mark", vendorID)
 				return true, nil
 			}
-			var savedIcon, savedMode string
-			if s, err := livery.Load(ctx); err == nil {
-				savedIcon = s.SavedPanelIcon
-				savedMode = s.SavedPanelMode
+			s, err := livery.Load(ctx)
+			if err != nil && !errors.Is(err, livery.ErrSchemaMissing) {
+				return false, err
 			}
-			if _, err := livery.RevertPanel(ctx, savedIcon, savedMode); err != nil {
+			if _, err := livery.RevertPanel(ctx, s.SavedPanelIcon, s.SavedPanelMode); err != nil {
 				return false, err
 			}
 			if err := livery.SetBool(ctx, livery.KeyPanelEnabled, false); err != nil && !errors.Is(err, livery.ErrSchemaMissing) {
@@ -263,9 +262,16 @@ func defaultSetOEMMenuLogo(ctx context.Context, info Info, enable, force bool) (
 	if !dryrun.Enabled() && livery.PanelAvailable(ctx) {
 		if s, err := livery.Load(ctx); err == nil {
 			if s.SavedPanelIcon == "" && s.SavedPanelMode == "" {
-				if savedIcon, savedMode, ok := livery.CapturePanelOverrides(ctx); ok {
-					_ = livery.SetString(ctx, livery.KeySavedPanelIcon, savedIcon)
-					_ = livery.SetString(ctx, livery.KeySavedPanelMode, savedMode)
+				savedIcon, savedMode, ok := livery.CapturePanelOverrides(ctx)
+				if !ok {
+					return false, errors.New("hardware: could not read the current top bar icon and mode")
+				}
+				if err := livery.SetString(ctx, livery.KeySavedPanelIcon, savedIcon); err != nil {
+					return false, err
+				}
+				if err := livery.SetString(ctx, livery.KeySavedPanelMode, savedMode); err != nil {
+					// Clear the partial capture so a retry reads both values again.
+					return false, errors.Join(err, livery.SetString(ctx, livery.KeySavedPanelIcon, ""))
 				}
 			}
 			if err := livery.Apply(ctx, livery.Panel, livery.Source{Kind: livery.FromCatalog, Value: vendorID}); err != nil {
