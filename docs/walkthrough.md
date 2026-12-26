@@ -470,8 +470,8 @@ on Plasma, which has no corresponding top-bar surface. The logo you start with
 is whose work the image ships: on a gaming image it is the collective's, and on
 Bazzite it is Bazzite's own — pick any other and it stays picked.
 A gaming image does not replace a top-bar icon you already have, such as the
-Framework logo on a Framework computer, and leaving the gaming image takes its
-logo off again.
+Framework logo on a Framework computer. After you leave the gaming image, its
+logo comes off the next time you open Control Center.
 Apache uses the foundation's current official oak-leaf logo, shown in monochrome
 like the other symbolic choices.
 
@@ -498,7 +498,8 @@ Only the Files icon is in color: GNOME's top bar and app-grid glyph draw
 single-color silhouettes, recolored to match your theme.
 
 On GNOME, turning a section off restores the previous override or resets to
-the distribution default. On KDE Plasma, turning App Grid Livery off removes
+the distribution default; a top-bar icon you have since changed yourself is
+left alone. On KDE Plasma, turning App Grid Livery off removes
 ChairLift's icon key from Kickoff applets still using it, restoring Plasma's
 default; an applet changed to another icon is left alone.
 
