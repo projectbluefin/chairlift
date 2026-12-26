@@ -27,6 +27,15 @@ Feature: Conditional OEM Hardware enablement
     Then the action journal recorded "asus-enable" as a dry run of the fixed helper
 
   @stub.hardware-tools @env.CHAIRLIFT_OEM_HARDWARE=framework-laptop
+  Scenario: Previewing a laptop logo leaves the current top bar icon alone
+    Given ChairLift is running
+    When I open the "Hardware" page
+    Then the switch in the "Framework Top-Bar Logo" row is off
+    When I toggle the switch in the "Framework Top-Bar Logo" row
+    Then a toast says "[DRY-RUN] Preview: Framework Top-Bar Logo would change — no changes made"
+    And the switch in the "Framework Top-Bar Logo" row is off
+
+  @stub.hardware-tools @env.CHAIRLIFT_OEM_HARDWARE=framework-laptop
   Scenario: Framework laptop exposes Framework tools, wallpapers, logo, and tweaks
     Given ChairLift is running
     When I open the "Hardware" page
