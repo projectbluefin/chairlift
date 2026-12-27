@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -271,7 +272,88 @@ func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, 
 // The command runs in its own process group and cancellation signals the
 // whole group, so brew's helper processes (git, curl, download workers) die
 // with it rather than being orphaned. cmd.Run still reaps the child.
+// brewLockPath places the lock outside var/homebrew/locks so `brew cleanup`
+// never unlinks it; must match common's bluefin-brew-locked wrapper.
+func brewLockPath(exe string) string {
+	if !filepath.IsAbs(exe) {
+		return ""
+	}
+	dir := filepath.Dir(exe)
+	if filepath.Base(dir) == "bin" {
+		return filepath.Join(filepath.Dir(dir), "var", "bluefin-brew.lock")
+	}
+	return filepath.Join(dir, "bluefin-brew.lock")
+}
+
+func acquireBrewLock(ctx context.Context, exe string) (func(), error) {
+	lockPath := brewLockPath(exe)
+	if lockPath == "" {
+		return func() {}, nil
+	}
+	if _, err := os.Stat(exe); err != nil {
+		return func() {}, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return func() {
+				_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+				_ = f.Close()
+			}, nil
+		}
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			_ = f.Close()
+			return nil, err
+		}
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			_ = f.Close()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 func runBrewCommandAtWithEnv(ctx context.Context, exe string, extraEnv []string, args ...string) (string, error) {
+	if isStateChanging(args) {
+		unlock, err := acquireBrewLock(ctx, exe)
+		if err != nil {
+			display := exe
+			if len(args) > 0 {
+				display += " " + strings.Join(args, " ")
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				return "", &Error{
+					Message: fmt.Sprintf("Command '%s' timed out", display),
+					Err:     context.DeadlineExceeded,
+				}
+			}
+			if errors.Is(err, context.Canceled) {
+				return "", &Error{
+					Message: fmt.Sprintf("Command '%s' was canceled", display),
+					Err:     context.Canceled,
+				}
+			}
+			return "", &Error{
+				Message: fmt.Sprintf("Failed to lock Homebrew for '%s': %v", display, err),
+				Err:     err,
+			}
+		}
+		defer unlock()
+	}
+
 	cmd := exec.CommandContext(ctx, exe, args...)
 	// brew's own children (a cask preflight's rpm2cpio | cpio) resolve
 	// tools on $PATH, which a direct launch does not give Homebrew.
