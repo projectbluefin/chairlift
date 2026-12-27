@@ -92,6 +92,10 @@ list)
         cat "$state/flatpak-installed" 2>/dev/null ;;
     esac
     exit 0 ;;
+mask)
+    # Only the listing form is a read; a pattern would add a mask.
+    [ "$2" = --user ] && cat "$state/flatpak-masks-user" 2>/dev/null
+    exit 0 ;;
 remote-ls)
     if [ -f "$state/flatpak-runtime-only" ]; then
         case " $* " in *' --all '*) ;; *) exit 0 ;; esac
@@ -165,6 +169,13 @@ def flatpak_one_update(context):
     """Flatpak with one pending user-installation update (Firefox 131.0)."""
     write_state(context, "flatpak-remote-ls-user", FIREFOX_UPDATE)
     _install_flatpak(context)
+
+
+@stub("updates-flatpak-held-update")
+def flatpak_held_update(context):
+    """Firefox has a newer version, but the user holds it with `flatpak mask`."""
+    write_state(context, "flatpak-masks-user", "  org.mozilla.firefox\n")
+    flatpak_one_update(context)
 
 
 @stub("updates-flatpak-current")
