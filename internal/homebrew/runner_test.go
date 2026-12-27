@@ -686,3 +686,60 @@ exit 1`)
 		t.Errorf("Detail = %q, want empty for a read-only command", brewErr.Detail)
 	}
 }
+
+func TestRunBrewCommandAtSerializesMutations(t *testing.T) {
+	prefix := t.TempDir()
+	binDir := filepath.Join(prefix, "bin")
+	varDir := filepath.Join(prefix, "var")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(varDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(binDir, "brew")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\necho ok\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lockPath := filepath.Join(varDir, "bluefin-brew.lock")
+	lockFile, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lockFile.Close() }()
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+
+	// Read-only commands do not wait on the mutation lock.
+	readCtx, readCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer readCancel()
+	if out, err := runBrewCommandAt(readCtx, exe, "outdated"); err != nil || strings.TrimSpace(out) != "ok" {
+		t.Fatalf("read-only command = (%q, %v), want (\"ok\", nil)", out, err)
+	}
+
+	// Canceling while waiting on the lock returns context.Canceled.
+	cancelCtx, cancel := context.WithCancel(context.Background())
+	cancelDone := runInBackground(cancelCtx, exe, "upgrade")
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	if err := awaitErr(t, cancelDone); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled locked upgrade = %v, want context.Canceled", err)
+	}
+
+	// Releasing the lock lets the waiting mutation finish.
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer waitCancel()
+	done := runInBackground(waitCtx, exe, "upgrade")
+	select {
+	case err := <-done:
+		t.Fatalf("upgrade ran while lock was held: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	if err := awaitErr(t, done); err != nil {
+		t.Fatalf("upgrade after unlock failed: %v", err)
+	}
+}
