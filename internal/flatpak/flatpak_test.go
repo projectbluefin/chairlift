@@ -265,9 +265,9 @@ esac`
 				}
 				return err
 			},
-			// ListUpdates now ends with the installed-refs read it uses to
-			// drop phantom updates; TestUpdateListArgs covers remote-ls.
-			want: []string{"list", "--user", "--all", "--columns=application,arch,branch,version,active,options"},
+			// ListUpdates ends with the mask listing it uses to drop held
+			// updates; TestUpdateListArgs covers remote-ls.
+			want: []string{"mask", "--user"},
 		},
 		{
 			name: "exact ref presence reads the full inventory",
@@ -680,6 +680,7 @@ func TestListUpdatesIgnoresABrokenUnusedRemote(t *testing.T) {
 		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --user fedora",
 		"list --user --all --columns=origin",
 		"list --user --all --columns=application,arch,branch,version,active,options",
+		"mask --user",
 	}
 	if got := loggedCalls(t, logPath); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ListUpdates ran %q, want %q", got, want)
@@ -791,6 +792,7 @@ exit 0
 		"update --appstream --noninteractive --system test-center",
 		"remote-ls --updates --all --columns=name,application,version,commit,arch,branch --system test-center",
 		"list --system --all --columns=application,arch,branch,version,active,options",
+		"mask --system",
 	}
 	if got := loggedCalls(t, logPath); !reflect.DeepEqual(got, wantCalls) {
 		t.Fatalf("ListUpdates ran %q, want %q", got, wantCalls)

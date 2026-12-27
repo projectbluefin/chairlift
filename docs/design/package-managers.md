@@ -163,6 +163,14 @@ inventory. The post-apply reconciliation reads through the same function, so
 the phantom is also seen as cleared instead of producing "no update was
 applied".
 
+It also drops [held updates](../../internal/flatpak/mask.go): refs matching a
+`flatpak mask` pattern of the same installation, and extensions of such a ref.
+`remote-ls --updates` lists them, but `flatpak update` skips them and exits 0.
+The masks are only ever listed (`flatpak mask --user|--system`, no pattern).
+When any exist, `flatpak info --show-metadata` supplies a ref's kind and
+parent if the pattern alone cannot decide. A failed read other than
+cancellation or a missing Flatpak logs and keeps the updates it could not judge.
+
 ## Homebrew and Flatpak
 
 [`homebrew/executable.go`](../../internal/homebrew/executable.go) is the single

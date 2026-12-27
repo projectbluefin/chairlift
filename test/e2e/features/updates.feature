@@ -27,6 +27,16 @@ Feature: Updates
     And the Updates page shows no "Operating System" row
     And the Updates sidebar badge shows "1"
 
+  # Issue #1131: Flatpak skips an app held with `flatpak mask`, so counting it
+  # made every Update All end in a failure.
+  @stub.updates-flatpak-held-update @stub.updates-brew-current
+  Scenario: An app the user holds at its version is not a pending update
+    Given ChairLift is running
+    Then the Updates status starts with "Up to date"
+    And the "Applications" row says "Up to date"
+    And I do not see "Firefox"
+    And the Updates sidebar row shows no badge
+
   @stub.updates-flatpak-runtime-only @stub.updates-brew-current
   Scenario: Runtime-only updates offer both Update All and a branch-specific row action
     Given ChairLift is running

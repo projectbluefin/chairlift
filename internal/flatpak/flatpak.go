@@ -810,6 +810,16 @@ func ListUpdates(ctx context.Context, user bool) ([]UpdateInfo, error) {
 			updates = dropPhantomUpdates(updates, installed)
 		}
 	}
+
+	// Drop held updates too: `remote-ls --updates` never consults
+	// `flatpak mask`, but `flatpak update` skips a masked ref and still exits
+	// 0, so a held app would make every Update All look failed (issue #1131).
+	if len(updates) > 0 {
+		var err error
+		if updates, err = dropMaskedUpdates(ctx, updates, user); err != nil {
+			return nil, err
+		}
+	}
 	return updates, errors.Join(errs...)
 }
 
