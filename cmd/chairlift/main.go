@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -18,6 +19,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/firstrun"
 	"github.com/projectbluefin/chairlift/internal/livery"
 	"github.com/projectbluefin/chairlift/internal/printerapp"
+	"github.com/projectbluefin/chairlift/internal/sessionlog"
 	"github.com/projectbluefin/chairlift/internal/version"
 )
 
@@ -26,6 +28,7 @@ var buildVersion = "dev"
 
 func main() {
 	processStart := time.Now()
+	log.SetOutput(io.MultiWriter(&sessionlog.Recent, log.Writer()))
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 	log.Println("main: process start")
 

@@ -67,6 +67,10 @@ While checking or installing, an animated activity bar takes the button's
 place and stays moving even when the underlying tool has no new output. It
 does not claim a percentage.
 
+When an error says details are in the log, open **Session Log** from the
+main menu. It shows recent messages from this run of Control Center.
+Select text and press Ctrl+C to copy it. Reopen the log to see newer messages.
+
 Long work stays visible whatever page you move to. While a check, an update,
 a system download, switch or rollback, **Free Up Space**, or an app
 collection install is running, a button with a spinner appears in the title

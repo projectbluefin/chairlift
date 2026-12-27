@@ -6,9 +6,16 @@ Feature: Main menu, shortcuts and About
   Scenario: The main menu offers its items
     Given ChairLift is running
     When I open the main menu
-    Then the menu has 4 operable items
+    Then the menu has 5 operable items
     And the menu offers "Keyboard Shortcuts"
     And the menu offers "About Control Center"
+
+  Scenario: The session log shows application messages
+    Given ChairLift is running
+    When I open the main menu
+    And I choose "Session Log" from the menu
+    Then a dialog titled "Session Log" is shown
+    And the dialog says "main: application created"
 
   # Upstream GTK (reproduced on 4.24.0 with a bare GtkMenuButton + GMenu, no
   # ChairLift code): GtkModelButton builds its label with accessible-role

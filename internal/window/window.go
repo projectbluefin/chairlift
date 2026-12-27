@@ -15,6 +15,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/imageinfo"
 	"github.com/projectbluefin/chairlift/internal/navigation"
 	"github.com/projectbluefin/chairlift/internal/pkexec"
+	"github.com/projectbluefin/chairlift/internal/sessionlog"
 	"github.com/projectbluefin/chairlift/internal/settings"
 	"github.com/projectbluefin/chairlift/internal/ublue"
 	"github.com/projectbluefin/chairlift/internal/ui"
@@ -55,6 +56,8 @@ type Window struct {
 	// Built on first use and re-presented; see onShowShortcuts.
 	shortcutsDialog *adw.Dialog
 	aboutDialog     *adw.Dialog
+	logDialog       *adw.Dialog
+	logText         *gtk.TextView
 
 	splitView    *adw.NavigationSplitView
 	sidebarList  *gtk.ListBox
@@ -255,8 +258,7 @@ func (w *Window) buildUI() {
 		"There are two ways of spreading light: to be the candle or the mirror that reflects it.", "Edith Wharton", brand), "conclusion")
 	w.bindFirstRunFooter()
 
-	// The product name has one owner, so the About item is added here rather
-	// than spelled in the blueprint.
+	w.ui.AppSection.Append("_Session Log", "win.show-log")
 	w.ui.AppSection.Append("_About "+branding.AppName, "win.show-about")
 
 	// Collapse the split view on a narrow window, as GNOME Settings does.
@@ -472,6 +474,13 @@ func (w *Window) setupActions() {
 	shortcutsAction.ConnectActivate(&shortcutsActivateCb)
 	w.AddAction(shortcutsAction)
 
+	logAction := gio.NewSimpleAction("show-log", nil)
+	logActivateCb := func(action gio.SimpleAction, param uintptr) {
+		w.onShowLog()
+	}
+	logAction.ConnectActivate(&logActivateCb)
+	w.AddAction(logAction)
+
 	// About action
 	aboutAction := gio.NewSimpleAction("show-about", nil)
 	aboutActivateCb := func(action gio.SimpleAction, param uintptr) {
@@ -611,6 +620,39 @@ func (w *Window) buildShortcutsDialog() *adw.Dialog {
 // window. The application uses the same inventory to register accelerators.
 func (w *Window) NavigationItems() []navigation.Item {
 	return append([]navigation.Item(nil), w.navItems...)
+}
+
+// Refresh the snapshot on each opening so selection stays stable while reading.
+func (w *Window) onShowLog() {
+	if w.logDialog == nil {
+		w.logDialog = adw.NewDialog()
+		w.logDialog.SetTitle("Session Log")
+		w.logDialog.SetContentWidth(720)
+		w.logDialog.SetContentHeight(480)
+
+		w.logText = gtk.NewTextView()
+		w.logText.SetEditable(false)
+		w.logText.SetMonospace(true)
+		w.logText.SetWrapMode(gtk.WrapWordCharValue)
+		w.logText.SetLeftMargin(12)
+		w.logText.SetRightMargin(12)
+		w.logText.SetTopMargin(12)
+		w.logText.SetBottomMargin(12)
+
+		scrolled := gtk.NewScrolledWindow()
+		scrolled.SetChild(&w.logText.Widget)
+		content := adw.NewToolbarView()
+		content.AddTopBar(&adw.NewHeaderBar().Widget)
+		content.SetContent(&scrolled.Widget)
+		w.logDialog.SetChild(&content.Widget)
+	}
+	buffer := w.logText.GetBuffer()
+	buffer.SetText(sessionlog.Recent.Snapshot(), -1)
+	var end gtk.TextIter
+	buffer.GetEndIter(&end)
+	buffer.PlaceCursor(&end)
+	w.logText.ScrollToIter(&end, 0, false, 0, 0)
+	w.logDialog.Present(&w.Widget)
 }
 
 // onShowAbout presents the About dialog. Its static credits live in
