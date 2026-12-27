@@ -503,6 +503,14 @@ func (p Profile) disableGlobalShortcuts() error {
 	if err == nil && json.Unmarshal(data, &settings) != nil {
 		settings = map[string]json.RawMessage{}
 	}
+	// JSON null decodes into a map without an error and leaves it nil. Goose
+	// reads a null keyboardShortcuts as a missing one, so do the same here.
+	if settings == nil {
+		settings = map[string]json.RawMessage{}
+	}
+	if string(settings["keyboardShortcuts"]) == "null" {
+		delete(settings, "keyboardShortcuts")
+	}
 	if settings["keyboardShortcuts"] == nil && settings["globalShortcut"] != nil {
 		return nil
 	}

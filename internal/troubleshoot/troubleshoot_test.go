@@ -361,6 +361,16 @@ func TestProfileWriteDisablesOnlyUnchosenGooseGlobalShortcuts(t *testing.T) {
 			existing: `{"globalShortcut":"Ctrl+Alt+L"}`,
 			legacy:   new("Ctrl+Alt+L"),
 		},
+		"null settings": {
+			existing: `null`,
+		},
+		"null keyboard shortcuts": {
+			existing: `{"keyboardShortcuts":null}`,
+		},
+		"legacy choice beside null keyboard shortcuts": {
+			existing: `{"globalShortcut":"Ctrl+Alt+L","keyboardShortcuts":null}`,
+			legacy:   new("Ctrl+Alt+L"),
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
