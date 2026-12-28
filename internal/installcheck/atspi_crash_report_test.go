@@ -111,6 +111,29 @@ with tempfile.TemporaryDirectory() as tmp:
         without_core = sys.stdout.getvalue()
     finally:
         sys.stdout = old
+
+    # A crash that only finishes while stop_app runs is reported too, whether
+    # the scenario passed or not; stop_app's own signals and a clean exit are not.
+    def torn_down(status, ending):
+        write_core(core)
+        ended = []
+        context.app_process = types.SimpleNamespace(pid=42, poll=lambda: ended[0] if ended else None)
+        environment.stop_app = lambda ctx: ended.append(ending)
+        old, sys.stdout = sys.stdout, io.StringIO()
+        try:
+            environment.after_scenario(context, types.SimpleNamespace(status=status))
+            return sys.stdout.getvalue()
+        finally:
+            sys.stdout = old
+    for status in ("passed", "failed"):
+        late = torn_down(status, -6)
+        assert "killed by SIGABRT" in late and "faulty" in late, (status, late)
+        assert not os.path.exists(core), "the core file was left behind after a late crash"
+    for ending in (0, -15, -9):
+        assert torn_down("passed", ending) == "", ending
+        assert "crashed" not in torn_down("failed", ending), ending
+    os.unlink(core)
+
     os.environ["PATH"] = path
     assert "killed by SIGABRT" in printed and "GLib-GObject-CRITICAL" in printed, printed
     assert "faulty" in printed and "idle" not in printed, printed

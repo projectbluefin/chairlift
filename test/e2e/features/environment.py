@@ -409,7 +409,12 @@ def after_scenario(context, scenario):
     process = getattr(context, "app_process", None)
     returncode = process.poll() if process is not None else None
     stop_app(context)
-    if failed and returncode:
+    if returncode is None and process is not None:
+        # A crash can also finish during teardown; SIGTERM and SIGKILL are stop_app's own.
+        ended = process.poll()
+        if ended not in (None, -signal.SIGTERM, -signal.SIGKILL):
+            returncode = ended
+    if returncode and (failed or returncode < 0):
         # The log ends in Go's goroutine dump, so its tail would hide the cause.
         sys.stdout.write(
             crash_report.report(
