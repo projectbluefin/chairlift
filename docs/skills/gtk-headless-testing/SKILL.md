@@ -46,6 +46,9 @@ Release builds must not reuse writable caches from E2E jobs.
 - Inspect `build/atspi/<tags|all>/`: `behave.log`, JUnit XML, `mutter.log`, and
   scenario `chairlift.log`, `journal.jsonl`, failure `tree.txt` and `screen.png`.
   Read the actual tree before changing lookups. A skipped gate is not proof.
+- A crashed application is reported as a crash, with the faulting thread's
+  native frames; `native-backtrace.txt` in the scenario has every thread. This
+  needs `sudo sysctl -w kernel.core_pattern=core.%p` on the host, which CI sets.
 - Activate through AT-SPI actions or keyboard, not coordinates: Wayland does
   not disclose window position. `common.content` is a query pseudo-root;
   traverse with `atspi.search_nodes`, not node-only helpers.

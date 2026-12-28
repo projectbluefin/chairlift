@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.join(HERE, "lib"))
 sys.path.insert(0, os.path.join(HERE, "fixtures"))
 
 import chairlift_atspi as atspi  # noqa: E402
+import crash_report  # noqa: E402
 import stubs  # noqa: E402
 
 READY_MARKERS = (
@@ -205,6 +206,7 @@ def before_scenario(context, scenario):
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         env[key] = CLOSED_PROXY
     env["NO_PROXY"] = env["no_proxy"] = "localhost,127.0.0.1,::1"
+    crash_report.launch_environment(env)
     env.update(overrides)
     context.launch_env = env
     context.stub_bin = stub_bin
@@ -244,6 +246,10 @@ def launch_app(context, binary):
         start_new_session=True,
     )
     log.close()
+    try:
+        crash_report.allow_core(context.app_process.pid)
+    except OSError as error:  # already gone; the loop below reports the exit
+        sys.stdout.write(f"core dumps not enabled: {error}\n")
 
     deadline = time.monotonic() + STARTUP_TIMEOUT
     while True:
@@ -265,7 +271,7 @@ def launch_app(context, binary):
     # Presenting the window and registering its widgets on the accessibility
     # bus are separate events. Explicit setup hides the sidebar, so require
     # its Welcome screen and the complete wizard footer instead.
-    context.app = atspi.find_application(timeout=STARTUP_TIMEOUT)
+    context.app = await_running(context, lambda wait: atspi.find_application(timeout=wait))
     if {"--first-run", "--setup"}.intersection(getattr(context, "launch_args", [])):
         def setup_ready():
             root = atspi.page_root(context.app)
@@ -278,11 +284,42 @@ def launch_app(context, binary):
                 )
             )
 
-        if not atspi.poll(setup_ready, timeout=STARTUP_TIMEOUT):
+        if not await_running(context, lambda wait: atspi.poll(setup_ready, timeout=wait)):
             raise RuntimeError("the main window never published its setup content and footer")
-    elif not atspi.poll(lambda: atspi.sidebar_rows(context.app), timeout=STARTUP_TIMEOUT):
+    elif not await_running(
+        context, lambda wait: atspi.poll(lambda: atspi.sidebar_rows(context.app), timeout=wait)
+    ):
         raise RuntimeError("the main window never published its navigation sidebar")
     focus_in_gnome_shell(context)
+
+
+def await_running(context, lookup):
+    """lookup(wait)'s first truthy result, while the application still runs.
+
+    lookup is retried in short waits until STARTUP_TIMEOUT. An application
+    that crashed never reaches the bus, so its exit ends the wait at once and
+    is what gets reported, not the missing accessibility tree.
+    """
+    deadline = time.monotonic() + STARTUP_TIMEOUT
+    while True:
+        remaining = deadline - time.monotonic()
+        result = failure = None
+        try:
+            result = lookup(max(0.0, min(1.0, remaining)))
+        except atspi.TreeError as error:
+            failure = error
+        returncode = context.app_process.poll()
+        if returncode is not None:
+            raise RuntimeError(
+                f"ChairLift {crash_report.describe_exit(returncode)} right after its window opened; "
+                "its log follows"
+            )
+        if result:
+            return result
+        if remaining <= 0:
+            if failure is not None:
+                raise failure
+            return result
 
 
 SHELL_AVAILABLE = None
@@ -368,8 +405,23 @@ def after_scenario(context, scenario):
     failed = _scenario_failed(scenario)
     if failed and context.app is not None:
         capture_failure(context)
+    # Read before stop_app, which ends an application that is still running.
+    process = getattr(context, "app_process", None)
+    returncode = process.poll() if process is not None else None
     stop_app(context)
-    if failed:
+    if returncode is None and process is not None:
+        # A crash can also finish during teardown; SIGTERM and SIGKILL are stop_app's own.
+        ended = process.poll()
+        if ended not in (None, -signal.SIGTERM, -signal.SIGKILL):
+            returncode = ended
+    if returncode and (failed or returncode < 0):
+        # The log ends in Go's goroutine dump, so its tail would hide the cause.
+        sys.stdout.write(
+            crash_report.report(
+                context.scenario_dir, process.pid, returncode, context.current_binary, read_log(context)
+            )
+        )
+    elif failed:
         # behave prints the step traceback; the log is what explains it.
         sys.stdout.write(f"\n--- chairlift.log ({context.scenario_dir}) ---\n")
         sys.stdout.write(read_log(context)[-8000:])

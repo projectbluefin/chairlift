@@ -415,7 +415,8 @@ const (
 	atspiFailureReportLimit = 64 * 1024
 
 	// Must exceed the 8000 characters of chairlift.log that after_scenario in
-	// features/environment.py prints, so its header survives the tail cut.
+	// features/environment.py prints, and the crash report it prints instead
+	// (features/lib/crash_report.py), so their headers survive the tail cut.
 	atspiSystemOutputLimit = 10000
 )
 
