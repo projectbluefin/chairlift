@@ -230,18 +230,15 @@ func commandTimeout(args []string) time.Duration {
 
 // runBrewCommand executes a brew command and returns the output
 func runBrewCommand(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout(args))
-	defer cancel()
-
-	return runBrewCommandCtx(ctx, args...)
+	return runBrewCommandCtx(context.Background(), args...)
 }
 
 // runBrewCommandCtx is the single dry-run gate for brew: it applies the skip
 // (before any exec.Cmd exists) and otherwise runs the command under ctx.
-// runBrewCommand supplies its own timeout context; context-taking exported
-// entry points such as Update supply the caller's context already narrowed to
-// the mutation budget, so cancellation propagates without a second gate that
-// could drift out of sync.
+// Context-taking exported entry points such as Update pass the caller's context
+// through, so cancellation propagates without a second gate that could drift
+// out of sync. The command's time limit is applied further down, in
+// runBrewWithBudget.
 //
 // The executable comes from brewExecutable, the same resolution IsInstalled
 // reports through, so visibility and execution cannot name different binaries.
@@ -255,23 +252,16 @@ func runBrewCommandCtx(ctx context.Context, args ...string) (string, error) {
 	return runBrewCommandAt(ctx, brewExecutable(), args...)
 }
 
-// runBrewCommandAt runs one command at exe, setting Homebrew's environment and
-// process-group cancellation.
+// runBrewCommandAt runs one command at exe with its default time limit, setting
+// Homebrew's environment and process-group cancellation. The executable and
+// context are parameters so tests can drive a fake script and control the
+// deadline; production callers (runBrewCommandCtx) pass the path brewExecutable
+// resolved, so the binary that runs is the one ExecutablePath reported as
+// installed.
 func runBrewCommandAt(ctx context.Context, exe string, args ...string) (string, error) {
-	return runBrewCommandAtWithEnv(ctx, exe, nil, args...)
+	return runBrewWithBudget(ctx, exe, commandTimeout(args), nil, args...)
 }
 
-// runBrewCommandAtWithEnv runs exe with args and extraEnv under ctx. Read-only
-// commands return full stdout for parsers; state-changing commands discard
-// successful output and retain only bounded stdout/stderr tails for failure
-// diagnostics. The executable and context are parameters so tests can drive a
-// fake script and control the deadline; production callers (runBrewCommandCtx)
-// pass the path brewExecutable resolved,
-// so the binary that runs is the one ExecutablePath reported as installed.
-//
-// The command runs in its own process group and cancellation signals the
-// whole group, so brew's helper processes (git, curl, download workers) die
-// with it rather than being orphaned. cmd.Run still reaps the child.
 // brewLockPath places the lock outside var/homebrew/locks so `brew cleanup`
 // never unlinks it; must match common's bluefin-brew-locked wrapper.
 func brewLockPath(exe string) string {
@@ -326,9 +316,15 @@ func acquireBrewLock(ctx context.Context, exe string) (func(), error) {
 	}
 }
 
-func runBrewCommandAtWithEnv(ctx context.Context, exe string, extraEnv []string, args ...string) (string, error) {
+// runBrewWithBudget gives the command budget to run. For a state-changing
+// command the budget starts once the lock is held; the wait for the lock has
+// its own mutationTimeout, so another program's long update costs this one no
+// time and a lock that is never released still ends the wait.
+func runBrewWithBudget(ctx context.Context, exe string, budget time.Duration, extraEnv []string, args ...string) (string, error) {
 	if isStateChanging(args) {
-		unlock, err := acquireBrewLock(ctx, exe)
+		lockCtx, cancelLock := context.WithTimeout(ctx, mutationTimeout)
+		unlock, err := acquireBrewLock(lockCtx, exe)
+		cancelLock()
 		if err != nil {
 			display := exe
 			if len(args) > 0 {
@@ -354,6 +350,22 @@ func runBrewCommandAtWithEnv(ctx context.Context, exe string, extraEnv []string,
 		defer unlock()
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+
+	return runBrewCommandAtWithEnv(ctx, exe, extraEnv, args...)
+}
+
+// runBrewCommandAtWithEnv runs exe with args and extraEnv under ctx. Read-only
+// commands return full stdout for parsers; state-changing commands discard
+// successful output and retain only bounded stdout/stderr tails for failure
+// diagnostics. It takes no lock and sets no time limit of its own:
+// runBrewWithBudget does both before calling it.
+//
+// The command runs in its own process group and cancellation signals the
+// whole group, so brew's helper processes (git, curl, download workers) die
+// with it rather than being orphaned. cmd.Run still reaps the child.
+func runBrewCommandAtWithEnv(ctx context.Context, exe string, extraEnv []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	// brew's own children (a cask preflight's rpm2cpio | cpio) resolve
 	// tools on $PATH, which a direct launch does not give Homebrew.
@@ -745,22 +757,16 @@ func Upgrade(ctx context.Context, name string) error {
 		args = append(args, name)
 	}
 
-	runCtx, cancel := context.WithTimeout(ctx, mutationTimeout)
-	defer cancel()
-	_, err := runBrewCommandCtx(runCtx, args...)
+	_, err := runBrewCommandCtx(ctx, args...)
 	return err
 }
 
 // Update updates Homebrew itself. It runs under ctx so an enclosing run's
 // cancellation — Update All, for example — propagates into the command and
 // stops it, instead of the command ignoring the parent deadline and running to
-// its own 30-minute budget. The mutation budget is still applied on top, so a
-// lone caller stays bounded by whichever deadline is nearer.
+// its own 30-minute budget. That budget starts once the Homebrew lock is held.
 func Update(ctx context.Context) error {
-	runCtx, cancel := context.WithTimeout(ctx, mutationTimeout)
-	defer cancel()
-
-	_, err := runBrewCommandCtx(runCtx, "update")
+	_, err := runBrewCommandCtx(ctx, "update")
 	return err
 }
 
@@ -956,11 +962,4 @@ func bundleCheckWith(run func(...string) (string, error), path string) (BundleSt
 // Cleanup removes old versions, outdated downloads, and clears cache
 func Cleanup() (string, error) {
 	return runBrewCommand("cleanup")
-}
-
-// runBrewWithBudget is a stub for the test-only commit; the fix replaces it.
-func runBrewWithBudget(ctx context.Context, exe string, budget time.Duration, extraEnv []string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, budget)
-	defer cancel()
-	return runBrewCommandAtWithEnv(ctx, exe, extraEnv, args...)
 }
