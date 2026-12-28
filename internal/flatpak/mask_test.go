@@ -36,6 +36,7 @@ func TestMaskPatternsMatchLikeFlatpak(t *testing.T) {
 		{"runtime wildcard", "  runtime/org.some.*\n", []string{locale}},
 		{"empty ID", "  //unstable\n", []string{unstable}},
 		{"several", "  org.some.App/arm\n  org.some.App//unstable\n", []string{unstable, arm}},
+		{"trailing slash", "  org.some.App/\n  org.some.App/x86_64/\n  org.some.App//\n  org.some.*/\n", nil},
 		{"not patterns", "Masked patterns:\n  org.some.App/x86_64/stable/extra\n  org.(some\n", nil},
 	}
 	for _, tt := range tests {
