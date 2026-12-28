@@ -263,8 +263,15 @@ jobs:
       - name: Prepare the Dakota suite environment
         uses: ./.github/actions/dakota-venv
 
+      # A crash in a native library is only explained by a core file, and the
+      # kernel's setting for where to write one is the host's, not the
+      # container's. %p keeps the file name to the process that crashed.
+      - name: Let crashes leave a core file
+        run: sudo sysctl -w kernel.core_pattern=core.%p
+
       - name: Run AT-SPI suite shard on Dakota
         env:
+          CHAIRLIFT_REQUIRE_CORE: "1"
           ATSPI_TAGS: ${{ matrix.tags }}
           ATSPI_WORKERS: "2"
         run: make e2e-atspi
