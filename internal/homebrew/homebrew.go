@@ -957,3 +957,10 @@ func bundleCheckWith(run func(...string) (string, error), path string) (BundleSt
 func Cleanup() (string, error) {
 	return runBrewCommand("cleanup")
 }
+
+// runBrewWithBudget is a stub for the test-only commit; the fix replaces it.
+func runBrewWithBudget(ctx context.Context, exe string, budget time.Duration, extraEnv []string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	return runBrewCommandAtWithEnv(ctx, exe, extraEnv, args...)
+}
