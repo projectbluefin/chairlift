@@ -39,12 +39,12 @@ func setup(t *testing.T) *fixture {
 	oldRun, oldBrew, oldLookup := runCommand, brewExecutable, lookPath
 	oldTap, oldTrust, oldInstall, oldFlatpak := tap, trustCask, installPackage, installFlatpak
 	oldUntrust, oldTrustStore, oldTapDefines := untrustCask, readTrustStore, tapDefinesCask
-	oldReceipts := installedCaskTaps
+	oldReceipts, oldUninstall := installedCaskTaps, uninstallPackage
 	t.Cleanup(func() {
 		runCommand, brewExecutable, lookPath = oldRun, oldBrew, oldLookup
 		tap, trustCask, installPackage, installFlatpak = oldTap, oldTrust, oldInstall, oldFlatpak
 		untrustCask, readTrustStore, tapDefinesCask = oldUntrust, oldTrustStore, oldTapDefines
-		installedCaskTaps = oldReceipts
+		installedCaskTaps, uninstallPackage = oldReceipts, oldUninstall
 		dryrun.Set(false)
 	})
 	dryrun.Set(false)
@@ -104,6 +104,13 @@ func setup(t *testing.T) *fixture {
 		}
 		return nil
 	}
+	uninstallPackage = func(name string, cask bool) error {
+		if !cask {
+			t.Fatalf("uninstall of %q is not a cask uninstall", name)
+		}
+		f.calls = append(f.calls, "uninstall-package "+name)
+		return f.failure("uninstall-package")
+	}
 	installFlatpak = func() error {
 		f.calls = append(f.calls, "install-flatpak flatpark "+AppID)
 		if err := f.failure("install-flatpak"); err != nil {
@@ -128,9 +135,6 @@ func setup(t *testing.T) *fixture {
 					return "", nil
 				}
 				return WallpaperTap + "\n", nil
-			}
-			if slices.Equal(args, []string{"uninstall", "--cask", legacyWallpaperCask}) {
-				return "", nil
 			}
 			if args[0] == "info" {
 				if f.untapped {
@@ -560,11 +564,11 @@ func TestSlideshowMigratesALegacyReceiptOnceBeforeInstall(t *testing.T) {
 		switch {
 		case strings.HasPrefix(call, "trust "):
 			trustAt = i
-		case strings.HasPrefix(call, "brew uninstall "):
+		case strings.HasPrefix(call, "uninstall-package "):
 			uninstalls++
 			uninstallAt = i
-			if call != "brew uninstall --cask "+legacyWallpaperCask {
-				t.Errorf("migration argv = %q", call)
+			if call != "uninstall-package "+legacyWallpaperCask {
+				t.Errorf("migration target = %q", call)
 			}
 		case strings.HasPrefix(call, "install-package "):
 			installs++
@@ -585,7 +589,7 @@ func TestSlideshowMigratesALegacyReceiptOnceBeforeInstall(t *testing.T) {
 	}
 	repeat := 0
 	for _, call := range f.calls {
-		if call == "brew uninstall --cask "+legacyWallpaperCask {
+		if call == "uninstall-package "+legacyWallpaperCask {
 			repeat++
 		}
 	}
