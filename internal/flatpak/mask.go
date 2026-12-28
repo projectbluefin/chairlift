@@ -37,6 +37,10 @@ func parseMaskPatterns(output string) []*regexp.Regexp {
 		if match == nil {
 			continue
 		}
+		// Flatpak adds nothing after a trailing slash, so such a rule matches no real ref.
+		if strings.HasSuffix(match[2], "/") {
+			continue
+		}
 		segments := strings.Split(match[2], "/")
 		if len(segments) > 3 {
 			continue
