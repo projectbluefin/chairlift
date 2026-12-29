@@ -1291,7 +1291,7 @@ func (uh *UserHome) onBootcRollbackClicked() {
 		ctx, cancel := ublue.DefaultContext()
 		defer cancel()
 
-		err := ublue.Rollback(ctx)
+		output, err := ublue.Rollback(ctx)
 
 		sgtk.RunOnMainThread(func() {
 			uh.updateShell.finishMutation()
@@ -1300,6 +1300,18 @@ func (uh *UserHome) onBootcRollbackClicked() {
 				uh.bootcRollbackGate.Reset()
 				button.SetSensitive(true)
 				uh.toastAdder.ShowErrorToast(pkexec.UserMessage(err, "Couldn't go back to the previous version. Try again."))
+				return
+			}
+
+			if ubluehelper.RollbackReverted(output) {
+				// bootc rollback toggles: one was already queued before this
+				// page was built, and this click cancelled it. The next click
+				// queues it again, so the button stays usable.
+				uh.bootcRollbackGate.Reset()
+				button.SetSensitive(true)
+				message := pageview.BootcRollbackCancelledMessage()
+				row.SetSubtitle(message)
+				uh.toastAdder.ShowToast(message)
 				return
 			}
 

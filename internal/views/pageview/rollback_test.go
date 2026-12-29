@@ -71,6 +71,20 @@ func TestBootcRollbackRowNeverDeniesItsDestination(t *testing.T) {
 	}
 }
 
+// A cancelled rollback starts the running version next, so the message must
+// not read like the queued result.
+func TestBootcRollbackCancelledMessageKeepsTheRunningVersion(t *testing.T) {
+	got := BootcRollbackCancelledMessage()
+	for _, want := range []string{"canceled", "This version starts", "restart"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("BootcRollbackCancelledMessage() = %q, want it to contain %q", got, want)
+		}
+	}
+	if strings.Contains(strings.ToLower(got), "previous version") {
+		t.Errorf("BootcRollbackCancelledMessage() = %q, claims the previous version starts", got)
+	}
+}
+
 func TestBootcRollbackResultDoesNotClaimTheRunningSystemChanged(t *testing.T) {
 	got := BootcRollbackResultSubtitle()
 	if !strings.Contains(got, "restart") {

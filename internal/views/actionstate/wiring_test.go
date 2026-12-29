@@ -91,6 +91,24 @@ func TestRollbackGateCompletesOnlyAfterLiveSuccess(t *testing.T) {
 			t.Errorf("rollback must remain one-shot on live success but retry after failure or preview: missing %q", required)
 		}
 	}
+
+	// A rollback queued before the page was built is cancelled by the click.
+	// That must be handled before the success path claims the previous version
+	// starts next, and it must leave the button usable.
+	body, _, _ = strings.Cut(body, "\n}\n")
+	before, success, found := strings.Cut(body, "decision := actionmsg.Rollback(")
+	if !found || success == "" {
+		t.Fatal("rollback success path not found")
+	}
+	_, cancelled, found := strings.Cut(before, "if ubluehelper.RollbackReverted(output) {")
+	if !found {
+		t.Fatal("rollback reports success without checking whether it cancelled a queued rollback")
+	}
+	for _, required := range []string{"uh.bootcRollbackGate.Reset()", "button.SetSensitive(true)", "pageview.BootcRollbackCancelledMessage()", "return"} {
+		if !strings.Contains(cancelled, required) {
+			t.Errorf("cancelled rollback branch is missing %q", required)
+		}
+	}
 }
 
 // A panel change on the Livery page is the user's own choice, so each handler

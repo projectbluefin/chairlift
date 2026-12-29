@@ -413,10 +413,12 @@ func Restart(ctx context.Context) error {
 
 // Rollback makes the previous deployment the default for the next boot. It
 // does not restart the machine; Restart is a separate, separately confirmed
-// action.
-func Rollback(ctx context.Context) error {
-	_, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandRollback)
-	return err
+// action. The returned output is the helper's result: a caller checks
+// ubluehelper.RollbackReverted for the case where a rollback was already
+// queued and this call cancelled it, which also exits 0.
+func Rollback(ctx context.Context) (string, error) {
+	stdout, _, err := runHelper(ctx, pkexecCommand, ubluehelper.CommandRollback)
+	return stdout, err
 }
 
 // FactoryReset replaces the running deployment with a fresh install of the
