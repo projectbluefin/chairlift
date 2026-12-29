@@ -462,7 +462,7 @@ def menu_items(context):
 
 
 # The main menu's items in model order: internal/ui/window.blp's two
-# sections, then the Session Log and About items internal/window appends to the second. A #347 workaround, to delete when that issue
+# sections, then the About item internal/window appends to the second. A #347 workaround, to delete when that issue
 # is fixed: GTK publishes the popover's items without names (the
 # @known_issue.347 scenario in shell.feature), so the keyshortcuts attribute
 # and then this order stand in. An item that has a name is always matched by

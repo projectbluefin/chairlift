@@ -125,6 +125,10 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
         <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
         <attribute name="action">win.show-shortcuts</attribute>
       </item>
+      <item>
+        <attribute name="label" translatable="yes">_Session Log</attribute>
+        <attribute name="action">win.show-log</attribute>
+      </item>
     </section>
   </menu>
 </interface>

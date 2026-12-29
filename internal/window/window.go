@@ -258,7 +258,6 @@ func (w *Window) buildUI() {
 		"There are two ways of spreading light: to be the candle or the mirror that reflects it.", "Edith Wharton", brand), "conclusion")
 	w.bindFirstRunFooter()
 
-	w.ui.AppSection.Append("_Session Log", "win.show-log")
 	w.ui.AppSection.Append("_About "+branding.AppName, "win.show-about")
 
 	// Collapse the split view on a narrow window, as GNOME Settings does.
@@ -651,7 +650,9 @@ func (w *Window) onShowLog() {
 	var end gtk.TextIter
 	buffer.GetEndIter(&end)
 	buffer.PlaceCursor(&end)
-	w.logText.ScrollToIter(&end, 0, false, 0, 0)
+	// Not ScrollToIter: before the dialog is drawn GTK does not know the line
+	// heights yet, and only ScrollToMark waits until it does.
+	w.logText.ScrollToMark(buffer.GetInsert(), 0, false, 0, 0)
 	w.logDialog.Present(&w.Widget)
 }
 
