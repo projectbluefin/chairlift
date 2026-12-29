@@ -766,6 +766,13 @@ func BootcRollbackResultSubtitle() string {
 	return "The previous version starts the next time you restart."
 }
 
+// BootcRollbackCancelledMessage is the row subtitle and toast after Roll Back
+// cancelled a rollback that was already waiting for a restart, for example one
+// queued before Control Center was reopened.
+func BootcRollbackCancelledMessage() string {
+	return "Going back was already set up and is now canceled. This version starts the next time you restart."
+}
+
 // AutomaticUpdatesRow returns the automatic-background-updates switch row
 // text. It is one row rather than bluefinctl's strategy picker, schedule
 // rows, and per-layer switches, so its subtitle has to carry what the switch

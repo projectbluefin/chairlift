@@ -340,6 +340,14 @@ func RollbackArgs() []string {
 	return []string{"rollback"}
 }
 
+// RollbackReverted reports whether `bootc rollback` output says it cancelled a
+// rollback that was already queued. The command toggles the boot order and
+// exits 0 both ways, so its notice is the only sign that the running
+// deployment, not the previous one, starts next.
+func RollbackReverted(output string) bool {
+	return strings.Contains(output, "Reverting queued rollback state")
+}
+
 // IsSameRollbackRefusal reports whether an error or stderr output from `bootc switch`
 // is the composefs refusal indicating the target matches the existing rollback deployment's
 // fs-verity digest.

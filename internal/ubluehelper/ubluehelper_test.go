@@ -507,6 +507,20 @@ func TestSameBootedRefusal(t *testing.T) {
 	}
 }
 
+// `bootc rollback` exits 0 whether it queued a rollback or cancelled one, so
+// only its output tells the two apart.
+func TestRollbackRevertedReadsTheBootcNotice(t *testing.T) {
+	const helperLine = "rolled back — restart to boot the previous image\n"
+	if !RollbackReverted("notice: Reverting queued rollback state\nNext boot: current deployment\n" + helperLine) {
+		t.Error("RollbackReverted did not recognize a cancelled rollback")
+	}
+	for _, output := range []string{"Next boot: rollback deployment\n" + helperLine, helperLine, ""} {
+		if RollbackReverted(output) {
+			t.Errorf("RollbackReverted(%q) = true, want false", output)
+		}
+	}
+}
+
 // "Off" has two on-disk representations, so enabling must unmask before it
 // enables — otherwise a machine ever set to bluefinctl's manual strategy or
 // focus mode would silently refuse to turn automatic updates back on.

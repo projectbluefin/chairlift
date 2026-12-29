@@ -102,7 +102,7 @@ func TestExportedActionsSendTheirOwnCommandWord(t *testing.T) {
 		},
 		{
 			name:     "Rollback",
-			call:     Rollback,
+			call:     func(ctx context.Context) error { _, err := Rollback(ctx); return err },
 			wantArgs: []string{ubluehelper.CommandRollback},
 		},
 		{
