@@ -52,7 +52,6 @@ const (
 
 	readTimeout       = 30 * time.Second
 	conversionTimeout = 2 * time.Minute
-	uninstallTimeout  = 2 * time.Minute
 )
 
 const (
@@ -85,6 +84,9 @@ var (
 	// It reads Caskroom metadata, not a cask definition, because the token
 	// this package asks about exists in two taps (#835).
 	installedCaskTaps = homebrew.InstalledCaskTaps
+	// uninstallPackage goes through homebrew's runner so the removal holds the
+	// shared Homebrew lock; runCommand does not take it.
+	uninstallPackage = homebrew.Uninstall
 )
 
 // Install installs the collection's fixed payload, converts the installed cask's
@@ -155,7 +157,7 @@ func Install(ctx context.Context, report func(devsetup.Stage, devsetup.Status)) 
 	}{
 		{"opening the wallpaper tap", func() error { return tap(WallpaperTap) }},
 		{"trusting the extra wallpaper cask", func() error { return trustCask(ExtraWallpapersCask) }},
-		{"replacing the legacy wallpaper cask", func() error { return migrateLegacyWallpaperCask(ctx) }},
+		{"replacing the legacy wallpaper cask", func() error { return migrateLegacyWallpaperCask() }},
 		{"removing the legacy wallpaper trust entry", func() error { return pruneLegacyWallpaperTrust() }},
 		{"installing extra wallpapers", func() error { return installPackage(ExtraWallpapersCask, true) }},
 	} {
@@ -297,7 +299,7 @@ func installedCaskTap() (string, error) {
 // qualified cask to `brew upgrade`, which does nothing when the versions match
 // and leaves the legacy receipt. This runs once, only for a receipt observed on
 // this host, and never touches ChairLift's prepared PNGs.
-func migrateLegacyWallpaperCask(ctx context.Context) error {
+func migrateLegacyWallpaperCask() error {
 	tapName, err := installedCaskTap()
 	if err != nil {
 		return err
@@ -305,8 +307,7 @@ func migrateLegacyWallpaperCask(ctx context.Context) error {
 	if tapName != legacyWallpaperTap {
 		return nil
 	}
-	_, err = command(ctx, uninstallTimeout, brewExecutable(), "uninstall", "--cask", legacyWallpaperCask)
-	return err
+	return uninstallPackage(legacyWallpaperCask, true)
 }
 
 // pruneLegacyWallpaperTrust drops the retired tap's trust entry for the
