@@ -118,6 +118,8 @@ func defaultSyncLoginUnit(ctx context.Context) error {
 
 // installLoginUnit writes and enables the login unit. An identical unit is
 // left alone, so turning a second family on makes no extra systemctl calls.
+// A first install that could not be enabled is therefore removed again:
+// leaving the file would make every later call skip it as already done.
 func installLoginUnit(ctx context.Context) error {
 	unit, err := renderLoginUnit()
 	if err != nil {
@@ -127,16 +129,24 @@ func installLoginUnit(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if existing, err := os.ReadFile(path); err == nil && string(existing) == unit {
+	existing, readErr := os.ReadFile(path)
+	if readErr == nil && string(existing) == unit {
 		return nil
 	}
 	if err := writeAtomic(path, []byte(unit)); err != nil {
 		return fmt.Errorf("printerapp: installing the login unit: %w", err)
 	}
-	if err := runSystemctl(ctx, "daemon-reload"); err != nil {
-		return err
+	err = runSystemctl(ctx, "daemon-reload")
+	if err == nil {
+		err = runSystemctl(ctx, "enable", LoginUnitName)
 	}
-	return runSystemctl(ctx, "enable", LoginUnitName)
+	// A unit that was already there is enabled, so its new text stays.
+	if err != nil && errors.Is(readErr, os.ErrNotExist) {
+		if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+			err = errors.Join(err, removeErr)
+		}
+	}
+	return err
 }
 
 // removeLoginUnit disables and deletes the login unit. A missing unit is not

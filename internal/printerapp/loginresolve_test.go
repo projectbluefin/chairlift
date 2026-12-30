@@ -254,3 +254,60 @@ func TestLoginUnitFollowsTheFamilySwitches(t *testing.T) {
 	step("last family off", Disable, hplip,
 		"stop "+hplip.ServiceName()+"|daemon-reload|disable "+LoginUnitName+"|daemon-reload", false)
 }
+
+// A login unit that was written but not enabled never runs, and an identical
+// file is skipped, so a failed first install must not leave the file behind.
+func TestLoginUnitIsEnabledAfterAFailedFirstInstall(t *testing.T) {
+	for _, failing := range []string{"daemon-reload", "enable " + LoginUnitName} {
+		t.Run(failing, func(t *testing.T) {
+			dir, calls := stubUnitDir(t)
+			loginPath := useLoginUnit(t)
+			installedHPLIP(t, dir, "")
+			working := runSystemctl
+			runSystemctl = func(ctx context.Context, args ...string) error {
+				if strings.Join(args, " ") == failing {
+					return errors.New("systemd is not answering")
+				}
+				return working(ctx, args...)
+			}
+			if err := syncLoginUnit(context.Background()); err == nil {
+				t.Fatal("syncLoginUnit reported success although systemctl failed")
+			}
+			if _, err := os.Stat(loginPath); !os.IsNotExist(err) {
+				t.Errorf("login unit left behind after a failed first install: stat error = %v", err)
+			}
+
+			runSystemctl = working
+			*calls = (*calls)[:0]
+			if err := syncLoginUnit(context.Background()); err != nil {
+				t.Fatalf("second syncLoginUnit: %v", err)
+			}
+			want := "daemon-reload|enable " + LoginUnitName
+			if got := strings.Join(*calls, "|"); got != want {
+				t.Errorf("systemctl calls = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A changed unit was enabled when it was first installed, so a failure while
+// updating it must not take the login pass away.
+func TestLoginUnitSurvivesAFailedUpdate(t *testing.T) {
+	dir, _ := stubUnitDir(t)
+	loginPath := useLoginUnit(t)
+	installedHPLIP(t, dir, "")
+	if err := os.WriteFile(loginPath, []byte("[Unit]\nDescription=older text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runSystemctl = func(context.Context, ...string) error { return errors.New("systemd is not answering") }
+	if err := syncLoginUnit(context.Background()); err == nil {
+		t.Fatal("syncLoginUnit reported success although systemctl failed")
+	}
+	want, err := renderLoginUnit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(loginPath); err != nil || string(got) != want {
+		t.Errorf("login unit after a failed update = %q, %v; want the new text", got, err)
+	}
+}
