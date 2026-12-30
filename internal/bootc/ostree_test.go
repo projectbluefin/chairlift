@@ -143,7 +143,7 @@ func TestOstreeStatusWithoutStagedDeployment(t *testing.T) {
 		t.Fatalf("Staged = %+v, want nil when nothing is staged", status.Status.Staged)
 	}
 	// Nothing staged is the steady state; the newest non-booted deployment is
-	// still the rollback, so Recovery keeps offering it.
+	// still the rollback, so the rollback stays offered.
 	if status.Status.Rollback == nil {
 		t.Fatal("Rollback = nil, want the newest non-booted deployment when nothing is staged")
 	}

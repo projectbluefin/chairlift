@@ -304,8 +304,8 @@ func ostreeImageReference(ref string) (string, error) {
 // staged marker is a binary GVariant, so its presence is the signal; the
 // staged deployment is the most recently written deployment that is not the
 // booted one, and the next newest is the rollback target. With nothing staged
-// the newest non-booted deployment is the rollback, so the Recovery page keeps
-// offering it in the steady state (composefs does the same).
+// the newest non-booted deployment is the rollback, so the rollback stays
+// offered in the steady state (composefs does the same).
 func ostreeStagedAndRollback(fsys fs.FS, osName, bootedName string) (staged, rollback string, err error) {
 	stagedPresent := true
 	if _, err := fs.Stat(fsys, ostreeStagedMarkerPath); err != nil {

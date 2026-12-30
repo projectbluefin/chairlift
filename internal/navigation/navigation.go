@@ -52,11 +52,11 @@ const (
 // configuration page the group is declared on, and the group itself.
 //
 // A route holds a slice of them because a rendered destination may consume
-// several namespaces at once. The Recovery detail is the live example: its
-// rollback controls are gated by bootc_updates_group on updates_page, while
-// its reset controls are gated by reset_group on maintenance_page — which is
-// why one ConfigPage field per route could not express it, and why a route's
-// configuration identity is never inferred from its display name.
+// several namespaces at once. A detail screen could, for example, gate one set
+// of controls on a group declared on one page and another set on a group from a
+// different page. No current route does; the shape exists so a route's
+// configuration identity is never inferred from its display name and is not
+// limited to one ConfigPage field per route.
 type Ref struct {
 	Page  string
 	Group string
