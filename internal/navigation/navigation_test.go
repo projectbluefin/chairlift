@@ -706,6 +706,28 @@ func ancestorPages(route Item, t *testing.T) map[string]bool {
 	return pages
 }
 
+// addCrossNamespaceDetail adds a detail route whose refs span its ancestor's
+// configuration page and another primary's, for the length of one test. No
+// shipped detail has that shape today, but Ref exists to allow it, so the tests
+// for it supply their own route instead of depending on the current inventory.
+func addCrossNamespaceDetail(t *testing.T) Item {
+	t.Helper()
+	detail := Item{
+		Name:   "cross-namespace-fixture",
+		Title:  "Cross-namespace Fixture",
+		Kind:   KindDetail,
+		Parent: "maintenance",
+		Refs: []Ref{
+			{Page: "maintenance_page", Group: "reset_group"},
+			{Page: "updates_page", Group: "bootc_updates_group"},
+		},
+	}
+	original := routes
+	routes = append(append([]Item(nil), original...), detail)
+	t.Cleanup(func() { routes = original })
+	return detail
+}
+
 // everythingEnabled is the predicate a host with every capability and an
 // untouched configuration resolves to.
 func everythingEnabled(string, string) bool { return true }
@@ -731,6 +753,61 @@ func TestNilConfigurationPredicateHidesEveryRoute(t *testing.T) {
 		if !isPrimary(route) {
 			t.Errorf("VisibleRoutes(nil) offered the detail %q", route.Name)
 		}
+	}
+}
+
+// A detail is offered only while one of its own refs is enabled on the page that
+// ref names: a visible ancestor keeps the row, but a detail whose providers are
+// all disabled would open an empty screen, so it stays closed and the row is
+// what the user gets.
+func TestVisibleRoutesOmitADetailWhoseOwnRefsAreDisabled(t *testing.T) {
+	detail := addCrossNamespaceDetail(t)
+	// An ancestor-only ref: it keeps Maintenance's row without enabling
+	// either namespace the detail draws its controls from.
+	ancestorOnly := Ref{Page: "maintenance_page", Group: "maintenance_cleanup_group"}
+
+	tests := []struct {
+		name    string
+		enabled []Ref
+		offered bool
+	}{
+		{name: "ancestor only", enabled: []Ref{ancestorOnly}},
+		{name: "own group on a page the detail does not name", enabled: []Ref{
+			ancestorOnly, {Page: "maintenance_page", Group: "bootc_updates_group"},
+		}},
+		{name: "own group on its own page", enabled: []Ref{
+			ancestorOnly, {Page: "updates_page", Group: "bootc_updates_group"},
+		}, offered: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			routes := VisibleRoutes(func(page, group string) bool {
+				for _, ref := range tt.enabled {
+					if ref == (Ref{Page: page, Group: group}) {
+						return true
+					}
+				}
+				return false
+			})
+			if !containsPage(routes, detail.Parent) {
+				t.Fatalf("VisibleRoutes omitted the ancestor %q", detail.Parent)
+			}
+			if got := containsPage(routes, detail.Name); got != tt.offered {
+				t.Errorf("VisibleRoutes offered %q = %t, want %t", detail.Name, got, tt.offered)
+			}
+
+			want := detail.Parent
+			if tt.offered {
+				want = detail.Name
+			}
+			transition, ok := Resolve(detail.Name, routes, alwaysConstructed)
+			if !ok {
+				t.Fatalf("Resolve(%q) rejected a known detail", detail.Name)
+			}
+			if transition.Name != want || transition.Detail != tt.offered {
+				t.Errorf("Resolve(%q) = %#v, want route %q with detail state %t", detail.Name, transition, want, tt.offered)
+			}
+		})
 	}
 }
 
@@ -891,9 +968,10 @@ func TestDetailRoutesFallBackToTheirAncestorWhenNotOffered(t *testing.T) {
 
 // A detail whose ancestor has no row has nowhere to return to: it falls
 // through to Help. That is the case where only a cross-namespace ref is
-// enabled — Recovery's rollback group lives on updates_page, so Updates stays
+// enabled: the fixture's second ref lives on updates_page, so Updates stays
 // visible while Maintenance, which owns the detail's row, does not.
 func TestDetailRoutesFallBackToHelpWhenTheirAncestorIsHidden(t *testing.T) {
+	addCrossNamespaceDetail(t)
 	exercised := 0
 	for _, detail := range Details() {
 		ancestor := routeByName(t, detail.Parent)
@@ -949,7 +1027,7 @@ func TestDetailRoutesFallBackToHelpWhenTheirAncestorIsHidden(t *testing.T) {
 		})
 	}
 	if exercised == 0 {
-		t.Skip("no detail route spans a namespace outside its ancestor")
+		t.Fatal("no detail route spans a namespace outside its ancestor, so this gate never ran")
 	}
 }
 
@@ -1004,6 +1082,7 @@ func TestUnsupportedDetailFallsBackWithoutEnteringTheHiddenRoute(t *testing.T) {
 // what an implementation which inferred configuration identity from a display
 // name would do.
 func TestCrossNamespaceRefsKeepTheirConfigurationPage(t *testing.T) {
+	addCrossNamespaceDetail(t)
 	crossed := 0
 	for _, route := range append(Items(), Details()...) {
 		pages := make(map[string]bool)
@@ -1059,7 +1138,7 @@ func TestCrossNamespaceRefsKeepTheirConfigurationPage(t *testing.T) {
 		})
 	}
 	if crossed == 0 {
-		t.Skip("no route spans two configuration namespaces")
+		t.Fatal("no route spans two configuration namespaces; this gate would be vacuous")
 	}
 }
 
