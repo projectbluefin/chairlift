@@ -34,9 +34,8 @@ import (
 //     every configurable group until the file is fixed.
 //
 // These tests close that edge. A route's refs are page-qualified — the shape
-// that lets one destination consume several namespaces, which is how the
-// Recovery detail draws rollback controls from updates_page and reset
-// controls from maintenance_page — so the page comparison and the group
+// that lets one destination consume several namespaces, as a detail screen
+// could by drawing some controls from one page and others from another — so the page comparison and the group
 // comparison are made per (page, group) pair rather than through one page
 // field per route. The two drift directions above are still checked in both
 // directions; what the inventory no longer claims is that each route maps to
