@@ -109,6 +109,10 @@ features_page:
   # PolicyKit. Hidden where flatpak is absent.
   compass_group:
     enabled: true
+  # Network use by app, for Mission Center. Hidden unless the image ships
+  # usr-bin-nethogs.mount.
+  monitoring_group:
+    enabled: true
   # Agent Mode (llmman, installed with Homebrew and run as a systemd user
   # unit) lives on its own Agents page; see agents_page above.
 

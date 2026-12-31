@@ -369,9 +369,14 @@ already lists, and may ask for an administrator password. Turning it off asks
 first, then removes Compass and keeps your Compass settings, releasing the Super+Space shortcut. Where FlatPark is
 not set up, the row says so and the switch cannot install anything. Compass
 is published for x86_64 computers only; on other computers the row says so.
+**Network Use by App**, on images that offer it, lets every user on the
+computer see network traffic by program in Mission Center; it asks for an
+administrator password. Where a terminal greeting is installed, **Terminal
+Greeting** turns it off for your account. On images with a Secure Boot tool,
+**Anti-Cheat Readiness** under **Gaming** reports what online games need.
 **Optional Features** is the distribution's own feature manager; it is hidden
 where the distribution ships none. When a computer offers none of these —
-no Developer Mode, no Game Mode, no Printers, no Compass, no optional features — the page
+no Developer Mode, no Game Mode, no Printers, no Compass, no Network Use by App, no optional features — the page
 says **No Extra Features** rather than showing an empty screen.
 
 Agent Mode and Troubleshooting have their own **Agents** page.

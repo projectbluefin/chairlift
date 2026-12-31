@@ -99,6 +99,11 @@ func (uh *UserHome) buildFeaturesPage() {
 		uh.buildCompassGroup(page)
 	}
 
+	monitoring := false
+	if uh.groupEnabled("features_page", "monitoring_group") {
+		monitoring = uh.buildMonitoringGroup(page)
+	}
+
 	// A host that offers nothing here — no ublue-os descriptor, no Podman,
 	// and no optional features — would otherwise show a blank page. The
 	// empty state starts hidden and is revealed only once nothing is known
@@ -112,7 +117,7 @@ func (uh *UserHome) buildFeaturesPage() {
 	emptyGroup.Add(&emptyState.Widget)
 	emptyGroup.SetVisible(false)
 	showEmptyState := func(optionalFeatures bool) {
-		text, empty := pageview.FeaturesEmptyState(bluefinGroups || terminal || desktopIntegrations || compassEnabled, printers, optionalFeatures)
+		text, empty := pageview.FeaturesEmptyState(bluefinGroups || terminal || desktopIntegrations || compassEnabled || monitoring, printers, optionalFeatures)
 		if empty {
 			emptyState.SetTitle(text.Title)
 			emptyState.SetDescription(text.Subtitle)
@@ -446,6 +451,7 @@ func (uh *UserHome) buildGamingGroup(page *adw.PreferencesPage, status ublue.Sta
 	uh.gameModeRow = gameModeRow
 	uh.gameModeSwitch = gameModeToggle.widget
 	uh.gameModeToggle = gameModeToggle
+	uh.addAntiCheatRow(group)
 	page.Add(group)
 }
 

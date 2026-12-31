@@ -96,6 +96,16 @@ func TestExportedActionsSendTheirOwnCommandWord(t *testing.T) {
 		},
 		{name: "UpdateDocker", call: UpdateDocker, wantArgs: []string{ubluehelper.CommandDockerUpdate}},
 		{
+			name:     "SetNetworkMonitoring enabled",
+			call:     func(ctx context.Context) error { return SetNetworkMonitoring(ctx, true) },
+			wantArgs: []string{ubluehelper.CommandNetmonEnable},
+		},
+		{
+			name:     "SetNetworkMonitoring disabled",
+			call:     func(ctx context.Context) error { return SetNetworkMonitoring(ctx, false) },
+			wantArgs: []string{ubluehelper.CommandNetmonDisable},
+		},
+		{
 			name:     "Restart",
 			call:     Restart,
 			wantArgs: []string{ubluehelper.CommandRestart},

@@ -135,6 +135,16 @@ func acceptedHelperCommands() []acceptedCommand {
 			args: []string{ubluehelper.CommandKVMEnable, "--dry-run"}, needsInvokingUser: true,
 			wantStdout: []string{"[DRY-RUN] would execute: usermod [-aG kvm "},
 		},
+		{
+			name: "network monitoring enable", helper: ublue, command: ubluehelper.CommandNetmonEnable,
+			args:       []string{ubluehelper.CommandNetmonEnable, "--dry-run"},
+			wantStdout: []string{"[DRY-RUN] would execute: systemctl [enable --now usr-bin-nethogs.mount]"},
+		},
+		{
+			name: "network monitoring disable", helper: ublue, command: ubluehelper.CommandNetmonDisable,
+			args:       []string{ubluehelper.CommandNetmonDisable, "--dry-run"},
+			wantStdout: []string{"[DRY-RUN] would execute: systemctl [disable --now usr-bin-nethogs.mount]"},
+		},
 		dockerEnableCase(),
 		{
 			name: "ASUS service enable", helper: ublue, command: ubluehelper.CommandASUSEnable,

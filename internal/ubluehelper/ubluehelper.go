@@ -32,6 +32,7 @@ import (
 
 	"github.com/projectbluefin/chairlift/internal/autoupdate"
 	"github.com/projectbluefin/chairlift/internal/imageinfo"
+	"github.com/projectbluefin/chairlift/internal/netmon"
 )
 
 // The complete first-argument surface of the privileged helper. Each value
@@ -57,6 +58,8 @@ const (
 	CommandDockerUpdate  = "docker-update"
 	CommandASUSEnable    = "asus-enable"
 	CommandASUSDisable   = "asus-disable"
+	CommandNetmonEnable  = "netmon-enable"
+	CommandNetmonDisable = "netmon-disable"
 )
 
 // HelperExecPrefix is the machine-readable execution prefix emitted by the
@@ -124,6 +127,8 @@ func SupportedCommands() []string {
 		CommandDockerUpdate,
 		CommandASUSEnable,
 		CommandASUSDisable,
+		CommandNetmonEnable,
+		CommandNetmonDisable,
 	}
 }
 
@@ -147,6 +152,8 @@ func SupportedCommands() []string {
 //	docker-update [--dry-run]
 //	asus-enable [--dry-run]
 //	asus-disable [--dry-run]
+//	netmon-enable [--dry-run]
+//	netmon-disable [--dry-run]
 //
 // Everything else — extra arguments, a misplaced flag, an unknown channel
 // word, an unknown command — is rejected.
@@ -217,7 +224,8 @@ func ParseInvocation(args []string) (Invocation, error) {
 	case CommandDXEnable, CommandDXDisable, CommandRestart, CommandRollback,
 		CommandAutoEnable, CommandAutoDisable, CommandFactoryReset, CommandUnpin,
 		CommandKVMEnable, CommandDockerEnable, CommandDockerDisable, CommandDockerUpdate,
-		CommandASUSEnable, CommandASUSDisable:
+		CommandASUSEnable, CommandASUSDisable,
+		CommandNetmonEnable, CommandNetmonDisable:
 		if len(args) > 2 || (len(args) == 2 && args[1] != "--dry-run") {
 			return Invocation{}, fmt.Errorf("usage: chairlift-helper %s [--dry-run]", args[0])
 		}
@@ -585,6 +593,19 @@ func DockerArgs(command string) ([]string, bool) {
 		return []string{"enable", "--now", "docker.socket", "docker.service"}, true
 	case CommandDockerDisable:
 		return []string{"disable", "--now", "docker.socket", "docker.service"}, true
+	default:
+		return nil, false
+	}
+}
+
+// NetmonArgs returns the systemctl argv for the two network monitoring
+// commands. The unit is fixed; none arrives in argv.
+func NetmonArgs(command string) ([]string, bool) {
+	switch command {
+	case CommandNetmonEnable:
+		return []string{"enable", "--now", netmon.Unit}, true
+	case CommandNetmonDisable:
+		return []string{"disable", "--now", netmon.Unit}, true
 	default:
 		return nil, false
 	}

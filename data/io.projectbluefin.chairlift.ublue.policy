@@ -225,4 +225,29 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">asus-disable</annotate>
   </action>
 
+
+  <action id="io.projectbluefin.chairlift.ublue.netmon-enable">
+    <description>Allow network monitoring for all users</description>
+    <message>Authentication is required to let every user monitor network traffic by program</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/chairlift-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">netmon-enable</annotate>
+  </action>
+
+  <action id="io.projectbluefin.chairlift.ublue.netmon-disable">
+    <description>Stop network monitoring for all users</description>
+    <message>Authentication is required to turn off network monitoring by program</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/chairlift-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">netmon-disable</annotate>
+  </action>
+
 </policyconfig>

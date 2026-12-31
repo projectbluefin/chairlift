@@ -406,6 +406,9 @@ func defaultConfig() *Config {
 			// Compass, TunaOS's launcher, installed system-wide from the
 			// FlatPark remote the image ships; floored on Flatpak.
 			"compass_group": GroupConfig{Enabled: true},
+			// Per-program network monitoring; hidden unless the image
+			// ships the unit that provides it.
+			"monitoring_group": GroupConfig{Enabled: true},
 		},
 		// Hardware enablement for supported OEM machines (ASUS laptops and
 		// Framework systems); the capability floor hides this page elsewhere.
