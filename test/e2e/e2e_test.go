@@ -254,6 +254,7 @@ func TestInstalledBundleAndHelperBoundary(t *testing.T) {
 		// PKEXEC_UID is absent outside a pkexec session, so a direct
 		// invocation cannot resolve a user to modify.
 		{name: "ublue dx enable outside pkexec", helper: "chairlift-helper", args: []string{"dx-enable"}, wantStderr: "PKEXEC_UID is not set"},
+		{name: "network monitoring refuses unit", helper: "chairlift-helper", args: []string{"netmon-enable", "sshd.service"}, wantStderr: "usage: chairlift-helper netmon-enable"},
 		{name: "KVM refuses account", helper: "chairlift-helper", args: []string{"kvm-enable", "root"}, wantStderr: "usage: chairlift-helper kvm-enable"},
 		{name: "KVM refuses group", helper: "chairlift-helper", args: []string{"kvm-enable", "wheel"}, wantStderr: "usage: chairlift-helper kvm-enable"},
 		{name: "KVM outside pkexec", helper: "chairlift-helper", args: []string{"kvm-enable"}, wantStderr: "PKEXEC_UID is not set"},

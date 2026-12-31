@@ -195,6 +195,8 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 		ubluehelper.CommandDockerUpdate,
 		ubluehelper.CommandASUSEnable,
 		ubluehelper.CommandASUSDisable,
+		ubluehelper.CommandNetmonEnable,
+		ubluehelper.CommandNetmonDisable,
 	}
 	if !reflect.DeepEqual(ublueCommands, expectedUblueCommands) {
 		t.Fatalf("ubluehelper.SupportedCommands() = %v, want %v", ublueCommands, expectedUblueCommands)
@@ -327,6 +329,20 @@ func TestPolkitPoliciesMatchPrivilegedHelpers(t *testing.T) {
 			Message:     "Authentication is required to disable ASUS laptop control services",
 			Path:        ublue.HelperPath,
 			Argv1:       ubluehelper.CommandASUSDisable,
+		},
+		{
+			ID:          "io.projectbluefin.chairlift.ublue.netmon-enable",
+			Description: "Allow network monitoring for all users",
+			Message:     "Authentication is required to let every user monitor network traffic by program",
+			Path:        ublue.HelperPath,
+			Argv1:       ubluehelper.CommandNetmonEnable,
+		},
+		{
+			ID:          "io.projectbluefin.chairlift.ublue.netmon-disable",
+			Description: "Stop network monitoring for all users",
+			Message:     "Authentication is required to turn off network monitoring by program",
+			Path:        ublue.HelperPath,
+			Argv1:       ubluehelper.CommandNetmonDisable,
 		},
 	})
 

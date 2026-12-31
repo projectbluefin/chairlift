@@ -89,6 +89,8 @@ func main() {
 		runDocker(ctx, invocation)
 	case ubluehelper.CommandASUSEnable, ubluehelper.CommandASUSDisable:
 		runASUS(ctx, invocation)
+	case ubluehelper.CommandNetmonEnable, ubluehelper.CommandNetmonDisable:
+		runNetmon(ctx, invocation)
 	default:
 		// Unreachable: ParseInvocation accepts only the commands above. The
 		// arm exists so a command added to the parser without a dispatch arm
@@ -373,6 +375,21 @@ func runDocker(ctx context.Context, invocation ubluehelper.Invocation) {
 	}
 	if err := run(ctx, "systemctl", args...); err != nil {
 		fatal(fmt.Sprintf("changing Docker daemon: %v", err))
+	}
+}
+
+// runNetmon enables or disables the image's network monitoring unit.
+func runNetmon(ctx context.Context, invocation ubluehelper.Invocation) {
+	args, ok := ubluehelper.NetmonArgs(invocation.Command)
+	if !ok {
+		fatal("unsupported network monitoring command")
+	}
+	if invocation.DryRun {
+		fmt.Printf("[DRY-RUN] would execute: systemctl %v\n", args)
+		return
+	}
+	if err := run(ctx, "systemctl", args...); err != nil {
+		fatal(fmt.Sprintf("changing network monitoring: %v", err))
 	}
 }
 

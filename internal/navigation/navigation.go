@@ -181,6 +181,7 @@ var routes = []Item{
 			"gaming_group",
 			"printers_group",
 			"compass_group",
+			"monitoring_group",
 		),
 	},
 	{

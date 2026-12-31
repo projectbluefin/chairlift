@@ -84,6 +84,8 @@ var privilegedExecSites = []privilegedExecSite{
 //
 // The comment on each entry is the command word that makes it unprivileged.
 var unprivilegedExecSites = []execSite{
+	{File: "internal/anticheat/anticheat.go", Func: "Run"},                       // the image's read-only Secure Boot report
+	{File: "internal/netmon/netmon.go", Func: "Enabled"},                         // systemctl is-enabled (query)
 	{File: "internal/aistack/aistack.go", Func: "execCommand"},                   // systemctl --user / llmman / dbus-update-activation-environment
 	{File: "internal/avatar/applier.go", Func: "runBusctl"},                      // busctl (unprivileged AccountsService call)
 	{File: "internal/autoupdate/autoupdate.go", Func: "systemctlOutput"},         // systemctl (query)

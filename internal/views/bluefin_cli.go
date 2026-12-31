@@ -46,6 +46,7 @@ func (uh *UserHome) buildBluefinCLIGroup(page *adw.PreferencesPage) {
 	items := bluefincli.Items()
 	addContentsRows(cli.row, items, len(items))
 	group.Add(&cli.row.Widget)
+	uh.addGreetingRow(group)
 	page.Add(group)
 	uh.bluefinCLI = cli
 	go func() {

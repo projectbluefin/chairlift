@@ -366,6 +366,18 @@ func EnableKVMAccess(ctx context.Context) error {
 	return err
 }
 
+// SetNetworkMonitoring turns per-process network monitoring on or off.
+func SetNetworkMonitoring(ctx context.Context, enabled bool) error {
+	command := ubluehelper.CommandNetmonDisable
+	if enabled {
+		command = ubluehelper.CommandNetmonEnable
+	}
+	ctx, cancel := context.WithTimeout(ctx, ubluehelper.DefaultTimeout+AuthenticationAllowance)
+	defer cancel()
+	_, _, err := runHelper(ctx, pkexecCommand, command)
+	return err
+}
+
 // SetASUSService controls only the image-authorized ASUS laptop system services.
 // No executable path or service name crosses the privilege boundary.
 func SetASUSService(ctx context.Context, enabled bool) error {

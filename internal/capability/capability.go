@@ -282,6 +282,7 @@ var prerequisites = []Prerequisite{
 	{Page: "features_page", Group: "gaming_group", AnyOf: []Capability{ImageDescriptor}},
 	{Page: "features_page", Group: "printers_group", AnyOf: []Capability{Podman}},
 	{Page: "features_page", Group: "compass_group", AnyOf: []Capability{Flatpak}},
+	{Page: "features_page", Group: "monitoring_group"},
 
 	// Hardware.
 	{Page: "hardware_page", Group: "oem_hardware_group"},
