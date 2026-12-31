@@ -376,7 +376,7 @@ Greeting** turns it off for your account. On images with a Secure Boot tool,
 **Anti-Cheat Readiness** under **Gaming** reports what online games need.
 **Optional Features** is the distribution's own feature manager; it is hidden
 where the distribution ships none. When a computer offers none of these —
-no Developer Mode, no Game Mode, no Printers, no Compass, no optional features — the page
+no Developer Mode, no Game Mode, no Printers, no Compass, no Network Use by App, no optional features — the page
 says **No Extra Features** rather than showing an empty screen.
 
 Agent Mode and Troubleshooting have their own **Agents** page.

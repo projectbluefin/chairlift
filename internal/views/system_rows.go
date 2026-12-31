@@ -12,6 +12,7 @@ import (
 	"github.com/projectbluefin/chairlift/internal/dryrun"
 	"github.com/projectbluefin/chairlift/internal/greeting"
 	"github.com/projectbluefin/chairlift/internal/netmon"
+	"github.com/projectbluefin/chairlift/internal/pkexec"
 	"github.com/projectbluefin/chairlift/internal/ublue"
 	"github.com/projectbluefin/chairlift/internal/ubluehelper"
 )
@@ -68,7 +69,7 @@ func (uh *UserHome) buildMonitoringGroup(page *adw.PreferencesPage) bool {
 	group.SetTitle("Monitoring")
 	row := adw.NewActionRow()
 	row.SetTitle("Network Use by App")
-	row.SetSubtitle("Lets every user on this computer watch network traffic. Reopen Mission Center after changing it.")
+	row.SetSubtitle("Lets every user on this computer watch network traffic. Close Mission Center before changing it.")
 
 	busy := false
 	var toggle *guardedSwitch
@@ -87,7 +88,7 @@ func (uh *UserHome) buildMonitoringGroup(page *adw.PreferencesPage) bool {
 				switch {
 				case err != nil:
 					toggle.set(!want)
-					uh.toastAdder.ShowErrorToast("Couldn't change network monitoring")
+					uh.toastAdder.ShowErrorToast(pkexec.UserMessage(err, "Couldn't change network monitoring. Try again."))
 					log.Printf("views: changing network monitoring: %v", err)
 				case dryrun.Enabled():
 					toggle.set(!want)
