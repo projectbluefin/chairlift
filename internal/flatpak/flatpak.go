@@ -1025,30 +1025,3 @@ func UninstallUnused() (string, error) {
 
 	return out.String(), errors.Join(errs...)
 }
-
-// RemoveAllUser uninstalls every user-scope Flatpak application. It is
-// Powerwash's Flatpak step (internal/powerwash) — the entire point is
-// removing everything, so it takes no application ID, unlike Uninstall.
-func RemoveAllUser() error {
-	_, err := runFlatpakCommand("uninstall", "--user", "--all", "-y")
-	return err
-}
-
-// HasUserRefs reports whether the user installation holds any application or
-// runtime — exactly what RemoveAllUser would uninstall. It is read-only.
-// Powerwash consults it first because `flatpak uninstall --user --all -y`
-// exits 0 with nothing to remove, which on its own reads as a removal.
-func HasUserRefs() (bool, error) {
-	apps, err := ListUserApplications()
-	if err != nil {
-		return false, err
-	}
-	if len(apps) > 0 {
-		return true, nil
-	}
-	runtimes, err := ListUserRuntimes()
-	if err != nil {
-		return false, err
-	}
-	return len(runtimes) > 0, nil
-}
