@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -44,10 +45,11 @@ func TestSplitReference(t *testing.T) {
 	}
 }
 
-// fakeRegistry serves the shape GHCR actually serves, including the 404 on
-// the referrers API that makes the fallback tag load-bearing.
+// fakeRegistry can require a Gitea-style bearer token and can return a
+// GHCR-style 404 from the referrers API.
 type fakeRegistry struct {
 	referrersStatus int
+	challenge       bool
 	requested       []string
 	sbom            []byte
 	// served substitutes different bytes at the blob endpoint while the
@@ -77,15 +79,26 @@ func (f *fakeRegistry) handler(t *testing.T) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.requested = append(f.requested, r.URL.Path)
 
-		switch r.URL.Path {
-		case "/token":
-			writeJSON(w, map[string]string{"token": "test-token"})
-
-		case "/v2/org/image/manifests/stable":
-			if r.Header.Get("Authorization") != "Bearer test-token" {
-				w.WriteHeader(http.StatusUnauthorized)
+		const tokenPath = "/v2/token"
+		if r.URL.Path == tokenPath {
+			if r.Method != http.MethodGet ||
+				r.URL.Query().Get("scope") != "repository:org/image:pull" ||
+				r.URL.Query().Get("service") != "container_registry" {
+				t.Errorf("unexpected token request: %s %s", r.Method, r.URL)
+				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
+			writeJSON(w, map[string]string{"access_token": "test-token"})
+			return
+		}
+		if f.challenge && r.Header.Get("Authorization") != "Bearer test-token" {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="https://`+r.Host+tokenPath+`",service="container_registry"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		switch r.URL.Path {
+		case "/v2/org/image/manifests/stable":
 			w.Header().Set("Docker-Content-Digest", imageDigest)
 			w.WriteHeader(http.StatusOK)
 
@@ -125,7 +138,7 @@ func (f *fakeRegistry) handler(t *testing.T) http.Handler {
 	})
 }
 
-func fetchFromFake(t *testing.T, fake *fakeRegistry) ([]byte, error) {
+func fetchFromFake(t *testing.T, fake *fakeRegistry, reference string) ([]byte, error) {
 	t.Helper()
 
 	data, err := os.ReadFile(filepath.Join("testdata", "booted-syft.json"))
@@ -141,13 +154,13 @@ func fetchFromFake(t *testing.T, fake *fakeRegistry) ([]byte, error) {
 	// The fake serves TLS on a loopback address, so the reference names it
 	// as the registry and every request stays on this machine.
 	host := strings.TrimPrefix(server.URL, "https://")
-	return client.Fetch(context.Background(), host+"/org/image:stable")
+	return client.Fetch(context.Background(), host+"/org/image"+reference)
 }
 
 func TestFetchUsesTheReferrersAPIWhenItWorks(t *testing.T) {
 	fake := &fakeRegistry{referrersStatus: http.StatusOK}
 
-	data, err := fetchFromFake(t, fake)
+	data, err := fetchFromFake(t, fake, ":stable")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -168,7 +181,7 @@ func TestFetchUsesTheReferrersAPIWhenItWorks(t *testing.T) {
 func TestFetchFallsBackToTheTagSchemeWhenReferrersIs404(t *testing.T) {
 	fake := &fakeRegistry{referrersStatus: http.StatusNotFound}
 
-	data, err := fetchFromFake(t, fake)
+	data, err := fetchFromFake(t, fake, ":stable")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -203,10 +216,6 @@ func TestFetchReportsAnImageWithNoSBOM(t *testing.T) {
 	// A registry where neither discovery path finds the artifact.
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/token":
-			if _, err := w.Write([]byte(`{"token":"t"}`)); err != nil {
-				t.Error(err)
-			}
 		case "/v2/org/image/manifests/stable":
 			w.Header().Set("Docker-Content-Digest", "sha256:aaaa")
 		default:
@@ -227,11 +236,39 @@ func TestFetchRejectsABlobThatDoesNotMatchItsDigest(t *testing.T) {
 		referrersStatus: http.StatusOK,
 		served:          []byte(`{"spdxVersion":"SPDX-2.3","name":"tampered"}`),
 	}
-	_, err := fetchFromFake(t, fake)
+	_, err := fetchFromFake(t, fake, ":stable")
 	if err == nil {
 		t.Fatal("Fetch accepted a blob that does not hash to the digest it was fetched by")
 	}
 	if !strings.Contains(err.Error(), "does not match its digest") {
 		t.Fatalf("Fetch failed for the wrong reason: %v", err)
+	}
+}
+
+func TestFetchUsesTheAdvertisedTokenEndpoint(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		reference string
+		firstPath string
+	}{
+		{"tag", ":stable", "/v2/org/image/manifests/stable"},
+		{"digest", "@sha256:aaaa", "/v2/org/image/referrers/sha256:aaaa"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := &fakeRegistry{referrersStatus: http.StatusOK, challenge: true}
+			data, err := fetchFromFake(t, fake, test.reference)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(data, fake.sbom) {
+				t.Fatal("Fetch returned different SBOM bytes")
+			}
+			if len(fake.requested) < 3 || !slices.Equal(fake.requested[:3], []string{test.firstPath, "/v2/token", test.firstPath}) {
+				t.Fatalf("unexpected challenge sequence: %v", fake.requested)
+			}
+			if slices.Contains(fake.requested[3:], "/v2/token") {
+				t.Fatalf("Fetch did not reuse the token: %v", fake.requested)
+			}
+		})
 	}
 }
