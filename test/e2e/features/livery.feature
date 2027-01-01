@@ -245,12 +245,12 @@ Feature: Livery
     Then the Livery chooser is closed
 
   @stub.livery-tools @stub.livery-dock-on
-  Scenario: A search that matches nothing offers nothing to pick
+  Scenario: The Files Icon chooser does not offer OpenChoreo
     Given ChairLift is running
     When I open the "Livery" page
     And I activate the "Project" row in the Livery "Files Icon" section
     Then the Livery chooser titled "Choose a Project" is shown
-    When I search the Livery chooser for "zzqxnothing"
+    When I search the Livery chooser for "OpenChoreo"
     Then the Livery chooser offers only "No Matching Project"
     And the Livery chooser says "No project matches"
     When I pick "No Matching Project" in the Livery chooser

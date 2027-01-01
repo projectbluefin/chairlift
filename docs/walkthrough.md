@@ -486,7 +486,7 @@ like the other symbolic choices.
 
 **Files Icon** sets the Files application on GNOME or Dolphin on KDE Plasma to
 the project you actually work on. Every CNCF project that publishes artwork
-is in the list — 214 of them, Kubernetes through bootc — so the picker searches
+is in the list — 213 of them, Kubernetes through bootc — so the picker searches
 rather than scrolls, and each one arrives as the project's own color icon
 straight from
 [cncf/artwork](https://github.com/cncf/artwork).

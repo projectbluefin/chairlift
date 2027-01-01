@@ -149,7 +149,6 @@ open-cluster-management	Open Cluster Management	projects/open-cluster-management
 open-policy-agent	Open Policy Agent	projects/open-policy-agent/icon/color/opa-icon-color.svg
 open-workflow-specification	Open Workflow Specification	projects/open-workflow-specification/icon/color/open-workflow-specification-icon-color.svg
 openGemini	openGemini	projects/openGemini/icon/color/openGemini_icon_color.svg
-openchoreo	OpenChoreo	projects/openchoreo/icon/color/openchoreo-icon-color.svg
 opencost	OpenCost	projects/opencost/icon/color/Opencost_Icon_Color.svg
 openebs	OpenEBS	projects/openebs/icon/color/openebs-icon-color.svg
 openfga	OpenFGA	projects/openfga/icon/color/openfga-icon-color.svg
