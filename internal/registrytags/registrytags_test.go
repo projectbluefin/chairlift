@@ -126,6 +126,7 @@ func (f *fakeRegistry) handler(t *testing.T) http.Handler {
 		}
 
 		if r.Header.Get("Authorization") != "Bearer test-token" {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="https://`+r.Host+`/token",service="`+r.Host+`"`)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -249,11 +250,11 @@ func TestTagsFollowsEveryPageTheRegistryOffers(t *testing.T) {
 		}
 	}
 
-	// Three pages of two, two and one, plus one token request. A client that
+	// Three pages of two, two and one, plus the initial challenge. A client that
 	// ignored the Link header would stop after the first page and a client
 	// that rebuilt `last` from what it had seen would re-read page one.
-	if listings := fake.count("/v2/org/image/tags/list"); listings != 3 {
-		t.Errorf("client made %d tag-list requests, want 3 (one per page): %v", listings, fake.seen())
+	if listings := fake.count("/v2/org/image/tags/list"); listings != 4 {
+		t.Errorf("client made %d tag-list requests, want 4 (one challenge and one per page): %v", listings, fake.seen())
 	}
 }
 

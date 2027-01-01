@@ -23,7 +23,6 @@
 package registrytags
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -193,11 +192,7 @@ func (c *Client) Tags(ctx context.Context, ref string) ([]string, error) {
 		return nil, err
 	}
 
-	token, err := c.token(ctx, host, path)
-	if err != nil {
-		return nil, err
-	}
-
+	var token string
 	endpoint := fmt.Sprintf("https://%s/v2/%s/tags/list", host, path)
 	var tags []string
 	for page := 0; ; page++ {
@@ -205,7 +200,7 @@ func (c *Client) Tags(ctx context.Context, ref string) ([]string, error) {
 			return nil, fmt.Errorf("listing %s: registry paginated past %d pages", ref, maxPages)
 		}
 
-		body, header, err := c.get(ctx, endpoint, token)
+		body, header, err := c.get(ctx, endpoint, path, &token)
 		if err != nil {
 			return nil, fmt.Errorf("listing %s: %w", ref, err)
 		}
@@ -289,20 +284,14 @@ func (c *Client) Manifest(ctx context.Context, ref, reference string) (Tag, erro
 		return Tag{}, fmt.Errorf("reference %q is not a usable tag or manifest digest", reference)
 	}
 
-	token, err := c.token(ctx, host, path)
-	if err != nil {
-		return Tag{}, err
-	}
-
 	endpoint := fmt.Sprintf("https://%s/v2/%s/manifests/%s", host, path, reference)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return Tag{}, err
 	}
 	request.Header.Set("Accept", manifestAccept)
-	setToken(request, token)
-
-	response, err := c.httpClient().Do(request)
+	var token string
+	response, err := c.pull(request, path, &token)
 	if err != nil {
 		return Tag{}, fmt.Errorf("resolving %s: %w", reference, err)
 	}
@@ -380,46 +369,13 @@ func (c *Client) Manifest(ctx context.Context, ref, reference string) (Tag, erro
 	return resolved, nil
 }
 
-// token obtains an anonymous pull token. A registry that needs no token
-// returns an empty string rather than an error, so the caller's requests go
-// out unauthenticated.
-func (c *Client) token(ctx context.Context, host, path string) (string, error) {
-	endpoint := fmt.Sprintf("https://%s/token?service=%s&scope=%s",
-		host, url.QueryEscape(host), url.QueryEscape("repository:"+path+":pull"))
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return "", err
-	}
-	response, err := c.httpClient().Do(request)
-	if err != nil {
-		return "", fmt.Errorf("requesting a pull token from %s: %w", host, err)
-	}
-	defer func() { _ = response.Body.Close() }()
-
-	if response.StatusCode != http.StatusOK {
-		return "", nil
-	}
-
-	var body struct {
-		Token       string `json:"token"`
-		AccessToken string `json:"access_token"`
-	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&body); err != nil {
-		return "", nil
-	}
-	return cmp.Or(body.Token, body.AccessToken), nil
-}
-
 // get performs one authenticated GET and returns the body and headers.
-func (c *Client) get(ctx context.Context, endpoint, token string) ([]byte, http.Header, error) {
+func (c *Client) get(ctx context.Context, endpoint, path string, token *string) ([]byte, http.Header, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, nil, err
 	}
-	setToken(request, token)
-
-	response, err := c.httpClient().Do(request)
+	response, err := c.pull(request, path, token)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -433,11 +389,4 @@ func (c *Client) get(ctx context.Context, endpoint, token string) ([]byte, http.
 		return nil, nil, err
 	}
 	return body, response.Header, nil
-}
-
-// setToken attaches a bearer token when one was issued.
-func setToken(request *http.Request, token string) {
-	if token != "" {
-		request.Header.Set("Authorization", "Bearer "+token)
-	}
 }
