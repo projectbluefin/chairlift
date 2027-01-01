@@ -12,7 +12,7 @@ import (
 // `id<TAB>name<TAB>path`.
 //
 // Both the name and the path are stored rather than derived, because deriving
-// either is wrong often enough to matter. Thirty of the 214 icon paths do not
+// either is wrong often enough to matter. Thirty of the 213 icon paths do not
 // follow `<id>-icon-color.svg` — cilium ships `cilium_icon-color.svg`,
 // kubeflow-notebooks a bare `icon-color.svg`, kmesh uppercase — so a derived
 // filename 404s on exactly those. And title-casing the directory name gives
@@ -20,7 +20,7 @@ import (
 // example pages carry the real names, and those are what is recorded here.
 //
 // The manifest is a few kilobytes of text, so it is embedded; the artwork
-// itself is fetched on demand, because 214 color SVGs is megabytes nobody
+// itself is fetched on demand, because 213 color SVGs is megabytes nobody
 // needs until they pick one.
 //
 //go:embed assets/cncf-projects.txt
@@ -72,7 +72,7 @@ func loadCNCF() {
 }
 
 // cncfDisplayName is the fallback label for a project the artwork repository's
-// example pages do not name — two of the 214 at the time of writing.
+// example pages do not name — two of the 213 at the time of writing.
 //
 // It is a presentation convenience, not a brand database: "bank-vaults"
 // becomes "Bank Vaults". Anything it gets wrong is still findable, because

@@ -27,6 +27,12 @@ func TestCNCFCatalogLoads(t *testing.T) {
 	}
 }
 
+func TestSearchCNCFExcludesOpenChoreo(t *testing.T) {
+	if results := SearchCNCF("OpenChoreo", 10); len(results) != 0 {
+		t.Errorf("SearchCNCF(OpenChoreo) = %v, want no results", results)
+	}
+}
+
 // TestCNCFPathsAreNotDerivedFromIDs is the regression test for the 30
 // projects whose artwork filename does not follow <id>-icon-color.svg.
 // Deriving the name instead of storing it would 404 on exactly those.
