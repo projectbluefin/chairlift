@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -230,8 +231,9 @@ func TestRotateRetriesDockFetchWhileNetworkIsDown(t *testing.T) {
 	}
 }
 
-// TestRotateDoesNotRetryAPermanentFailure keeps the retry from turning a
-// withdrawn mark into minutes of pointless waiting at every login.
+// TestRotateDoesNotRetryAPermanentFailure keeps the retry from turning
+// withdrawn marks into minutes of pointless waiting at every login: each is
+// asked for once, and the pass gives up after maxMissingMarks of them.
 func TestRotateDoesNotRetryAPermanentFailure(t *testing.T) {
 	original := Fetch
 	t.Cleanup(func() { Fetch = original })
@@ -252,8 +254,103 @@ func TestRotateDoesNotRetryAPermanentFailure(t *testing.T) {
 	if err := Rotate(context.Background()); err == nil {
 		t.Fatal("Rotate reported success for a mark the artwork repository does not publish")
 	}
+	if attempts != maxMissingMarks {
+		t.Errorf("made %d fetches, want one for each of %d marks", attempts, maxMissingMarks)
+	}
+}
+
+// TestRotateRetriesDockFetchThatTimedOut covers a network that is up but not
+// answering yet: the fetch ends at its own deadline while the pass still has
+// time left.
+func TestRotateRetriesDockFetchThatTimedOut(t *testing.T) {
+	original := Fetch
+	t.Cleanup(func() { Fetch = original })
+	var attempts int
+	Fetch = func(_ context.Context, _ string) ([]byte, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, fmt.Errorf("livery: reaching cncf/artwork: %w",
+				&url.Error{Op: "Get", URL: cncfArtworkRaw, Err: context.DeadlineExceeded})
+		}
+		return []byte(`<svg viewBox="0 0 24 24"><path d="M1 1h2v2H1z"/></svg>`), nil
+	}
+
+	originalDelays := rotateRetryDelays
+	rotateRetryDelays = []time.Duration{time.Millisecond}
+	t.Cleanup(func() { rotateRetryDelays = originalDelays })
+
+	f := rotateState(t, map[string]string{
+		KeyDockEnabled: "true", KeyDockRotate: "true", KeyDockID: "'" + DefaultCNCFID + "'",
+	})
+
+	if err := Rotate(context.Background()); err != nil {
+		t.Fatalf("Rotate: %v", err)
+	}
+	if attempts != 2 {
+		t.Errorf("made %d fetches, want a retry after the timeout", attempts)
+	}
+	if want := setCall(KeyDockID, NextCNCFID(DefaultCNCFID)); !f.sawPrefix(want) {
+		t.Errorf("dock selection was not advanced after the retry; wanted %q in %v", want, f.calls)
+	}
+}
+
+// TestRotateStopsRetryingWhenThePassExpires keeps the retry bounded by the
+// pass: once its own context is done, a timeout is final.
+func TestRotateStopsRetryingWhenThePassExpires(t *testing.T) {
+	original := Fetch
+	t.Cleanup(func() { Fetch = original })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var attempts int
+	Fetch = func(_ context.Context, _ string) ([]byte, error) {
+		attempts++
+		cancel()
+		return nil, context.DeadlineExceeded
+	}
+
+	originalDelays := rotateRetryDelays
+	rotateRetryDelays = []time.Duration{0, 0, 0}
+	t.Cleanup(func() { rotateRetryDelays = originalDelays })
+
+	rotateState(t, map[string]string{
+		KeyDockEnabled: "true", KeyDockRotate: "true", KeyDockID: "'" + DefaultCNCFID + "'",
+	})
+
+	if err := Rotate(ctx); err == nil {
+		t.Fatal("Rotate reported success after its context ended")
+	}
 	if attempts != 1 {
-		t.Errorf("a permanent failure was retried %d times", attempts)
+		t.Errorf("made %d fetches after the pass ended, want 1", attempts)
+	}
+}
+
+// TestRotateStepsOverAMarkThatIsNoLongerPublished asserts one withdrawn mark
+// does not end dock rotation: the selection lands on the entry after it.
+func TestRotateStepsOverAMarkThatIsNoLongerPublished(t *testing.T) {
+	missing := NextCNCFID(DefaultCNCFID)
+	project, ok := LookupCNCF(missing)
+	if !ok {
+		t.Fatalf("catalog has no %q", missing)
+	}
+
+	original := Fetch
+	t.Cleanup(func() { Fetch = original })
+	Fetch = func(_ context.Context, address string) ([]byte, error) {
+		if address == cncfArtworkRaw+project.path {
+			return nil, ErrIconNotFound
+		}
+		return []byte(`<svg viewBox="0 0 24 24"><path d="M1 1h2v2H1z"/></svg>`), nil
+	}
+
+	f := rotateState(t, map[string]string{
+		KeyDockEnabled: "true", KeyDockRotate: "true", KeyDockID: "'" + DefaultCNCFID + "'",
+	})
+
+	if err := Rotate(context.Background()); err != nil {
+		t.Fatalf("Rotate: %v", err)
+	}
+	if want := setCall(KeyDockID, NextCNCFID(missing)); !f.sawPrefix(want) {
+		t.Errorf("dock selection did not step over %s; wanted %q in %v", missing, want, f.calls)
 	}
 }
 

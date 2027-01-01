@@ -439,8 +439,8 @@ func Rotate(ctx context.Context) error {
 		}
 	}
 	if rotatedDock {
-		next := NextCNCFID(state.DockID)
-		if err := applyRotation(ctx, Dock, Source{Kind: FromCNCF, Value: next}); err != nil {
+		next, err := applyNextDockMark(ctx, state.DockID)
+		if err != nil {
 			failures = append(failures, err.Error())
 		} else if err := SetString(ctx, KeyDockID, next); err != nil {
 			failures = append(failures, err.Error())
@@ -472,6 +472,32 @@ func Rotate(ctx context.Context) error {
 	return nil
 }
 
+// maxMissingMarks bounds how many unpublished marks one pass steps over, so a
+// reorganized artwork repository costs a login a few requests, not one per
+// catalog entry.
+const maxMissingMarks = 5
+
+// applyNextDockMark applies the first mark after current that the artwork
+// repository still publishes, and returns its id.
+//
+// The catalog is embedded while the artwork is fetched, so an entry can
+// outlive its file. The selection advances only on success, so stopping at
+// such an entry would make every later login ask for the same missing mark
+// and the dock would never rotate again.
+func applyNextDockMark(ctx context.Context, current string) (string, error) {
+	next := current
+	var err error
+	for range maxMissingMarks {
+		next = NextCNCFID(next)
+		err = applyRotation(ctx, Dock, Source{Kind: FromCNCF, Value: next})
+		if !errors.Is(err, ErrIconNotFound) {
+			return next, err
+		}
+		log.Printf("livery: skipping dock mark %s: the artwork repository does not publish it", next)
+	}
+	return next, err
+}
+
 // rotateRetryDelays spaces the retries of a rotation step that needs the
 // network. The unit runs at login, and on a host whose connectivity arrives
 // after the graphical session does — Wi-Fi associating, a VPN coming up — the
@@ -488,7 +514,7 @@ var rotateRetryDelays = []time.Duration{2 * time.Second, 5 * time.Second, 15 * t
 func applyRotation(ctx context.Context, surface Surface, src Source) error {
 	err := Apply(ctx, surface, src)
 	for _, delay := range rotateRetryDelays {
-		if err == nil || !retryableRotationError(err) {
+		if err == nil || ctx.Err() != nil || !retryableRotationError(err) {
 			break
 		}
 		select {
@@ -502,10 +528,14 @@ func applyRotation(ctx context.Context, surface Surface, src Source) error {
 }
 
 // retryableRotationError reports whether waiting could plausibly change the
-// answer. A mark the artwork repository does not publish, an expired context,
+// answer. A mark the artwork repository does not publish, a canceled context,
 // or anything else non-network is a permanent answer and is not retried.
+//
+// context.DeadlineExceeded is retryable: each fetch has its own deadline
+// (fetchTimeout), and a network that is up but not answering yet ends there.
+// applyRotation checks the pass's own context separately.
 func retryableRotationError(err error) bool {
-	if errors.Is(err, ErrIconNotFound) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, ErrIconNotFound) || errors.Is(err, context.Canceled) {
 		return false
 	}
 	var netErr net.Error
