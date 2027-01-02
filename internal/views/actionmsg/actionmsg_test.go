@@ -518,12 +518,14 @@ func TestFeatureToggle(t *testing.T) {
 			wantContains: []string{"docker", "turned on", "restart"},
 		},
 		{
-			name:         "live disable confirms the switch",
-			dryRun:       false,
-			enable:       false,
-			featName:     "docker",
-			wantConfirm:  true,
-			wantContains: []string{"docker", "turned off", "restart"},
+			name:        "live disable confirms the switch",
+			dryRun:      false,
+			enable:      false,
+			featName:    "docker",
+			wantConfirm: true,
+			// Disabling removes the feature's own extension links, so the
+			// toast must not ask for an update first.
+			wantToast: "docker turned off. It stops loading after a restart.",
 		},
 		{
 			name:         "dry-run enable previews without confirming the switch",

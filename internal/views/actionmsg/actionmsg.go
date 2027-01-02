@@ -314,7 +314,7 @@ func FeatureToggle(dryRun bool, enable bool, name string) FeatureToggleDecision 
 	}
 	return FeatureToggleDecision{
 		Confirm: true,
-		Toast:   fmt.Sprintf("%s turned off. Update, then restart to finish.", name),
+		Toast:   fmt.Sprintf("%s turned off. It stops loading after a restart.", name),
 	}
 }
 
