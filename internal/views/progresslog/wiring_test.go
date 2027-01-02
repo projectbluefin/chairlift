@@ -117,6 +117,34 @@ func TestStagingTitlesAreNotPangoMarkup(t *testing.T) {
 	}
 }
 
+// TestFeatureRowsAreNotPangoMarkup covers the optional features an image
+// describes in its own feature files. AdwActionRow parses titles as Pango
+// markup by default, so a description such as "Virtual machines & containers"
+// would render empty.
+func TestFeatureRowsAreNotPangoMarkup(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	path := filepath.Join(filepath.Dir(filename), "..", "features_page.go")
+	source, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+
+	_, row, found := strings.Cut(string(source), "presentation := pageview.Feature(feat.Name, feat.Description)")
+	if !found {
+		t.Fatal("features_page.go no longer builds feature rows from pageview.Feature: this check no longer covers anything")
+	}
+	beforeTitle, _, found := strings.Cut(row, "row.SetTitle(presentation.Title)")
+	if !found {
+		t.Fatal("features_page.go no longer sets the feature row title from the presentation: this check no longer covers anything")
+	}
+	if !strings.Contains(beforeTitle, "row.SetUseMarkup(false)") {
+		t.Error("features_page.go must call SetUseMarkup(false) before setting a feature row title: the description is parsed as Pango markup")
+	}
+}
+
 // TestErrorSubtitlesAreNotPangoMarkup is the CI-enforced half of the fix for
 // issue #437. internal/views cannot host a test binary (puregotk panics
 // resolving GTK and graphene at package init —
