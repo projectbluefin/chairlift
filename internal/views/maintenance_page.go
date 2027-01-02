@@ -179,6 +179,9 @@ func (uh *UserHome) buildConfiguredTasksGroup(page *adw.PreferencesPage) {
 
 	for _, action := range groupCfg.Actions {
 		row := adw.NewActionRow()
+		// The title comes from configuration and is not Pango markup: an "&"
+		// would otherwise fail to parse and render the title empty.
+		row.SetUseMarkup(false)
 		row.SetTitle(action.Title)
 		if action.Sudo {
 			row.SetSubtitle(cleanupview.ScriptsAdminSubtitle)
