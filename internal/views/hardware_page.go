@@ -144,7 +144,7 @@ func (uh *UserHome) buildASUSGroups(page *adw.PreferencesPage, info hardware.Inf
 
 func (uh *UserHome) buildFrameworkGroups(page *adw.PreferencesPage, info hardware.Info) {
 	toolsGroup := adw.NewPreferencesGroup()
-	toolsGroup.SetTitle("Framework Tools & Branding")
+	toolsGroup.SetTitle("Framework Tools &amp; Branding")
 
 	uh.hardwareFWToolSpinner = newActivitySpinner()
 	toolView := pageview.FrameworkToolRow(hardware.FrameworkState{}, uh.hardwareWizardMode, false)

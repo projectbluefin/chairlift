@@ -1,8 +1,11 @@
 package progresslog
 
 import (
+	"encoding/xml"
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -152,5 +155,79 @@ func TestErrorSubtitlesAreNotPangoMarkup(t *testing.T) {
 	// bootc reports, so it must render literally.
 	if !strings.Contains(text, "uh.bootcStageExpander.SetUseMarkup(false)") {
 		t.Error("updates_page.go renders the stage expander subtitle without SetUseMarkup(false): it is parsed as Pango markup (issue #437)")
+	}
+}
+
+var (
+	preferencesGroupVar  = regexp.MustCompile(`(\w+) := adw\.NewPreferencesGroup\(\)`)
+	literalGroupTextCall = regexp.MustCompile(`(\w+)\.Set(?:Title|Description)\("([^"]*)"\)`)
+)
+
+// TestLiteralGroupTextIsValidMarkup guards the headings written directly in
+// the views. AdwPreferencesGroup always parses its title and description as
+// Pango markup and, unlike a row, has no switch to turn that off, so a bare
+// "&" in a literal fails to parse and the heading renders empty.
+func TestLiteralGroupTextIsValidMarkup(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	paths, err := filepath.Glob(filepath.Join(filepath.Dir(filename), "..", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checked := 0
+	for _, path := range paths {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		text := string(source)
+		groups := map[string]bool{}
+		for _, match := range preferencesGroupVar.FindAllStringSubmatch(text, -1) {
+			groups[match[1]] = true
+		}
+		for _, match := range literalGroupTextCall.FindAllStringSubmatch(text, -1) {
+			if !groups[match[1]] {
+				continue
+			}
+			checked++
+			if err := parseMarkup(match[2]); err != nil {
+				t.Errorf("%s: group text %q is not valid markup, so it renders empty: %v", filepath.Base(path), match[2], err)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("found no literal group text in internal/views: this check no longer covers anything")
+	}
+}
+
+func parseMarkup(text string) error {
+	decoder := xml.NewDecoder(strings.NewReader("<markup>" + text + "</markup>"))
+	for {
+		if _, err := decoder.Token(); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return err
+		}
+	}
+}
+
+// TestConfiguredTaskTitlesAreNotPangoMarkup covers the maintenance tasks an
+// administrator names in config.yml. AdwActionRow parses titles as Pango
+// markup by default, so a title such as "Clean & tidy" would render empty.
+func TestConfiguredTaskTitlesAreNotPangoMarkup(t *testing.T) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller could not locate wiring_test.go")
+	}
+	path := filepath.Join(filepath.Dir(filename), "..", "maintenance_page.go")
+	source, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	if !strings.Contains(string(source), "row.SetUseMarkup(false)\n\t\trow.SetTitle(action.Title)") {
+		t.Error("maintenance_page.go must call SetUseMarkup(false) before setting a configured task title")
 	}
 }
