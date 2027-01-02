@@ -16,8 +16,8 @@ github.com/frostyard/snowkit v0.1.2 h1:g5xNZWLaBn6rr0ct2I5z4y9PaUFYHvRmIKMZxA4oB
 github.com/frostyard/snowkit v0.1.2/go.mod h1:Q4e3MMIOdvrawMSxIHy47Y2qjrvdH3HTk+bjlrLyZ28=
 github.com/frostyard/std v0.5.2 h1:UeMdQ9mCNNUSYkhPJsKr1NVEX57M00fxfG07oMUzDbs=
 github.com/frostyard/std v0.5.2/go.mod h1:guLFq76K5MfNQ2NVyjZ+vpVEXf0KDjWGAV7G27RDMTE=
-github.com/frostyard/updex/v2 v2.7.0 h1:SNAOGG4jDxHOiHkPGRKqttsH7Wn1RZPrBBYLFRxc/eM=
-github.com/frostyard/updex/v2 v2.7.0/go.mod h1:6aNvJ6v8YTnQCc4IUIpq4CQROSR0fZYVwkXo8gsl888=
+github.com/frostyard/updex/v2 v2.8.0 h1:K+xgHIkYJyZIKtel56nCXKXiqlg+x+a8OCARJ5B2WFc=
+github.com/frostyard/updex/v2 v2.8.0/go.mod h1:6aNvJ6v8YTnQCc4IUIpq4CQROSR0fZYVwkXo8gsl888=
 github.com/hashicorp/go-version v1.9.0 h1:CeOIz6k+LoN3qX9Z0tyQrPtiB1DFYRPfCIBtaXPSCnA=
 github.com/hashicorp/go-version v1.9.0/go.mod h1:fltr4n8CU8Ke44wwGCBoEymUuxUHl09ZGVZPK5anwXA=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
