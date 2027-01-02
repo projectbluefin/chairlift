@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
+
+	"github.com/projectbluefin/chairlift/internal/registrypull"
 )
 
 // artifactType is the referrer type the SBOM is attached under. What comes
@@ -54,22 +55,18 @@ func (c *RegistryClient) Fetch(ctx context.Context, ref string) ([]byte, error) 
 		return nil, err
 	}
 
-	token, err := c.token(ctx, registry, repository)
+	var token string
+	digest, err := c.manifestDigest(ctx, registry, repository, reference, &token)
 	if err != nil {
 		return nil, err
 	}
 
-	digest, err := c.manifestDigest(ctx, registry, repository, reference, token)
+	manifest, err := c.sbomManifest(ctx, registry, repository, digest, &token)
 	if err != nil {
 		return nil, err
 	}
 
-	manifest, err := c.sbomManifest(ctx, registry, repository, digest, token)
-	if err != nil {
-		return nil, err
-	}
-
-	return c.blob(ctx, registry, repository, manifest, token)
+	return c.blob(ctx, registry, repository, manifest, &token)
 }
 
 // SplitReference splits a full image reference into its registry, repository
@@ -103,41 +100,6 @@ func SplitReference(ref string) (registry, repository, reference string, err err
 	return registry, repository, reference, nil
 }
 
-// token obtains an anonymous pull token. A registry that needs no token
-// returns an empty string rather than an error, so the caller's requests go
-// out unauthenticated.
-func (c *RegistryClient) token(ctx context.Context, registry, repository string) (string, error) {
-	endpoint := fmt.Sprintf("https://%s/token?service=%s&scope=%s",
-		registry, url.QueryEscape(registry),
-		url.QueryEscape("repository:"+repository+":pull"))
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return "", err
-	}
-	response, err := c.httpClient().Do(request)
-	if err != nil {
-		return "", fmt.Errorf("requesting a pull token from %s: %w", registry, err)
-	}
-	defer func() { _ = response.Body.Close() }()
-
-	if response.StatusCode != http.StatusOK {
-		return "", nil
-	}
-
-	var body struct {
-		Token       string `json:"token"`
-		AccessToken string `json:"access_token"`
-	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&body); err != nil {
-		return "", nil
-	}
-	if body.Token != "" {
-		return body.Token, nil
-	}
-	return body.AccessToken, nil
-}
-
 // manifestAccept lists every manifest media type the registry may answer a
 // tag with.
 const manifestAccept = "application/vnd.oci.image.index.v1+json," +
@@ -148,7 +110,7 @@ const manifestAccept = "application/vnd.oci.image.index.v1+json," +
 // manifestDigest resolves a tag to the digest its referrers hang off. The
 // digest comes from the response header rather than from hashing the body,
 // because that is what the registry itself will accept back.
-func (c *RegistryClient) manifestDigest(ctx context.Context, registry, repository, reference, token string) (string, error) {
+func (c *RegistryClient) manifestDigest(ctx context.Context, registry, repository, reference string, token *string) (string, error) {
 	if strings.HasPrefix(reference, "sha256:") {
 		return reference, nil
 	}
@@ -159,9 +121,8 @@ func (c *RegistryClient) manifestDigest(ctx context.Context, registry, repositor
 		return "", err
 	}
 	request.Header.Set("Accept", manifestAccept)
-	setToken(request, token)
 
-	response, err := c.httpClient().Do(request)
+	response, err := registrypull.Do(c.httpClient(), request, repository, token)
 	if err != nil {
 		return "", fmt.Errorf("resolving %s: %w", reference, err)
 	}
@@ -192,9 +153,9 @@ type indexDocument struct {
 
 // sbomManifest finds the SBOM referrer's manifest digest, trying the
 // referrers API first and the fallback tag second.
-func (c *RegistryClient) sbomManifest(ctx context.Context, registry, repository, digest, token string) (string, error) {
+func (c *RegistryClient) sbomManifest(ctx context.Context, registry, repository, digest string, token *string) (string, error) {
 	endpoint := fmt.Sprintf("https://%s/v2/%s/referrers/%s", registry, repository, digest)
-	index, err := c.fetchIndex(ctx, endpoint, token)
+	index, err := c.fetchIndex(ctx, endpoint, repository, token)
 	if err == nil {
 		if found, ok := selectSBOM(index.Manifests); ok {
 			return found, nil
@@ -203,7 +164,7 @@ func (c *RegistryClient) sbomManifest(ctx context.Context, registry, repository,
 
 	fallback := fmt.Sprintf("https://%s/v2/%s/manifests/%s", registry, repository,
 		strings.Replace(digest, ":", "-", 1))
-	index, err = c.fetchIndex(ctx, fallback, token)
+	index, err = c.fetchIndex(ctx, fallback, repository, token)
 	if err != nil {
 		return "", err
 	}
@@ -223,7 +184,7 @@ func selectSBOM(manifests []descriptor) (string, bool) {
 	return "", false
 }
 
-func (c *RegistryClient) fetchIndex(ctx context.Context, endpoint, token string) (indexDocument, error) {
+func (c *RegistryClient) fetchIndex(ctx context.Context, endpoint, repository string, token *string) (indexDocument, error) {
 	var index indexDocument
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
@@ -231,9 +192,8 @@ func (c *RegistryClient) fetchIndex(ctx context.Context, endpoint, token string)
 		return index, err
 	}
 	request.Header.Set("Accept", manifestAccept)
-	setToken(request, token)
 
-	response, err := c.httpClient().Do(request)
+	response, err := registrypull.Do(c.httpClient(), request, repository, token)
 	if err != nil {
 		return index, fmt.Errorf("fetching %s: %w", endpoint, err)
 	}
@@ -252,9 +212,9 @@ func (c *RegistryClient) fetchIndex(ctx context.Context, endpoint, token string)
 // layer is advertised as a tar, but GHCR serves the JSON document directly
 // under that media type, so the bytes are handed to Parse as they arrive
 // rather than being unpacked.
-func (c *RegistryClient) blob(ctx context.Context, registry, repository, manifestDigest, token string) ([]byte, error) {
+func (c *RegistryClient) blob(ctx context.Context, registry, repository, manifestDigest string, token *string) ([]byte, error) {
 	endpoint := fmt.Sprintf("https://%s/v2/%s/manifests/%s", registry, repository, manifestDigest)
-	manifest, err := c.fetchIndex(ctx, endpoint, token)
+	manifest, err := c.fetchIndex(ctx, endpoint, repository, token)
 	if err != nil {
 		return nil, err
 	}
@@ -268,9 +228,8 @@ func (c *RegistryClient) blob(ctx context.Context, registry, repository, manifes
 	if err != nil {
 		return nil, err
 	}
-	setToken(request, token)
 
-	response, err := c.httpClient().Do(request)
+	response, err := registrypull.Do(c.httpClient(), request, repository, token)
 	if err != nil {
 		return nil, fmt.Errorf("downloading the SBOM: %w", err)
 	}
@@ -305,10 +264,4 @@ func verifyDigest(digest string, data []byte) error {
 		return fmt.Errorf("SBOM blob does not match its digest %s", digest)
 	}
 	return nil
-}
-
-func setToken(request *http.Request, token string) {
-	if token != "" {
-		request.Header.Set("Authorization", "Bearer "+token)
-	}
 }

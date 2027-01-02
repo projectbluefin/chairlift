@@ -33,6 +33,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/projectbluefin/chairlift/internal/registrypull"
 )
 
 // maxDocumentBytes caps every JSON document this package decodes. The tag
@@ -291,7 +293,7 @@ func (c *Client) Manifest(ctx context.Context, ref, reference string) (Tag, erro
 	}
 	request.Header.Set("Accept", manifestAccept)
 	var token string
-	response, err := c.pull(request, path, &token)
+	response, err := registrypull.Do(c.httpClient(), request, path, &token)
 	if err != nil {
 		return Tag{}, fmt.Errorf("resolving %s: %w", reference, err)
 	}
@@ -375,7 +377,7 @@ func (c *Client) get(ctx context.Context, endpoint, path string, token *string) 
 	if err != nil {
 		return nil, nil, err
 	}
-	response, err := c.pull(request, path, token)
+	response, err := registrypull.Do(c.httpClient(), request, path, token)
 	if err != nil {
 		return nil, nil, err
 	}

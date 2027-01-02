@@ -1,4 +1,5 @@
-package registrytags
+// Package registrypull handles anonymous reads from OCI registries.
+package registrypull
 
 import (
 	"cmp"
@@ -13,10 +14,9 @@ import (
 	"strings"
 )
 
-// pull retries a registry GET once with an anonymous token. A tag listing
-// reuses its token across pages. Each challenge still permits only one retry.
-func (c *Client) pull(request *http.Request, repository string, token *string) (*http.Response, error) {
-	client := c.httpClient()
+// Do retries a registry read once with an anonymous token. The caller owns
+// the token and reuses it only for reads from the same registry and repository.
+func Do(client *http.Client, request *http.Request, repository string, token *string) (*http.Response, error) {
 	send := func() (*http.Response, error) {
 		req := request.Clone(request.Context())
 		if *token != "" {
@@ -31,7 +31,7 @@ func (c *Client) pull(request *http.Request, repository string, token *string) (
 	challenges := response.Header.Values("WWW-Authenticate")
 	_ = response.Body.Close()
 
-	*token, err = c.pullToken(request.Context(), challenges, repository)
+	*token, err = pullToken(client, request.Context(), challenges, repository)
 	if err != nil {
 		return nil, fmt.Errorf("obtaining an anonymous registry pull token: %w", err)
 	}
@@ -91,7 +91,7 @@ func bearerRealm(headers []string) (realm, service string) {
 	return "", ""
 }
 
-func (c *Client) pullToken(ctx context.Context, challenges []string, repository string) (string, error) {
+func pullToken(httpClient *http.Client, ctx context.Context, challenges []string, repository string) (string, error) {
 	realm, service := bearerRealm(challenges)
 	if realm == "" {
 		return "", errors.New("registry did not advertise a Bearer token endpoint")
@@ -111,7 +111,7 @@ func (c *Client) pullToken(ctx context.Context, challenges []string, repository 
 	if err != nil {
 		return "", errors.New("could not construct the Bearer token request")
 	}
-	client := *c.httpClient()
+	client := *httpClient
 	client.Jar = nil
 	checkRedirect := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
