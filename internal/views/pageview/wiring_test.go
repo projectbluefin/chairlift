@@ -828,3 +828,51 @@ func TestChannelSameAsBootedRechecksOnUpdateCheck(t *testing.T) {
 		t.Error("window.go must wire w.updateShell.SetOnCheckFinished(w.views.OnCheckFinished)")
 	}
 }
+
+// Regression test for issue #1189: a failed feature disable can still have
+// saved Enabled=false before sysext link cleanup failed. onFeatureToggled must
+// re-read updex.ListFeatures off the GTK main thread with a fresh context and
+// reconcile the switch through featurestatus.SwitchStateAfterError instead of
+// unconditionally reverting to !enabled.
+func TestFeatureToggleErrorReconcilesSwitchFromListing(t *testing.T) {
+	functionBody := readViewsFunctionBody(t)
+	body := functionBody("features_page.go", "onFeatureToggled")
+
+	_, worker, found := strings.Cut(body, "go func() {")
+	if !found {
+		t.Fatal("onFeatureToggled no longer runs feature mutations in a worker goroutine")
+	}
+	offThread, mainThread, found := strings.Cut(worker, "sgtk.RunOnMainThread(func() {")
+	if !found {
+		t.Fatal("onFeatureToggled no longer marshals completion onto the GTK main thread")
+	}
+
+	for _, required := range []string{
+		"if err != nil {",
+		"readCtx, readCancel := updex.DefaultContext()",
+		"observed, readErr = updex.ListFeatures(readCtx)",
+		"readCancel()",
+	} {
+		if !strings.Contains(offThread, required) {
+			t.Errorf("onFeatureToggled must re-read feature state off the GTK thread on error: missing %q", required)
+		}
+	}
+
+	_, errBranch, found := strings.Cut(mainThread, "if err != nil {")
+	if !found {
+		t.Fatal("onFeatureToggled main-thread closure has no error branch")
+	}
+	errBranch, _, _ = strings.Cut(errBranch, "return")
+	for _, required := range []string{
+		"toggle.set(featurestatus.SwitchStateAfterError(name, enabled, observed, readErr))",
+		`log.Printf("views: changing feature %s failed: %v", name, err)`,
+		"uh.toastAdder.ShowErrorToast(",
+	} {
+		if !strings.Contains(errBranch, required) {
+			t.Errorf("onFeatureToggled error branch missing %q", required)
+		}
+	}
+	if strings.Contains(errBranch, "toggle.set(!enabled)") {
+		t.Error("onFeatureToggled error branch still unconditionally reverts the switch instead of using the re-read state")
+	}
+}

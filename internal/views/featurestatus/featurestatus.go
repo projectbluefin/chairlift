@@ -2,7 +2,8 @@
 // the per-component [updex.CheckResult] slice for one feature, and the totals
 // across all features — into the text the Features page shows: a feature row's
 // subtitle plus whether that feature has an update, and the features group's
-// description.
+// description. It also resolves the switch position to display after a failed
+// feature toggle from a fresh [updex.Feature] listing.
 //
 // A feature has an update when ANY of its components reports one — not the
 // first component, not all of them. Status.HasUpdate is therefore an OR across
@@ -169,4 +170,25 @@ func available(totalFeatures int) string {
 		return "1 feature available"
 	}
 	return fmt.Sprintf("%d features available", totalFeatures)
+}
+
+// SwitchStateAfterError decides which on/off position a feature's switch should
+// display after enabling or disabling name returned an error, using a fresh
+// listing from updex.ListFeatures.
+//
+// updex v2.8.0's DisableFeature saves Enabled=false before removing the
+// feature's sysext links, returning an error if link cleanup fails. Setting the
+// switch from the observed listing keeps the UI truthful about what is saved on
+// disk instead of unconditionally reverting to !requested. When the re-read
+// itself failed or no longer reports name, it falls back to the pre-click state
+// (!requested).
+func SwitchStateAfterError(name string, requested bool, features []updex.Feature, readErr error) bool {
+	if readErr == nil && name != "" {
+		for _, feat := range features {
+			if feat.Name == name {
+				return feat.Enabled
+			}
+		}
+	}
+	return !requested
 }
