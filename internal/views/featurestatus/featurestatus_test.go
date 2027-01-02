@@ -1,6 +1,7 @@
 package featurestatus
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -494,5 +495,117 @@ func TestGroupDescriptionCountsFeaturesNotComponents(t *testing.T) {
 	want := fmt.Sprintf("%s (1 update)", preCheckDescription)
 	if got != want {
 		t.Errorf("GroupDescription(9, %d) = %q, want %q", featuresWithUpdates, got, want)
+	}
+}
+
+// Regression tests for #1189: a failed feature disable can still have saved
+// Enabled=false before sysext link cleanup failed, so the switch must reflect
+// the re-read feature listing rather than unconditionally reverting to on.
+func TestSwitchStateAfterError(t *testing.T) {
+	readFailure := errors.New("could not read definitions")
+	tests := []struct {
+		name      string
+		featName  string
+		requested bool
+		features  []updex.Feature
+		readErr   error
+		want      bool
+	}{
+		{
+			name:      "partly failed disable keeps switch off when off was saved",
+			featName:  "docker",
+			requested: false,
+			features: []updex.Feature{
+				{Name: "other", Enabled: true},
+				{Name: "docker", Enabled: false},
+			},
+			want: false,
+		},
+		{
+			name:      "failed disable before save reverts switch to on",
+			featName:  "docker",
+			requested: false,
+			features: []updex.Feature{
+				{Name: "other", Enabled: false},
+				{Name: "docker", Enabled: true},
+			},
+			want: true,
+		},
+		{
+			name:      "partly failed enable keeps switch on when on was saved",
+			featName:  "docker",
+			requested: true,
+			features: []updex.Feature{
+				{Name: "docker", Enabled: true},
+			},
+			want: true,
+		},
+		{
+			name:      "failed enable before save reverts switch to off",
+			featName:  "docker",
+			requested: true,
+			features: []updex.Feature{
+				{Name: "docker", Enabled: false},
+			},
+			want: false,
+		},
+		{
+			name:      "failed re-read after disable falls back to pre-click on state",
+			featName:  "docker",
+			requested: false,
+			readErr:   readFailure,
+			want:      true,
+		},
+		{
+			name:      "failed re-read after enable falls back to pre-click off state",
+			featName:  "docker",
+			requested: true,
+			readErr:   readFailure,
+			want:      false,
+		},
+		{
+			name:      "failed re-read ignores any partial feature slice",
+			featName:  "docker",
+			requested: false,
+			features:  []updex.Feature{{Name: "docker", Enabled: false}},
+			readErr:   readFailure,
+			want:      true,
+		},
+		{
+			name:      "missing feature in re-read after disable falls back to on",
+			featName:  "docker",
+			requested: false,
+			features:  []updex.Feature{{Name: "other", Enabled: false}},
+			want:      true,
+		},
+		{
+			name:      "missing feature in re-read after enable falls back to off",
+			featName:  "docker",
+			requested: true,
+			features:  []updex.Feature{{Name: "other", Enabled: true}},
+			want:      false,
+		},
+		{
+			name:      "empty feature list falls back to pre-click state",
+			featName:  "docker",
+			requested: false,
+			want:      true,
+		},
+		{
+			name:      "empty feature name falls back to pre-click state",
+			featName:  "",
+			requested: false,
+			features:  []updex.Feature{{Name: "", Enabled: false}},
+			want:      true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SwitchStateAfterError(tt.featName, tt.requested, tt.features, tt.readErr); got != tt.want {
+				t.Errorf("SwitchStateAfterError(%q, %t, %#v, %v) = %t, want %t",
+					tt.featName, tt.requested, tt.features, tt.readErr, got, tt.want)
+			}
+		})
 	}
 }

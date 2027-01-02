@@ -286,12 +286,26 @@ func (uh *UserHome) onFeatureToggled(name string, enabled bool, toggle *guardedS
 			err = updex.DisableFeature(ctx, name)
 		}
 
+		// A failed toggle can still have persisted the new state (for example,
+		// updex v2.8.0 saves Enabled=false before removing sysext links).
+		// Re-read the feature definitions off the GTK thread with a fresh
+		// context so the switch reflects what is actually saved.
+		var observed []updex.Feature
+		var readErr error
+		if err != nil {
+			readCtx, readCancel := updex.DefaultContext()
+			observed, readErr = updex.ListFeatures(readCtx)
+			readCancel()
+		}
+
 		sgtk.RunOnMainThread(func() {
 			defer uh.updateFeaturesGate.Reset()
 			toggle.widget.SetSensitive(true)
 			if err != nil {
-				// Revert switch to previous state
-				toggle.set(!enabled)
+				if readErr != nil {
+					log.Printf("views: re-reading feature %s state after failure failed: %v", name, readErr)
+				}
+				toggle.set(featurestatus.SwitchStateAfterError(name, enabled, observed, readErr))
 				log.Printf("views: changing feature %s failed: %v", name, err)
 				uh.toastAdder.ShowErrorToast(pkexec.UserMessage(err, "Couldn't change this feature. Try again."))
 				return
