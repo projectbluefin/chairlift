@@ -179,6 +179,10 @@ func (uh *UserHome) loadFeatures(onListed func(optionalFeatures bool)) {
 		for _, feat := range features {
 			presentation := pageview.Feature(feat.Name, feat.Description)
 			row := adw.NewActionRow()
+			// The description comes from the image's feature file and is not
+			// Pango markup: an "&" would otherwise fail to parse and render
+			// the title empty.
+			row.SetUseMarkup(false)
 			row.SetTitle(presentation.Title)
 			row.SetSubtitle(presentation.Subtitle)
 
